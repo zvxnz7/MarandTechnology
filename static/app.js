@@ -587,9 +587,11 @@ const recalculateSettlementRow=row=>{
  };
  recalculate();
 };
+const PRICE_ANALYSIS_MONTHS_KEY='marand.finishing.price-analysis.months.v1';
 const refreshPriceAnalysis=dialog=>{
  const field=dialog?.querySelector('[data-price-analysis-months]');if(!field)return;
  const parsed=Number.parseInt(field.value,10),months=Math.max(1,Math.min(120,Number.isFinite(parsed)?parsed:12));field.value=String(months);
+ try{localStorage.setItem(PRICE_ANALYSIS_MONTHS_KEY,String(months));}catch{}
  const cutoff=new Date();cutoff.setMonth(cutoff.getMonth()-months);const cutoffTime=cutoff.getTime(),historyRows=[...dialog.querySelectorAll('[data-price-history-row]')],visible=[];
  for(const row of historyRows){const time=Date.parse(`${row.dataset.date}T23:59:59`),show=Number.isFinite(time)&&time>=cutoffTime;row.hidden=!show;if(show)visible.push(row);}
  const points=visible.map(row=>({raw:Number(row.dataset.rawPrice),rawWeight:Number(row.dataset.rawWeight),cost:Number(row.dataset.cost),quantity:Number(row.dataset.quantity)}));
@@ -633,7 +635,7 @@ document.addEventListener('click',event=>{
   ['position','inset','margin','left','top'].forEach(property=>dialog.style.removeProperty(property));
  }
  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
- if(dialog.classList.contains('finishing-cost-analysis-dialog'))refreshPriceAnalysis(dialog);
+ if(dialog.classList.contains('finishing-cost-analysis-dialog')){try{const savedMonths=localStorage.getItem(PRICE_ANALYSIS_MONTHS_KEY);if(savedMonths!==null&&/^\d{1,3}$/.test(savedMonths))dialog.querySelector('[data-price-analysis-months]').value=savedMonths;}catch{}refreshPriceAnalysis(dialog);}
  if(dialog.classList.contains('finishing-receive-dialog'))requestAnimationFrame(()=>{
   const body=dialog.querySelector('.dialog-body');if(body)body.scrollTop=0;
   dialog.querySelector('[data-receipt-entry-input]')?.focus({preventScroll:true});
