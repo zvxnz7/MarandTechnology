@@ -545,12 +545,19 @@ const recalculateSettlementRow=row=>{
  const controls={used:row.querySelector('input[name^="used_"]'),price:row.querySelector('input[name^="price_"]'),finishing:row.querySelector('input[name^="finishing_"]')},actual=row.querySelector('[data-live-actual]'),qty=Number(row.dataset.outputQuantity),unit=row.dataset.outputUnit;
  if(!actual)return;
  const format=value=>new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+ const paintPrice=(cost)=>{
+  const reference=Number(row.dataset.costReference),label=row.dataset.costReferenceLabel||'ceny odniesienia';
+  if(!(reference>0)||!Number.isFinite(reference)){actual.style.backgroundColor='#000';actual.removeAttribute('title');return;}
+  const difference=(cost-reference)/reference,intensity=Math.min(Math.abs(difference)/.2,1),target=difference<0?[35,132,71]:[190,45,43],rgb=target.map(channel=>Math.round(channel*intensity));
+  actual.style.backgroundColor=`rgb(${rgb.join(',')})`;
+  actual.title=`${label}: ${format(reference)} zł/${unit} · ${difference<0?'taniej':'drożej'} o ${format(Math.abs(cost-reference))} zł/${unit} (${format(Math.abs(difference)*100)}%)`;
+ };
  const recalculate=()=>{
   const values=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input?.value.trim()===''?null:Number(String(input?.value||'').replace(',','.'))]));
   if(!controls.used)values.used=Number(row.dataset.usedWeightKg||0);
-  if(!(qty>0)||Object.values(values).some(value=>value===null||!Number.isFinite(value))){actual.textContent='—';return;}
+  if(!(qty>0)||Object.values(values).some(value=>value===null||!Number.isFinite(value))){actual.textContent='—';actual.style.backgroundColor='#000';actual.removeAttribute('title');return;}
   const actualCost=(values.used*(values.price+values.finishing))/qty;
-  actual.textContent=`${format(actualCost)} zł/${unit}`;
+  actual.textContent=`${format(actualCost)} zł/${unit}`;paintPrice(actualCost);
  };
  recalculate();
 };
