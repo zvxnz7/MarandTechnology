@@ -916,33 +916,45 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-cost-history-dialog .dialog-body{max-height:min(70vh,720px);overflow:auto}
 .finishing-cost-history-dialog table{min-width:700px}
 .finishing-price-analysis-trigger{display:block;width:max-content;max-width:100%;margin:0;padding:5px 7px;border:0;text-align:left;font-size:13px;line-height:1.4;white-space:nowrap}
-.finishing-cost-analysis-dialog{width:min(1180px,calc(100vw - 28px));max-width:none;max-height:min(92vh,1000px)}
-.finishing-cost-analysis-dialog .dialog-body{max-height:calc(min(92vh,1000px) - 68px);overflow:auto;padding:18px 22px}
-.finishing-cost-analysis-body{display:grid;gap:12px}
+.finishing-cost-analysis-dialog{width:min(1280px,calc(100vw - 24px));max-width:none;height:min(92vh,1000px);max-height:92vh;padding:0;overflow:hidden}
+.finishing-cost-analysis-dialog[open]{display:flex;flex-direction:column}
+.finishing-cost-analysis-dialog .dialog-head{flex:0 0 auto}
+.finishing-cost-analysis-dialog .dialog-body{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;max-height:none;overflow:hidden;padding:10px 14px}
+.finishing-cost-analysis-body{gap:7px}
 .finishing-cost-analysis-body h3{margin:0 0 10px;font-size:15px}
-.finishing-cost-analysis-scope{margin:0}
-.finishing-cost-analysis-current,.finishing-cost-analysis-stats,.finishing-cost-analysis-chart,.finishing-cost-analysis-history{padding:12px;border:1px solid #e1e5e9;border-radius:8px;background:#fff}
-.finishing-cost-analysis-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-bottom:9px}
-.finishing-cost-analysis-metric{min-width:0;padding:9px 11px;border-radius:6px;background:#f4f6f8}
+.finishing-cost-analysis-scope{margin:0;flex:0 0 auto}
+.finishing-cost-analysis-identification{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex:0 0 auto}
+.finishing-cost-analysis-identification>div{min-width:0;padding:7px 10px;border-radius:6px;background:#edf0f2}
+.finishing-cost-analysis-identification small,.finishing-cost-analysis-identification strong{display:block}
+.finishing-cost-analysis-identification small{color:#68737e;font-size:10px}
+.finishing-cost-analysis-identification strong{margin-top:2px;font-size:17px;line-height:1.15;overflow-wrap:anywhere}
+.finishing-cost-analysis-current,.finishing-cost-analysis-stats,.finishing-cost-analysis-chart,.finishing-cost-analysis-history{min-width:0;padding:8px;border:1px solid #e1e5e9;border-radius:8px;background:#fff}
+.finishing-cost-analysis-overview{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.4fr);gap:8px;min-width:0;flex:0 0 auto}
+.finishing-cost-analysis-overview h3{margin-bottom:6px}
+.finishing-cost-analysis-overview .finishing-cost-analysis-metrics{grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:5px;margin-bottom:5px}
+.finishing-cost-analysis-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-bottom:6px}
+.finishing-cost-analysis-metric{min-width:0;padding:6px 8px;border-radius:6px;background:#f4f6f8}
 .finishing-cost-analysis-metric small,.finishing-cost-analysis-metric strong{display:block}
-.finishing-cost-analysis-metric small{color:#69747f;font-size:11px}
-.finishing-cost-analysis-metric strong{margin-top:3px;font-size:15px;overflow-wrap:anywhere}
+.finishing-cost-analysis-metric small{color:#69747f;font-size:10px}
+.finishing-cost-analysis-metric strong{margin-top:3px;font-size:13px;overflow-wrap:anywhere}
 .finishing-cost-analysis-summary-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .finishing-cost-analysis-summary-head h3{margin:0}
 .finishing-cost-analysis-summary-head label{display:flex;align-items:center;gap:7px;font-size:12px;white-space:nowrap}
 .finishing-cost-analysis-summary-head input{width:72px;padding:5px 7px}
-.finishing-cost-analysis-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-.finishing-cost-chart-scroll{overflow-x:auto}
-.finishing-cost-chart-scroll svg{display:block;width:100%;min-width:0;height:auto;max-height:150px}
+.finishing-cost-analysis-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;flex:0 0 auto;min-width:0}
+.finishing-cost-chart-scroll{overflow:hidden}
+.finishing-cost-chart-scroll svg{display:block;width:100%;min-width:0;height:auto;max-height:105px}
 .finishing-cost-chart-grid{stroke:#e5e9ed;stroke-width:1}
 .finishing-cost-chart-axis{stroke:#9ba5af;stroke-width:1}
 .finishing-cost-chart-label{fill:#68737e;font:11px 'Segoe UI',Arial,sans-serif}
-.finishing-cost-analysis-table{max-height:38vh;overflow:auto;border:1px solid #e5e9ed;border-radius:6px}
-.finishing-cost-analysis-table table{min-width:1260px;table-layout:auto}
-.finishing-cost-analysis-table th,.finishing-cost-analysis-table td{white-space:nowrap}
+.finishing-cost-analysis-history{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
+.finishing-cost-analysis-history h3{flex:0 0 auto}
+.finishing-cost-analysis-table{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid #e5e9ed;border-radius:6px}
+.finishing-cost-analysis-table table{width:100%;min-width:0;table-layout:fixed;font-size:10px}
+.finishing-cost-analysis-table th,.finishing-cost-analysis-table td{padding:4px 5px!important;white-space:normal;overflow-wrap:anywhere}
 .finishing-cost-analysis-table td small{display:block;max-width:150px;overflow:hidden;color:#69747f;font-size:10px;text-overflow:ellipsis}
 .finishing-analysis-current-row td{background:#f0f6ff;font-weight:650}
-@media(max-width:760px){.finishing-cost-analysis-charts{grid-template-columns:1fr}.finishing-cost-analysis-summary-head{align-items:flex-start;flex-direction:column}}
+@media(max-width:760px){.finishing-cost-analysis-overview{grid-template-columns:minmax(0,1fr)}.finishing-cost-analysis-charts{grid-template-columns:repeat(2,minmax(0,1fr))}.finishing-cost-analysis-summary-head{align-items:flex-start;flex-direction:column}.finishing-cost-analysis-identification strong{font-size:14px}.finishing-cost-analysis-dialog .dialog-body{padding:8px}}
 .badge.finishing-remainder-status{white-space:nowrap}
 .finishing-order-pm.is-pms{display:inline-block;padding:3px 8px;border:1px solid #b8d4ee;border-radius:6px;background:#e7f1fb;color:#174f82;font-weight:750;text-decoration:none}
 .finishing-order-pm.is-pms:hover{background:#d7e9fa;color:#123f68}

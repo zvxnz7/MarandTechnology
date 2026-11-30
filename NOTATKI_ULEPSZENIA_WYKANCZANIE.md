@@ -26,7 +26,8 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] Usunąć opisy cen historycznych z wiersza tabeli; pokazywać „Ost. PZ”, „Śr. 12 m” oraz różnicę do bieżącej ceny w dymku nad ceną.
 - [x] Dodać odstęp między tekstem zakładki rozliczeń a zielonym licznikiem PMS.
 - [x] Naprawić zamykanie okna historii przyciskiem „X”.
-- [x] Rozbudować okno historii przyjęć w analizę ceny przędzy i kosztu końcowego: 12 miesięcy domyślnie z możliwością zmiany okresu, krótka przewijalna tabela i małe wykresy. Oś czasu używa daty przyjęcia dzianiny. Dopasowanie obejmuje ten sam surowiec, gramaturę, szerokość i jednostkę, także przy innych kolorach i wykańczalniach.
+- [x] Rozbudować okno historii przyjęć w analizę kosztu surowki i kosztu końcowego: 12 miesięcy domyślnie z możliwością zmiany okresu, krótka przewijalna tabela i małe wykresy. Oś czasu używa daty przyjęcia dzianiny. Dopasowanie obejmuje ten sam surowiec, gramaturę, szerokość i jednostkę, także przy innych kolorach i wykańczalniach.
+- [x] W analizie ceny wyświetlić wyraźnie numer przyjęcia, symbol, gramaturę i szerokość; ułożyć okno bez przewijania w poziomie, a przewijanie ograniczyć do tabeli historii przyjęć.
 - [x] W tabeli rozliczeń przywrócić poprzedni układ oraz kolumny cen surowca i ceny teoretycznej. Pokazywać status „Robocza” lub „Rozliczona” obok numeru zlecenia.
 - [x] W belce PMS nie dublować etykiety „Sprzedaż surowej”; zachować odrębny numer PMS i status rozliczenia.
 - [x] W raporcie do Subiekta usunąć symbol surowy, PM, sumę kosztu surowca, koszt teoretyczny, różnicę i łączny koszt wykończenia; pozostawić cenę wykończenia oraz koszt wyliczony.
