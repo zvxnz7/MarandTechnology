@@ -48,6 +48,7 @@ if (!fs.existsSync(DB_PATH)) throw new Error('Brak bazy danych. Uruchom najpierw
 const db = new DatabaseSync(DB_PATH, { timeout: 15000, enableForeignKeyConstraints: true });
 db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=15000;');
 require('./modules/database').migrate(db, DB_PATH);
+V.setNavigationDb(db);
 migrateDraftThreadCounts();
 migrateDraftYarnStructures();
 migrateSpecThreading();

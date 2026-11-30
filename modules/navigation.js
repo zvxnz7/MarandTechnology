@@ -1,7 +1,26 @@
 'use strict';
 // Future modules register their own navigation and route handler here.
 // They share authentication, roles, database and the article catalog.
-module.exports = [
+const finishingLinks = [
+  { id: 'finishing-orders', label: 'Zlecenia/przyjęcia', href: '/finishing/orders' },
+  { id: 'finishing-receipts', label: 'Rozliczenie przyjęć', href: '/finishing/receipts', badge: 'pms' },
+  { id: 'finishing-lost', label: 'Zagubione/zniszczone', href: '/finishing/lost', badge: 'lost' },
+  { id: 'finishing-recipes', label: 'Biblioteka receptur wykańczania', href: '/finishing/recipes' },
+  { id: 'finishing-labels', label: 'Drukowanie etykiet', href: '/finishing/labels' },
+];
+
+function finishingCounts(db) {
+  if (!db) return { pms: 0, lost: 0 };
+  try {
+    const pms = Number(db.prepare(`SELECT count(DISTINCT o.id) count FROM finishing_batches b JOIN finishing_orders o ON o.id=b.order_id LEFT JOIN finishing_settlements fs ON fs.batch_id=b.id WHERE o.order_type='raw_sale' AND o.status<>'cancelled' AND b.cancelled_at IS NULL AND (fs.status IS NULL OR fs.status<>'settled') AND ((b.closed_at IS NOT NULL AND EXISTS(SELECT 1 FROM finishing_receipts r WHERE r.batch_id=b.id)) OR (o.source_remainder_batch_id IS NOT NULL AND EXISTS(SELECT 1 FROM finishing_settlements x WHERE x.batch_id=b.id)))`).get()?.count || 0);
+    const lost = Number(db.prepare("SELECT count(*) count FROM finishing_incidents WHERE auto_generated=1 AND incident_type='lost' AND found_at IS NULL AND settled_at IS NULL").get()?.count || 0);
+    return { pms, lost };
+  } catch {
+    return { pms: 0, lost: 0 };
+  }
+}
+
+const navigation = [
   { id: 'articles', label: 'Artykuły', href: '/articles' },
   { id: 'projects', label: 'Projekty / próby', href: '/projects' },
   { id: 'warehouse', label: 'MAGAZYN', children: [
@@ -10,9 +29,7 @@ module.exports = [
     { id: 'shipments', label: 'Wysyłka', href: '/shipments' },
   ] },
   { id: 'finishing', label: 'WYKAŃCZANIE', href: '/finishing/orders', children: [
-    { id: 'finishing-orders', label: 'Zlecenia wykańczania', href: '/finishing/orders' },
-    { id: 'finishing-receipts', label: 'Przyjęcie towaru', href: '/finishing/receipts' },
-    { id: 'finishing-recipes', label: 'Biblioteka receptur wykańczania', href: '/finishing/recipes' },
+    ...finishingLinks,
   ] },
   { id: 'settings', label: 'USTAWIENIA', children: [
     { id: 'libraries', label: 'Biblioteki', href: '/settings/libraries', roles: ['admin','approver'] },
@@ -22,3 +39,7 @@ module.exports = [
     { id: 'local-connection', label: 'Połączenie z panelem lokalnym', href: '/production/connection', roles: ['admin'] },
   ] },
 ];
+
+navigation.finishingLinks = finishingLinks;
+navigation.finishingCounts = finishingCounts;
+module.exports = navigation;
