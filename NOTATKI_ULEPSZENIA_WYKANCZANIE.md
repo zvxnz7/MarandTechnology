@@ -16,3 +16,10 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] Przyjęcie z przycisku „DO POPRAWY” nie zapisuje odbioru; oznacza pierwotną partię, tworzy osobny wiersz „POPRAWKA” z tym samym PM i belkami oraz miejscem na nowy numer z farbiarni.
 - [x] Sprzedaż surowej od razu tworzy pozycję w przyjęciach i rozliczeniach PM, bez kosztu wykończenia.
 - [x] Korekta PM aktualizuje też zapisaną masę i liczbę sztuk w otwartych, jeszcze nieprzyjętych partiach wykańczania.
+- [x] W „Rozliczeniach przyjęć” dodać filtrowanie pozycji według stanu: wszystkie, do rozliczenia, rozliczone, częściowo rozliczone, zmienione i sprzedaż surowej (PMS).
+- [x] W górnym menu dodać zielony licznik nierozliczonych pozycji sprzedaży surowej (PMS).
+- [x] W rozliczeniach ukryć tekst „Brak wcześniejszych porównywalnych przyjęć.”, aby nie zajmował miejsca.
+- [x] Obok przycisku „Załaduj kalkulację” pokazywać datę wgrania kalkulacji.
+- [x] W wyliczonej cenie usunąć porównanie z ceną teoretyczną. Cenę teoretyczną stosować wyłącznie jako wartość zastępczą, gdy brak bieżącego kosztu surowca. Pokazywać cenę aktualną, a pod nią cenę z ostatniego PW i średnią z ostatnich 12 miesięcy.
+- [x] Wyróżnić cenę wyliczoną czarnym tłem i białym tekstem.
+- [x] Naprawić zamykanie okna historii przyciskiem „X”.

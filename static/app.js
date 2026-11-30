@@ -542,16 +542,15 @@ document.addEventListener('submit',event=>{
  if(!form.querySelector('[data-finishing-settlement-ids]')?.value){event.preventDefault();const selection=form.querySelector('[data-finishing-settlement-selection]');selection?.classList.add('is-error');selection?.focus?.();}
 });
 const recalculateSettlementRow=row=>{
- const controls={used:row.querySelector('input[name^="used_"]'),price:row.querySelector('input[name^="price_"]'),theoretical:row.querySelector('input[name^="theoretical_"]'),finishing:row.querySelector('input[name^="finishing_"]')},actual=row.querySelector('[data-live-actual]'),theory=row.querySelector('[data-live-theoretical]'),delta=row.querySelector('[data-live-delta]'),qty=Number(row.dataset.outputQuantity),unit=row.dataset.outputUnit;
- if(!actual||!theory||!delta)return;
+ const controls={used:row.querySelector('input[name^="used_"]'),price:row.querySelector('input[name^="price_"]'),finishing:row.querySelector('input[name^="finishing_"]')},actual=row.querySelector('[data-live-actual]'),qty=Number(row.dataset.outputQuantity),unit=row.dataset.outputUnit;
+ if(!actual)return;
  const format=value=>new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
  const recalculate=()=>{
   const values=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input?.value.trim()===''?null:Number(String(input?.value||'').replace(',','.'))]));
   if(!controls.used)values.used=Number(row.dataset.usedWeightKg||0);
-  if(!(qty>0)||Object.values(values).some(value=>value===null||!Number.isFinite(value))){actual.textContent='—';theory.textContent='';delta.textContent='';return;}
-  const actualCost=(values.used*(values.price+values.finishing))/qty,theoreticalCost=(values.used*(values.theoretical+values.finishing))/qty;
-  actual.textContent=`${format(actualCost)} zł/${unit}`;theory.textContent=`Teoria ${format(theoreticalCost)} zł/${unit}`;
-  const previous=String(row.dataset.previousActual||'').trim()===''?NaN:Number(row.dataset.previousActual);delta.textContent=Number.isFinite(previous)?`Różnica: ${format(actualCost-previous)} zł/${unit}`:'';
+  if(!(qty>0)||Object.values(values).some(value=>value===null||!Number.isFinite(value))){actual.textContent='—';return;}
+  const actualCost=(values.used*(values.price+values.finishing))/qty;
+  actual.textContent=`${format(actualCost)} zł/${unit}`;
  };
  recalculate();
 };
@@ -602,7 +601,10 @@ document.querySelectorAll('dialog[data-draggable-dialog]').forEach(dialog=>{
  });
  const stop=()=>{drag=null;};handle.addEventListener('pointerup',stop);handle.addEventListener('pointercancel',stop);
 });
-document.querySelectorAll('[data-close-dialog]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog')?.close()));
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-close-dialog]');if(!button)return;
+ event.preventDefault();button.closest('dialog')?.close();
+});
 document.querySelectorAll('[data-open-correction-form]').forEach(button=>button.addEventListener('click',()=>{
  const area=button.closest('.dialog-body'),form=document.getElementById(button.dataset.openCorrectionForm),save=area?.querySelector('[data-receipt-save-button]');
  if(!form)return;form.hidden=false;button.hidden=true;if(save)save.hidden=true;form.querySelector('textarea')?.focus();
