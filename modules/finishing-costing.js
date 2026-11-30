@@ -98,12 +98,16 @@ function comparableParameterHistory(db,{rawSymbol,width,grammage},unit,excludeBa
   const rawKey=normalizeSymbol(rawSymbol),widthValue=Number(width),grammageValue=Number(grammage);
   if(!rawKey||!Number.isFinite(widthValue)||!Number.isFinite(grammageValue))return [];
   const candidates=db.prepare(`SELECT s.*,b.finishing_lot,b.order_id,b.complaint_status,b.correction_of_batch_id,
-      o.raw_symbol,coalesce(nullif(b.correction_trade_symbol,''),o.trade_symbol) trade_symbol,o.source_shipment_no,
+      o.raw_symbol,coalesce(nullif(b.correction_trade_symbol,''),o.trade_symbol) trade_symbol,
+      coalesce(nullif(b.correction_target_color,''),o.target_color) target_color,o.source_shipment_no,
       coalesce(b.correction_target_width_cm,o.target_width_cm) target_width_cm,
       coalesce(b.correction_target_grammage,o.target_grammage) target_grammage,fp.name finishing_plant_name,
-      sh.shipment_year,sh.sequence shipment_sequence,sa.sequence article_sequence,b.sent_at,o.manual_entry,o.manual_reference
+      sh.shipment_year,sh.sequence shipment_sequence,sa.sequence article_sequence,b.sent_at,o.manual_entry,o.manual_reference,
+      coalesce(nullif(s.receipt_date,''),(SELECT max(r.received_at) FROM finishing_receipts r WHERE r.batch_id=b.id)) receipt_date,
+      ci.calculation_date,ci.source_name calculation_source_name
     FROM finishing_settlements s JOIN finishing_batches b ON b.id=s.batch_id JOIN finishing_orders o ON o.id=b.order_id
     LEFT JOIN finishing_plants fp ON fp.id=o.finishing_plant_id
+    LEFT JOIN finishing_calculation_imports ci ON ci.id=s.calculation_import_id
     LEFT JOIN shipment_articles sa ON sa.id=o.shipment_article_id LEFT JOIN shipments sh ON sh.id=sa.shipment_id
     WHERE s.status='settled' AND s.output_unit=? AND s.batch_id<>?
       AND coalesce(b.complaint_status,'') NOT IN ('reklamowana','poprawiona')
