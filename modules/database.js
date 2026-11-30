@@ -585,11 +585,14 @@ function migrateV31(db){
     const columns=new Set(db.prepare("PRAGMA table_info('articles')").all().map(column=>column.name));
     if(!columns.has('created_by'))db.exec('ALTER TABLE articles ADD COLUMN created_by INTEGER REFERENCES users(id)');
     if(!columns.has('updated_by'))db.exec('ALTER TABLE articles ADD COLUMN updated_by INTEGER REFERENCES users(id)');
-    const authorSql=`SELECT a.user_id FROM audit a WHERE a.user_id IS NOT NULL AND (
-      EXISTS(SELECT 1 FROM audit_articles aa WHERE aa.audit_id=a.id AND aa.article_id=articles.id)
-      OR EXISTS(SELECT 1 FROM records r WHERE r.id=a.record_id AND r.article_id=articles.id)) ORDER BY a.at `;
-    db.exec(`UPDATE articles SET created_by=(${authorSql}ASC,a.id ASC LIMIT 1) WHERE created_by IS NULL;
-      UPDATE articles SET updated_by=(${authorSql}DESC,a.id DESC LIMIT 1) WHERE updated_by IS NULL;
+    const linkedAudit=`EXISTS(SELECT 1 FROM audit_articles aa WHERE aa.audit_id=a.id AND aa.article_id=articles.id)
+      OR EXISTS(SELECT 1 FROM records r WHERE r.id=a.record_id AND r.article_id=articles.id)`;
+    const creatorSql=`SELECT a.user_id FROM audit a WHERE a.user_id IS NOT NULL AND (
+      (a.action IN ('Utworzono artykuł','Utworzono wariant artykułu') AND (${linkedAudit}))
+      OR (a.action='Utworzono artykuł' AND a.detail='Artykuł '||articles.id)) ORDER BY a.at ASC,a.id ASC LIMIT 1`;
+    const updaterSql=`SELECT a.user_id FROM audit a WHERE a.user_id IS NOT NULL AND (${linkedAudit}) ORDER BY a.at DESC,a.id DESC LIMIT 1`;
+    db.exec(`UPDATE articles SET created_by=(${creatorSql}) WHERE created_by IS NULL;
+      UPDATE articles SET updated_by=(${updaterSql}) WHERE updated_by IS NULL;
       PRAGMA user_version=31; COMMIT`);
   }catch(error){try{db.exec('ROLLBACK')}catch{}throw error;}
   db.exec(schema);
