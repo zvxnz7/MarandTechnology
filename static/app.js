@@ -83,8 +83,10 @@ document.querySelectorAll('[data-print-page]').forEach(button=>button.addEventLi
  if(timestamp)timestamp.textContent=new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
  window.print();
 }));
+if(document.body?.dataset.autoPrint==='1')window.addEventListener('load',()=>setTimeout(()=>window.print(),250));
 document.querySelectorAll('[data-finishing-order-form]').forEach(form=>{
- const orderTypeInputs=[...form.querySelectorAll('[name="order_type"]')],plant=form.querySelector('[data-finishing-plant]'),recipe=form.querySelector('[data-finishing-recipe]'),recipeSearch=form.querySelector('[data-finishing-recipe-search]'),recipeResults=form.querySelector('[data-finishing-recipe-results]'),recipeSelected=form.querySelector('[data-finishing-recipe-selected]'),recipeEditShortcut=form.querySelector('[data-finishing-recipe-edit-shortcut]'),selectedRecipeDetails=form.querySelector('[data-finishing-selected-recipe]'),selectedRecipeText=form.querySelector('[data-finishing-selected-recipe-text]'),source=form.querySelector('[data-finishing-source]'),sourceDetails=form.querySelector('[data-finishing-source-details]'),lastProductionNote=form.querySelector('[data-finishing-last-production-note]');
+ const orderTypeInputs=[...form.querySelectorAll('[name="order_type"]')],plant=form.querySelector('[data-finishing-plant]'),recipe=form.querySelector('[data-finishing-recipe]'),recipeSearch=form.querySelector('[data-finishing-recipe-search]'),recipeResults=form.querySelector('[data-finishing-recipe-results]'),recipeSelected=form.querySelector('[data-finishing-recipe-selected]'),recipeEditShortcut=form.querySelector('[data-finishing-recipe-edit-shortcut]'),selectedRecipeDetails=form.querySelector('[data-finishing-selected-recipe]'),selectedRecipeText=form.querySelector('[data-finishing-selected-recipe-text]'),source=form.querySelector('[data-finishing-source]'),sourceDetails=form.querySelector('[data-finishing-source-details]'),lastProductionNote=form.querySelector('[data-finishing-last-production-note]'),clientField=form.querySelector('[data-finishing-client-field]'),rawSaleClientSlot=form.querySelector('[data-finishing-raw-sale-client-slot]');
+ const clientHome=clientField?document.createElement('span'):null;if(clientHome){clientHome.hidden=true;clientField.after(clientHome);}
  const checkDialog=document.querySelector('[data-finishing-production-check]'),checkContent=checkDialog?.querySelector('[data-finishing-production-check-content]'),checkConfirm=checkDialog?.querySelector('[data-finishing-production-check-confirm]'),confirmValue=form.elements.namedItem('confirm_last_production'),submitButton=form.querySelector('[type="submit"]');
  let recipeTimer=null,recipeController=null,sourceController=null,activeRecipeIndex=-1;
  const recipeOptions=()=>[...recipeResults.querySelectorAll('[data-finishing-recipe-option]')];
@@ -97,7 +99,7 @@ document.querySelectorAll('[data-finishing-order-form]').forEach(form=>{
  };
  const closeRecipeResults=()=>{recipeResults.replaceChildren();recipeSearch.setAttribute('aria-expanded','false');recipeSearch.removeAttribute('aria-activedescendant');activeRecipeIndex=-1;};
  const clearRecipe=()=>{recipe.value='';delete recipe.dataset.selectedLabel;delete recipe.dataset.plant;recipeSelected.textContent='';recipeEditShortcut.href='/finishing/recipes?return_to_order=1';recipeEditShortcut.setAttribute('aria-label','Otwórz bibliotekę receptur do edycji');recipeEditShortcut.title='Otwórz bibliotekę receptur do edycji';selectedRecipeDetails.hidden=true;selectedRecipeDetails.open=false;selectedRecipeText.textContent='';form.elements.trade_symbol.value='';};
- const sync=()=>{const raw=orderTypeInputs.find(input=>input.checked)?.value==='raw_sale';plant.required=!raw;recipeSearch.required=!raw;};
+ const sync=()=>{const raw=orderTypeInputs.find(input=>input.checked)?.value==='raw_sale';plant.required=!raw;recipeSearch.required=!raw;if(clientField&&clientHome&&rawSaleClientSlot){rawSaleClientSlot.hidden=!raw;if(raw)rawSaleClientSlot.append(clientField);else clientHome.before(clientField);if(clientField.firstChild?.nodeType===Node.TEXT_NODE)clientField.firstChild.textContent=raw?'Klient sprzedaży surowej':'Klient (opcjonalnie)';}};
  const applyRecipe=button=>{
   const label=button.dataset.recipeLabel||button.querySelector('strong')?.textContent||'';
   recipe.value=button.dataset.recipeId||'';recipe.dataset.selectedLabel=label;recipe.dataset.plant=button.dataset.plant||'';recipeSearch.value=label;recipeSearch.setCustomValidity('');
@@ -529,6 +531,17 @@ if(finishingCalculationUpload){
  });
 }
 const settlementFormFor=element=>element?.closest('[data-finishing-settlement-form]')||document.getElementById(element?.getAttribute?.('form')||'');
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-toggle-price-average]');if(!button)return;
+ button.disabled=true;
+ try{
+  const row=button.closest('[data-settlement-row]');if(row){queueSettlementAutosave(row,0);await new Promise(resolve=>setTimeout(resolve,0));await (settlementAutosaveQueues.get(row)||Promise.resolve());const autosaveStatus=row.querySelector('[data-finishing-autosave-status]');if(autosaveStatus?.classList.contains('is-error'))throw new Error(autosaveStatus.textContent||'Nie udało się zapisać zmian.');}
+  const body=new URLSearchParams({csrf:button.dataset.csrf||'',exclude_from_price_average:button.classList.contains('is-excluded')?'0':'1'});
+  const response=await fetch(`/finishing/settlements/${encodeURIComponent(button.dataset.batchId||'')}/toggle-average`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},body});
+  const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Nie udało się zmienić ustawienia średniej.');
+  location.reload();
+ }catch(error){button.disabled=false;button.title=error.message||'Błąd zapisu';button.setAttribute('aria-label',button.title);}
+});
 const updateSettlementSelection=form=>{
  if(!form)return;const all=document.querySelector('[data-finishing-settlement-all]'),hiddenIds=form.querySelector('[data-finishing-settlement-ids]'),selection=form.querySelector('[data-finishing-settlement-selection]'),checks=[...document.querySelectorAll('[data-finishing-settlement-select]:not(:disabled)')],selected=checks.filter(input=>input.checked);
  if(hiddenIds)hiddenIds.value=selected.map(input=>input.value).join(',');if(selection)selection.textContent=selected.length?`Wybrano ${selected.length} zleceń barwiarskich.`:'Wybierz zlecenia barwiarskie.';if(all){all.checked=checks.length>0&&selected.length===checks.length;all.indeterminate=selected.length>0&&selected.length<checks.length;}
@@ -594,13 +607,13 @@ const refreshPriceAnalysis=dialog=>{
  try{localStorage.setItem(PRICE_ANALYSIS_MONTHS_KEY,String(months));}catch{}
  const cutoff=new Date();cutoff.setMonth(cutoff.getMonth()-months);const cutoffTime=cutoff.getTime(),historyRows=[...dialog.querySelectorAll('[data-price-history-row]')],visible=[];
  for(const row of historyRows){const time=Date.parse(`${row.dataset.date}T23:59:59`),show=Number.isFinite(time)&&time>=cutoffTime;row.hidden=!show;if(show)visible.push(row);}
- const points=visible.map(row=>({raw:Number(row.dataset.rawPrice),rawWeight:Number(row.dataset.rawWeight),cost:Number(row.dataset.cost),quantity:Number(row.dataset.quantity)}));
+ const allPoints=visible.map(row=>({raw:Number(row.dataset.rawPrice),rawWeight:Number(row.dataset.rawWeight),cost:Number(row.dataset.cost),quantity:Number(row.dataset.quantity)})),points=visible.filter(row=>row.dataset.excluded!=='1').map(row=>({raw:Number(row.dataset.rawPrice),rawWeight:Number(row.dataset.rawWeight),cost:Number(row.dataset.cost),quantity:Number(row.dataset.quantity)}));
  const average=(value,weight)=>{const valid=points.filter(point=>Number.isFinite(point[value])&&Number.isFinite(point[weight])&&point[weight]>0),total=valid.reduce((sum,point)=>sum+point[weight],0);return total?valid.reduce((sum,point)=>sum+point[value]*point[weight],0)/total:null;};
- const median=value=>{const values=points.map(point=>point[value]).filter(Number.isFinite).sort((a,b)=>a-b);if(!values.length)return null;const middle=Math.floor(values.length/2);return values.length%2?values[middle]:(values[middle-1]+values[middle])/2;};
+ const median=value=>{const values=allPoints.map(point=>point[value]).filter(Number.isFinite).sort((a,b)=>a-b);if(!values.length)return null;const middle=Math.floor(values.length/2);return values.length%2?values[middle]:(values[middle-1]+values[middle])/2;};
  const format=value=>Number.isFinite(value)?new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value):'—';
  const setMetric=(key,value)=>{const metric=dialog.querySelector(`[data-analysis-metric="${key}"] strong`);if(!metric)return;const unit=metric.parentElement.dataset.metricUnit;metric.textContent=value===null?'—':`${format(value)}${unit?` zł/${unit}`:''}`;};
  setMetric('raw-average',average('raw','rawWeight'));setMetric('raw-median',median('raw'));setMetric('cost-average',average('cost','quantity'));setMetric('cost-median',median('cost'));
- const count=dialog.querySelector('[data-analysis-metric="count"] strong');if(count)count.textContent=String(visible.length);
+ const count=dialog.querySelector('[data-analysis-metric="count"] strong');if(count)count.textContent=String(points.length);
  const dateLabel=value=>value?new Intl.DateTimeFormat('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(`${value}T12:00:00`)):'—';
  for(const svg of dialog.querySelectorAll('[data-price-trend-svg]')){
   const circles=[...svg.querySelectorAll('[data-price-trend-point]')],selected=circles.filter(circle=>{const time=Date.parse(`${circle.dataset.date}T23:59:59`);return Number.isFinite(time)&&time>=cutoffTime;});

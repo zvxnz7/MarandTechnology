@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS finishing_batches(
   correction_of_batch_id INTEGER REFERENCES finishing_batches(id),
   complaint_status TEXT NOT NULL DEFAULT 'normal' CHECK(complaint_status IN ('normal','reklamowana','poprawiona')),
   workflow_status TEXT NOT NULL DEFAULT 'normal' CHECK(workflow_status IN ('normal','do_poprawy','poprawka')),
+  exclude_from_price_average INTEGER NOT NULL DEFAULT 0 CHECK(exclude_from_price_average IN (0,1)),
   correction_parent_batch_id INTEGER REFERENCES finishing_batches(id),
   correction_instruction TEXT NOT NULL DEFAULT '',
   correction_notes TEXT NOT NULL DEFAULT '',

@@ -61,9 +61,9 @@ function calculationContext(db,batchId){
   return {batch,root,rootReceipt,output,current,price,priceImport,settlement,usedWeight:Number(settlement?.used_weight_kg??(correction?output.used_weight_kg:rootReceipt.used_weight_kg)??0)||(!correction?Number(root.raw_weight_kg||0):0)};
 }
 function settlementRows(db){
-  const rows=db.prepare(`SELECT b.id batch_id,b.order_id,b.correction_of_batch_id,b.correction_parent_batch_id,b.cancelled_at,b.complaint_status,b.workflow_status,b.finishing_lot,b.sent_at,b.raw_weight_kg,b.sent_pieces,b.closed_at,
-      o.raw_symbol,coalesce(nullif(b.correction_trade_symbol,''),o.trade_symbol) trade_symbol,o.recipe_snapshot,o.client_name,o.order_type,o.manual_entry,o.manual_reference,o.manual_input_description,o.notes order_notes,o.source_remainder_batch_id,o.status order_status,o.source_shipment_no,
-      o.finishing_plant_id,fp.name finishing_plant_name,a.description article_description,s.shipment_year,s.sequence shipment_sequence,sa.sequence article_sequence,
+  const rows=db.prepare(`SELECT b.id batch_id,b.order_id,b.correction_of_batch_id,b.correction_parent_batch_id,b.cancelled_at,b.complaint_status,b.workflow_status,b.exclude_from_price_average,b.finishing_lot,b.sent_at,b.raw_weight_kg,b.sent_pieces,b.closed_at,
+      o.raw_symbol,coalesce(nullif(b.correction_trade_symbol,''),o.trade_symbol) trade_symbol,o.recipe_snapshot,o.client_name,o.order_type,o.shipment_article_id,o.manual_entry,o.manual_reference,o.manual_input_description,o.notes order_notes,o.source_remainder_batch_id,o.status order_status,o.source_shipment_no,
+      o.finishing_plant_id,fp.name finishing_plant_name,a.description article_description,s.id shipment_id,s.shipment_year,s.sequence shipment_sequence,sa.sequence article_sequence,
       coalesce(nullif(fs.receipt_date,''),(SELECT max(r.received_at) FROM finishing_receipts r WHERE r.batch_id=b.id)) receipt_date
     FROM finishing_batches b JOIN finishing_orders o ON o.id=b.order_id
     LEFT JOIN finishing_plants fp ON fp.id=o.finishing_plant_id LEFT JOIN shipment_articles sa ON sa.id=o.shipment_article_id
@@ -97,7 +97,7 @@ function comparableHistory(db,tradeSymbol,unit,excludeBatchId,limit=5){
 function comparableParameterHistory(db,{rawSymbol,width,grammage},unit,excludeBatchId,limit=1000){
   const rawKey=normalizeSymbol(rawSymbol),widthValue=Number(width),grammageValue=Number(grammage);
   if(!rawKey||!Number.isFinite(widthValue)||!Number.isFinite(grammageValue))return [];
-  const candidates=db.prepare(`SELECT s.*,b.finishing_lot,b.order_id,b.complaint_status,b.correction_of_batch_id,
+  const candidates=db.prepare(`SELECT s.*,b.finishing_lot,b.order_id,b.complaint_status,b.correction_of_batch_id,b.exclude_from_price_average,
       o.raw_symbol,coalesce(nullif(b.correction_trade_symbol,''),o.trade_symbol) trade_symbol,
       coalesce(nullif(b.correction_target_color,''),o.target_color) target_color,o.source_shipment_no,
       coalesce(b.correction_target_width_cm,o.target_width_cm) target_width_cm,
