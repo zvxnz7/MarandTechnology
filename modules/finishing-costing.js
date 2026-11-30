@@ -94,4 +94,23 @@ function comparableHistory(db,tradeSymbol,unit,excludeBatchId,limit=5){
     ORDER BY s.approved_at DESC,s.id DESC LIMIT ?`).all(String(tradeSymbol).trim(),unit,excludeBatchId,limit);
 }
 
-module.exports={normalizeSymbol,round2,importWorkbook,latestImport,priceFor,batchRecord,rootBatch,receiptTotals,getSettlement,calculationContext,settlementRows,comparableHistory};
+function comparableParameterHistory(db,{rawSymbol,width,grammage},unit,excludeBatchId,limit=1000){
+  const rawKey=normalizeSymbol(rawSymbol),widthValue=Number(width),grammageValue=Number(grammage);
+  if(!rawKey||!Number.isFinite(widthValue)||!Number.isFinite(grammageValue))return [];
+  const candidates=db.prepare(`SELECT s.*,b.finishing_lot,b.order_id,b.complaint_status,b.correction_of_batch_id,
+      o.raw_symbol,coalesce(nullif(b.correction_trade_symbol,''),o.trade_symbol) trade_symbol,o.source_shipment_no,
+      coalesce(b.correction_target_width_cm,o.target_width_cm) target_width_cm,
+      coalesce(b.correction_target_grammage,o.target_grammage) target_grammage,fp.name finishing_plant_name,
+      sh.shipment_year,sh.sequence shipment_sequence,sa.sequence article_sequence,b.sent_at,o.manual_entry,o.manual_reference
+    FROM finishing_settlements s JOIN finishing_batches b ON b.id=s.batch_id JOIN finishing_orders o ON o.id=b.order_id
+    LEFT JOIN finishing_plants fp ON fp.id=o.finishing_plant_id
+    LEFT JOIN shipment_articles sa ON sa.id=o.shipment_article_id LEFT JOIN shipments sh ON sh.id=sa.shipment_id
+    WHERE s.status='settled' AND s.output_unit=? AND s.batch_id<>?
+      AND coalesce(b.complaint_status,'') NOT IN ('reklamowana','poprawiona')
+    ORDER BY s.approved_at DESC,s.id DESC LIMIT 10000`).all(unit,excludeBatchId);
+  return candidates.filter(row=>normalizeSymbol(row.raw_symbol)===rawKey
+    &&Number.isFinite(Number(row.target_width_cm))&&Math.abs(Number(row.target_width_cm)-widthValue)<0.01
+    &&Number.isFinite(Number(row.target_grammage))&&Math.abs(Number(row.target_grammage)-grammageValue)<0.01).slice(0,limit);
+}
+
+module.exports={normalizeSymbol,round2,importWorkbook,latestImport,priceFor,batchRecord,rootBatch,receiptTotals,getSettlement,calculationContext,settlementRows,comparableHistory,comparableParameterHistory};
