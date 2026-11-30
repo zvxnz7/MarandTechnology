@@ -533,9 +533,29 @@ const updateSettlementSelection=form=>{
  if(!form)return;const all=document.querySelector('[data-finishing-settlement-all]'),hiddenIds=form.querySelector('[data-finishing-settlement-ids]'),selection=form.querySelector('[data-finishing-settlement-selection]'),checks=[...document.querySelectorAll('[data-finishing-settlement-select]:not(:disabled)')],selected=checks.filter(input=>input.checked);
  if(hiddenIds)hiddenIds.value=selected.map(input=>input.value).join(',');if(selection)selection.textContent=selected.length?`Wybrano ${selected.length} zleceń barwiarskich.`:'Wybierz zlecenia barwiarskie.';if(all){all.checked=checks.length>0&&selected.length===checks.length;all.indeterminate=selected.length>0&&selected.length<checks.length;}
 };
+const settlementAutosaveTimers=new WeakMap(),settlementAutosaveQueues=new WeakMap();
+const queueSettlementAutosave=(row,delay=450)=>{
+ const status=row.querySelector('[data-finishing-autosave-status]'),form=document.getElementById('finishing-settlement-form'),batchId=row.querySelector('[data-finishing-settlement-select]')?.value;
+ if(!form||!batchId||!status)return;
+ status.hidden=false;status.className='finishing-autosave-status';status.textContent='Zapisywanie…';
+ clearTimeout(settlementAutosaveTimers.get(row));
+ const timer=setTimeout(()=>{
+  const body=new URLSearchParams();body.set('csrf',form.querySelector('input[name="csrf"]')?.value||'');body.set('batch_ids',batchId);body.set('settlement_action','save');
+  row.querySelectorAll('input[name]').forEach(input=>body.set(input.name,input.value));
+  const prior=settlementAutosaveQueues.get(row)||Promise.resolve();
+  const save=prior.catch(()=>{}).then(async()=>{
+   const response=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},body});
+   const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Nie udało się zapisać zmian.');
+   status.className='finishing-autosave-status is-saved';status.textContent='Zapisano';setTimeout(()=>{if(status.textContent==='Zapisano')status.hidden=true;},1400);
+  }).catch(error=>{status.className='finishing-autosave-status is-error';status.textContent=error.message||'Błąd zapisu';});
+  settlementAutosaveQueues.set(row,save);
+ },delay);
+ settlementAutosaveTimers.set(row,timer);
+};
 document.addEventListener('change',event=>{
  if(event.target.matches('[data-finishing-settlement-all]')){const form=settlementFormFor(event.target);document.querySelectorAll('[data-finishing-settlement-select]:not(:disabled)').forEach(input=>input.checked=event.target.checked);updateSettlementSelection(form);}
  else if(event.target.matches('[data-finishing-settlement-select]'))updateSettlementSelection(settlementFormFor(event.target));
+ else if(event.target.closest('[data-settlement-row]')&&event.target.matches('input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"],input[name^="invoice_"],input[name^="pz_"],input[name^="date_"]'))queueSettlementAutosave(event.target.closest('[data-settlement-row]'),0);
 });
 document.addEventListener('submit',event=>{
  const form=event.target.closest('[data-finishing-settlement-form]');if(!form)return;updateSettlementSelection(form);
@@ -562,7 +582,7 @@ const recalculateSettlementRow=row=>{
  recalculate();
 };
 document.querySelectorAll('[data-settlement-row]').forEach(recalculateSettlementRow);
-document.addEventListener('input',event=>{const row=event.target.closest('[data-settlement-row]');if(row&&event.target.matches('input[name^="used_"],input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"]'))recalculateSettlementRow(row);});
+document.addEventListener('input',event=>{const row=event.target.closest('[data-settlement-row]');if(row&&event.target.matches('input[name^="used_"],input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"]'))recalculateSettlementRow(row);if(row&&event.target.matches('input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"],input[name^="invoice_"],input[name^="pz_"],input[name^="date_"]'))queueSettlementAutosave(row);});
 document.addEventListener('keydown',event=>{if(event.target.matches('input[type="number"]')&&(event.key==='ArrowUp'||event.key==='ArrowDown'))event.preventDefault();});
 document.addEventListener('wheel',event=>{if(event.target.matches('input[type="number"]')&&document.activeElement===event.target)event.target.blur();},{passive:true});
 document.querySelectorAll('form[data-inherited-values]').forEach(form=>form.querySelectorAll('input:not([type=hidden]),textarea').forEach(control=>{

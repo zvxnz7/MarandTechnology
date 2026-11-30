@@ -27,3 +27,11 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] Dodać odstęp między tekstem zakładki rozliczeń a zielonym licznikiem PMS.
 - [x] Naprawić zamykanie okna historii przyciskiem „X”.
 - [ ] Rozbudować okno historii przyjęć w analizę z większą liczbą danych: data, nr zlecenia i PZ, kolor, wykańczalnia, ilość, cena surowca, koszt wykończenia i cena końcowa za jednostkę. Dopasowanie ma obejmować te same surowiec, gramaturę, szerokość i jednostkę, także przy innych kolorach i wykańczalniach.
+- [x] W tabeli rozliczeń zmienić nagłówek „Koszt wykończenia zł/kg” na „Cena wyk. zł/kg”.
+- [x] W tabeli rozliczeń skrócić nagłówek „Nr faktury / notatka” do „Nr f-ry/notatka”.
+- [x] W tabeli rozliczeń zmienić nagłówek „Wykorzystane kg” na „Użyte kg”.
+- [x] W tabeli rozliczeń zmienić nagłówek „Surowiec zł/kg” na „Surowa zł/kg”.
+- [x] W tabeli rozliczeń zmienić nagłówek „Teoria zł/kg” na „K. teoretyczny” (bez „zł/kg”).
+- [x] Pod polami cen zmienić opis „Excel” na „Koszt surowki” dla bieżącej ceny oraz „Koszt teoretyczny” dla ceny teoretycznej.
+- [x] Usunąć przycisk „Zapisz roboczo”; automatycznie zapisywać edytowane dane z rozliczeń na bieżąco.
+- [x] Przy sprzedaży surowej (PMS) nie liczyć ani nie wyświetlać ceny za mb; wyliczać jednostkową cenę za kg.
