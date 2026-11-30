@@ -57,6 +57,8 @@
 .article-recent-finishing-list{display:grid;gap:12px}
 .article-recent-finishing{display:grid;gap:6px}
 .article-recent-finishing>strong{font-size:13px}
+.article-finishing-recipes{margin:18px 0 28px}
+.article-finishing-recipes>.button{margin:0 0 10px}
 .spec-history{padding:18px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .spec-history summary{font-size:16px}
 .spec-history .grid{margin-top:16px}

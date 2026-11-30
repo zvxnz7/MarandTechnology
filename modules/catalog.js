@@ -291,16 +291,16 @@ async function handle(ctx) {
   const draftsView=drafts.length?`<section class="draft-specs"><h2>Robocze zmiany</h2><p class="muted small">Wymagają zatwierdzenia i nie zastępują aktualnej specyfikacji.</p><div class="grid">${drafts.map(r=>`<div class="draft-spec-entry">${tile(r)}${isWritable&&r.state==='draft'?`<a class="delete-x" href="/records/${r.id}/delete" aria-label="Archiwizuj roboczą specyfikację ${e(r.symbol)}" title="Archiwizuj roboczą specyfikację">×</a>`:''}</div>`).join('')}</div></section>`:'';
   const historyView=history.length?`<details class="spec-history"><summary>Archiwalne wersje (${history.length})</summary><div class="grid">${history.map(tile).join('')}</div></details>`:'';
   const trialsView=trials.length?`<h2>Próby i warianty</h2><div class="grid">${trials.map(r=>`<div class="draft-spec-entry">${tile(r)}${isWritable&&r.state==='draft'?`<a class="delete-x" href="/records/${r.id}/delete" aria-label="Archiwizuj roboczy wariant ${e(r.symbol)}" title="Archiwizuj roboczy wariant">×</a>`:''}</div>`).join('')}</div>`:'';
-  const finishingRecipeRows=finishingRecipes.map(recipe=>{
-    let details={};try{details=JSON.parse(recipe.recipe_details||'{}')}catch{}
-    const grammage=recipe.target_grammage==null?'—':`${Number(recipe.target_grammage).toLocaleString('pl-PL',{maximumFractionDigits:2})} g/m²`;
-    const width=recipe.target_width_cm==null?'—':`${Number(recipe.target_width_cm).toLocaleString('pl-PL',{maximumFractionDigits:2})} cm`;
-    const tradeSymbol=String(details.tradeSymbol||details.trade_symbol||'').trim();
-    const tradeColor=String(details.tradeColorSymbol||details.trade_color_symbol||'').trim();
-    const trade=[tradeSymbol,tradeColor].filter(Boolean).join(' / ');
-    return `<tr><td><a href="/finishing/recipes/${recipe.id}"><strong>${e(recipe.name)}</strong></a>${details.trialRecipe==='yes'?'<span class="badge finishing-trial-badge">Próba</span>':''}${trade?`<div class="muted small">${e(trade)}</div>`:''}</td><td>${e(grammage)}</td><td>${e(width)}</td><td>${e(recipe.target_color||'—')}</td><td>${e(recipe.finishing_plant_name||'—')}</td></tr>`;
-  }).join('');
-  const finishingRecipesView=`<section class="panel padded article-finishing-recipes"><div class="sectionhead"><div><h2>Możliwe warianty wykończenia</h2><p class="muted small">Aktywne receptury przypisane do tej surowki — gramatura i szerokość pokazują możliwe wyniki.</p></div>${isWritable?`<a class="button primary" href="/finishing/recipes/new?raw_symbol=${encodeURIComponent(a.symbol)}">+ Dodaj recepturę wykończenia</a>`:''}</div>${finishingRecipes.length?`<div class="scroll"><table class="listing compact"><thead><tr><th>Receptura / wariant</th><th>Gramatura</th><th>Szerokość</th><th>Kolor</th><th>Wykańczalnia</th></tr></thead><tbody>${finishingRecipeRows}</tbody></table></div>`:'<p class="muted">Nie dodano jeszcze receptur wykończenia dla tego symbolu surowego.</p>'}</section>`;
+  const finishingVariants=new Map();
+  for(const recipe of finishingRecipes){
+    if(recipe.target_grammage==null||recipe.target_width_cm==null)continue;
+    const grammage=Number(recipe.target_grammage),width=Number(recipe.target_width_cm);
+    if(!Number.isFinite(grammage)||!Number.isFinite(width))continue;
+    const key=`${grammage.toFixed(2)}|${width.toFixed(2)}`;
+    if(!finishingVariants.has(key))finishingVariants.set(key,{grammage,width});
+  }
+  const finishingVariantRows=[...finishingVariants.values()].map((variant,index)=>`<div class="stage-parameter-group"><strong>Wariant ${index+1}</strong><div><span>Gramatura: ${e(variant.grammage.toLocaleString('pl-PL',{maximumFractionDigits:2}))} g/m²</span><span>Szerokość: ${e(variant.width.toLocaleString('pl-PL',{maximumFractionDigits:2}))} cm</span></div></div>`).join('');
+  const finishingRecipesView=`<section class="article-finishing-recipes"><details class="article-history-details"><summary><strong>Możliwe warianty wykończenia (${finishingVariants.size})</strong></summary><section class="panel padded">${finishingVariantRows||'<p class="muted">Brak aktywnych receptur z podaną gramaturą i szerokością.</p>'}</section></details>${isWritable?`<a class="button" href="/finishing/recipes/new?raw_symbol=${encodeURIComponent(a.symbol)}">+ Dodaj recepturę wykończenia</a>`:''}</section>`;
   const recentFinishingRows=recentFinishes.map(item=>{
     const qty=value=>Number(value||0).toLocaleString('pl-PL',{maximumFractionDigits:2});
     const finishedValues=[item.trade_symbol||'',item.actual_grammage==null?'':`Gramatura: ${qty(item.actual_grammage)} g/m²`,item.actual_width_cm==null?'':`Szerokość: ${qty(item.actual_width_cm)} cm`,item.actual_color||item.target_color?`Kolor: ${item.actual_color||item.target_color}`:''].filter(Boolean);
