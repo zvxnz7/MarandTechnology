@@ -37,6 +37,7 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] W tabeli rozliczeń zmienić nagłówek „Surowiec zł/kg” na „Surowa zł/kg”.
 - [x] W tabeli rozliczeń zmienić nagłówek „Teoria zł/kg” na „K. teoretyczny” (bez „zł/kg”).
 - [x] Pod polami cen zmienić opis „Excel” na „Koszt surowki” dla bieżącej ceny oraz „Koszt teoretyczny” dla ceny teoretycznej.
+- [x] Zdefiniować opisy cen używane w wierszach rozliczeń, aby strona nie kończyła się błędem przy otwieraniu.
 - [x] Usunąć przycisk „Zapisz roboczo”; automatycznie zapisywać edytowane dane z rozliczeń na bieżąco.
 - [x] Przy sprzedaży surowej (PMS) nie liczyć ani nie wyświetlać ceny za mb; wyliczać jednostkową cenę za kg.
 - [x] Ujednolicić pozycje lewego i górnego menu wykańczania: „Zlecenia/przyjęcia”, „Rozliczenie przyjęć”, zagubione/zniszczone, receptury i etykiety.
