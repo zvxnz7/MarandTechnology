@@ -568,10 +568,14 @@ const recalculateSettlementRow=row=>{
  const paintPrice=(cost)=>{
   if(actual.classList.contains('finishing-pms-price')){actual.style.backgroundColor='#e8efff';actual.style.color='#314f90';actual.title='PMS — cena za kg';return;}
   const reference=Number(row.dataset.costReference),label=row.dataset.costReferenceLabel||'ceny odniesienia';
-  if(!(reference>0)||!Number.isFinite(reference)){actual.style.backgroundColor='#000';actual.removeAttribute('title');return;}
-  const difference=(cost-reference)/reference,progress=Math.max(0,Math.min(difference/.1,1)),green=[35,132,71],red=[190,45,43],rgb=green.map((channel,index)=>Math.round(channel+(red[index]-channel)*progress));
-  actual.style.backgroundColor=`rgb(${rgb.join(',')})`;
-  actual.title=`${label}: ${format(reference)} zł/${unit} · ${difference<0?'taniej':'drożej'} o ${format(Math.abs(cost-reference))} zł/${unit} (${format(Math.abs(difference)*100)}%)`;
+  const average=Number(row.dataset.costAveragePrice),last=Number(row.dataset.costLastPrice),hasAverage=average>0&&Number.isFinite(average),hasLast=last>0&&Number.isFinite(last),diffReference=hasAverage?average:hasLast?last:null,diffLabel=hasAverage?'Śr. 12 m':'Ost. PZ';
+  if(reference>0&&Number.isFinite(reference)){
+   const difference=(cost-reference)/reference,progress=Math.max(0,Math.min(difference/.1,1)),green=[35,132,71],red=[190,45,43],rgb=green.map((channel,index)=>Math.round(channel+(red[index]-channel)*progress));
+   actual.style.backgroundColor=`rgb(${rgb.join(',')})`;
+  }else actual.style.backgroundColor='#000';
+  const details=[`Ost. PZ: ${hasLast?`${format(last)} zł/${unit}`:'brak danych'}`,`Śr. 12 m: ${hasAverage?`${format(average)} zł/${unit}`:'brak danych'}`];
+  if(diffReference!==null){const delta=cost-diffReference,percent=delta/diffReference;details.push(`Bieżąca cena: ${format(cost)} zł/${unit}`,`Różnica do ${diffLabel}: ${delta>0?'+':''}${format(delta)} zł/${unit} (${percent>0?'+':''}${format(percent*100)}%)`);}
+  actual.title=details.join('\n');
  };
  const recalculate=()=>{
   const values=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input?.value.trim()===''?null:Number(String(input?.value||'').replace(',','.'))]));

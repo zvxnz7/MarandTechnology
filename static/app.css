@@ -876,18 +876,18 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-current-calculation{padding:10px 12px;border-radius:6px;background:#f1f4f6}
 .finishing-settlement-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(6,minmax(110px,.7fr));align-items:end;gap:10px}
 .finishing-settlement-filters>label{min-width:0}
-.finishing-settlements-list{min-width:1030px;table-layout:fixed}
+.finishing-settlements-list{min-width:1210px;table-layout:fixed}
 .finishing-settlements-list th,.finishing-settlements-list td{padding:7px 6px}
 .finishing-settlements-list th:nth-child(1),.finishing-settlements-list td:nth-child(1){width:34px;text-align:center}
 .finishing-settlements-list th:nth-child(2),.finishing-settlements-list td:nth-child(2){width:145px}
 .finishing-settlements-list th:nth-child(3),.finishing-settlements-list td:nth-child(3){width:114px}
 .finishing-settlements-list th:nth-child(4),.finishing-settlements-list td:nth-child(4),.finishing-settlements-list th:nth-child(5),.finishing-settlements-list td:nth-child(5),.finishing-settlements-list th:nth-child(6),.finishing-settlements-list td:nth-child(6){width:115px}
-.finishing-settlements-list th:nth-child(7),.finishing-settlements-list td:nth-child(7){width:245px}
+.finishing-settlements-list th:nth-child(7),.finishing-settlements-list td:nth-child(7){width:180px}
 .finishing-settlements-list th:nth-child(8),.finishing-settlements-list td:nth-child(8){width:90px}
+.finishing-settlements-list th:nth-child(9),.finishing-settlements-list td:nth-child(9),.finishing-settlements-list th:nth-child(10),.finishing-settlements-list td:nth-child(10),.finishing-settlements-list th:nth-child(11),.finishing-settlements-list td:nth-child(11){width:105px}
 .finishing-settlement-pm-row th{padding:8px 10px;background:#e9edf1;border-top:2px solid #fff;text-align:left;font-size:13px}
 .finishing-settlement-pm-heading{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap;text-align:left}
 .finishing-settlement-pm-status{display:inline-flex;align-items:center;vertical-align:middle}
-.finishing-settlement-pm-plant{display:inline-flex;align-items:center;padding:3px 8px;border-radius:5px;background:#d8dde2;color:#303942;font-size:11px;font-weight:700;white-space:nowrap}
 .finishing-settlement-pm-symbols{display:inline-block;font-weight:400;vertical-align:middle}
 .finishing-settlement-order-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:24px}
 .finishing-row-status{padding:3px 7px;font-size:10px;white-space:nowrap}
@@ -899,9 +899,8 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-settlement-order-row.is-replaced{opacity:.68}
 .finishing-cost-input{box-sizing:border-box;width:100%;min-width:0;padding:5px 6px;font-size:12px}
 .finishing-invoice-input{font-size:11px}
-.finishing-output-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.finishing-output-main>strong{font-size:12px;white-space:nowrap}
-.finishing-output-main .finishing-calculated-price{flex:0 0 auto}
+.finishing-output strong,.finishing-output small{display:block}
+.finishing-output small{margin-top:3px;color:#69747f}
 .finishing-live-cost strong,.finishing-live-cost small{display:block}
 .finishing-live-cost small{margin-top:3px}
 .finishing-live-cost .finishing-calculated-price{width:max-content;max-width:100%;padding:5px 7px;border-radius:4px;background:#000;color:#fff;font-weight:750;transition:background-color .2s ease}
@@ -932,8 +931,6 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-cost-analysis-summary-head h3{margin:0}
 .finishing-cost-analysis-summary-head label{display:flex;align-items:center;gap:7px;font-size:12px;white-space:nowrap}
 .finishing-cost-analysis-summary-head input{width:72px;padding:5px 7px}
-.finishing-cost-analysis-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(170px,240px));gap:10px;margin:4px 0 8px}
-.finishing-cost-analysis-edit-grid label{display:grid;gap:4px;color:#59636d;font-size:11px}
 .finishing-cost-analysis-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 .finishing-cost-chart-scroll{overflow-x:auto}
 .finishing-cost-chart-scroll svg{display:block;width:100%;min-width:0;height:auto;max-height:150px}
@@ -945,7 +942,7 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-cost-analysis-table th,.finishing-cost-analysis-table td{white-space:nowrap}
 .finishing-cost-analysis-table td small{display:block;max-width:150px;overflow:hidden;color:#69747f;font-size:10px;text-overflow:ellipsis}
 .finishing-analysis-current-row td{background:#f0f6ff;font-weight:650}
-@media(max-width:760px){.finishing-cost-analysis-charts{grid-template-columns:1fr}.finishing-cost-analysis-summary-head{align-items:flex-start;flex-direction:column}.finishing-cost-analysis-edit-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.finishing-cost-analysis-charts{grid-template-columns:1fr}.finishing-cost-analysis-summary-head{align-items:flex-start;flex-direction:column}}
 .badge.finishing-remainder-status{white-space:nowrap}
 .finishing-order-pm.is-pms{display:inline-block;padding:3px 8px;border:1px solid #b8d4ee;border-radius:6px;background:#e7f1fb;color:#174f82;font-weight:750;text-decoration:none}
 .finishing-order-pm.is-pms:hover{background:#d7e9fa;color:#123f68}

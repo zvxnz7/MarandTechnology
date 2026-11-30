@@ -20,16 +20,17 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] W górnym menu dodać zielony licznik nierozliczonych pozycji sprzedaży surowej (PMS).
 - [x] W rozliczeniach ukryć tekst „Brak wcześniejszych porównywalnych przyjęć.”, aby nie zajmował miejsca.
 - [x] Obok przycisku „Załaduj kalkulację” pokazywać datę wgrania kalkulacji.
-- [x] W wyliczonej cenie usunąć porównanie z ceną teoretyczną. Cenę teoretyczną stosować wyłącznie jako wartość zastępczą, gdy brak bieżącego kosztu surowca. Pokazywać cenę aktualną, a pod nią cenę z ostatniego PW i średnią z ostatnich 12 miesięcy.
+- [x] W wyliczonej cenie usunąć porównanie z ceną teoretyczną. Cenę teoretyczną stosować wyłącznie jako wartość zastępczą, gdy brak bieżącego kosztu surowca. Cenę z ostatniego PZ i średnią z ostatnich 12 miesięcy pokazywać w dymku po najechaniu na cenę, razem z różnicą do bieżącej ceny.
 - [x] Wyróżnić cenę wyliczoną czarnym tłem i białym tekstem.
 - [x] Zmieniać kolor ceny względem średniej z 12 miesięcy: zielony do poziomu średniej i poniżej, a od średniej do 10% powyżej płynnie przechodzić z zielonego w czerwony; powyżej 10% pozostawić czerwony. Porównywać ten sam symbol surowy, gramaturę, szerokość i jednostkę, niezależnie od koloru i wykańczalni. Puste historyczne ceny pomijać. Bez średniej porównywać z ostatnim PW, a bez historii zostawić neutralne czarne tło. Pokazywać różnicę po najechaniu.
-- [x] Skrócić i powiększyć opisy pod ceną do „Ost. PW” i „Śr. 12 m”.
+- [x] Usunąć opisy cen historycznych z wiersza tabeli; pokazywać „Ost. PZ”, „Śr. 12 m” oraz różnicę do bieżącej ceny w dymku nad ceną.
 - [x] Dodać odstęp między tekstem zakładki rozliczeń a zielonym licznikiem PMS.
 - [x] Naprawić zamykanie okna historii przyciskiem „X”.
 - [x] Rozbudować okno historii przyjęć w analizę ceny przędzy i kosztu końcowego: 12 miesięcy domyślnie z możliwością zmiany okresu, krótka przewijalna tabela i małe wykresy. Oś czasu używa daty przyjęcia dzianiny. Dopasowanie obejmuje ten sam surowiec, gramaturę, szerokość i jednostkę, także przy innych kolorach i wykańczalniach.
-- [x] W tabeli rozliczeń przenieść status „Robocza” obok numeru zlecenia, wykańczalnię do ciemniejszej belki PM, a wyliczoną cenę obok ilości odebranej. Usunąć z wierszy kolumny cen surowca i ceny teoretycznej; zachować wartości w zapisanych rozliczeniach.
-- [x] Przy PMS w górnej belce obok statusu „Sprzedaż surowej” pokazywać „Rozliczono”, gdy sprzedaż jest rozliczona.
-- [x] W raporcie do Subiekta usunąć symbol surowy, PM, sumę kosztu surowca, koszt teoretyczny i różnicę; pozostawić cenę wykończenia oraz łączny koszt wykończenia.
+- [x] W tabeli rozliczeń przywrócić poprzedni układ oraz kolumny cen surowca i ceny teoretycznej. Pokazywać status „Robocza” lub „Rozliczona” obok numeru zlecenia.
+- [x] W belce PMS nie dublować etykiety „Sprzedaż surowej”; zachować odrębny numer PMS i status rozliczenia.
+- [x] W raporcie do Subiekta usunąć symbol surowy, PM, sumę kosztu surowca, koszt teoretyczny, różnicę i łączny koszt wykończenia; pozostawić cenę wykończenia oraz koszt wyliczony.
+- [x] W raporcie do Subiekta zmienić nagłówki na „Symbol”, „KOLOR”, „Zl. barw.” i „Ilość”; kolor pobierać z symbolu handlowego koloru.
 - [x] W tabeli rozliczeń zmienić nagłówek „Koszt wykończenia zł/kg” na „Cena wyk. zł/kg”.
 - [x] W tabeli rozliczeń skrócić nagłówek „Nr faktury / notatka” do „Nr f-ry/notatka”.
 - [x] W tabeli rozliczeń zmienić nagłówek „Wykorzystane kg” na „Użyte kg”.
