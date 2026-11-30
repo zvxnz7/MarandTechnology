@@ -299,7 +299,16 @@ async function handle(ctx) {
     const key=`${grammage.toFixed(2)}|${width.toFixed(2)}`;
     if(!finishingVariants.has(key))finishingVariants.set(key,{grammage,width});
   }
-  const finishingVariantRows=[...finishingVariants.values()].map((variant,index)=>`<div class="stage-parameter-group"><strong>Wariant ${index+1}</strong><div><span>Gramatura: ${e(variant.grammage.toLocaleString('pl-PL',{maximumFractionDigits:2}))} g/m²</span><span>Szerokość: ${e(variant.width.toLocaleString('pl-PL',{maximumFractionDigits:2}))} cm</span></div></div>`).join('');
+  const exampleFinishingOrder=db.prepare(`SELECT o.id FROM finishing_orders o
+    WHERE upper(replace(replace(replace(replace(o.raw_symbol,' ',''),'/', ''),'(',''),')',''))=upper(replace(replace(replace(replace(?,' ',''),'/', ''),'(',''),')',''))
+      AND round(o.target_grammage,2)=? AND round(o.target_width_cm,2)=?
+      AND o.order_type<>'raw_sale' AND o.status<>'cancelled'
+      AND EXISTS(SELECT 1 FROM finishing_batches b JOIN finishing_receipts r ON r.batch_id=b.id WHERE b.order_id=o.id AND b.cancelled_at IS NULL)
+    ORDER BY (SELECT max(r.received_at) FROM finishing_batches b JOIN finishing_receipts r ON r.batch_id=b.id WHERE b.order_id=o.id AND b.cancelled_at IS NULL) DESC,o.id DESC LIMIT 1`);
+  const finishingVariantRows=[...finishingVariants.values()].map((variant,index)=>{
+    const example=exampleFinishingOrder.get(a.symbol,variant.grammage,variant.width);
+    return `<div class="stage-parameter-group"><strong>Wariant ${index+1}</strong><div><span>Gramatura: ${e(variant.grammage.toLocaleString('pl-PL',{maximumFractionDigits:2}))} g/m²</span><span>Szerokość: ${e(variant.width.toLocaleString('pl-PL',{maximumFractionDigits:2}))} cm</span>${example?`<a href="/finishing/orders/${example.id}">Przykładowe zlecenie barwiarskie ↗</a>`:''}</div></div>`;
+  }).join('');
   const finishingRecipesView=`<section class="article-finishing-recipes"><details class="article-history-details"><summary><strong>Możliwe warianty wykończenia (${finishingVariants.size})</strong></summary><section class="panel padded">${finishingVariantRows||'<p class="muted">Brak aktywnych receptur z podaną gramaturą i szerokością.</p>'}</section></details>${isWritable?`<a class="button" href="/finishing/recipes/new?raw_symbol=${encodeURIComponent(a.symbol)}">+ Dodaj recepturę wykończenia</a>`:''}</section>`;
   const recentFinishingRows=recentFinishes.map(item=>{
     const qty=value=>Number(value||0).toLocaleString('pl-PL',{maximumFractionDigits:2});
