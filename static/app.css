@@ -965,6 +965,15 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .finishing-cost-report{padding:12px}
 .finishing-cost-report .pagehead{align-items:center}
 .finishing-cost-report table{min-width:1050px}
+@media print{
+ @page{size:A4 landscape;margin:8mm}
+ .finishing-cost-report{padding:0!important}
+ .finishing-cost-report .pagehead button,.finishing-cost-report [data-print-page]{display:none!important}
+ .finishing-cost-report .pagehead{margin:0 0 5mm}
+ .finishing-cost-report .panel{padding:0!important;border:0!important;overflow:visible!important}
+ .finishing-cost-report table{width:100%;min-width:0!important;table-layout:fixed;font-size:8pt}
+ .finishing-cost-report th,.finishing-cost-report td{padding:3px 4px!important;white-space:normal;overflow-wrap:anywhere}
+}
 @media(max-width:950px){.finishing-settlement-filters{grid-template-columns:repeat(3,minmax(120px,1fr))}.finishing-settlement-filters>.shipment-list-search{grid-column:span 3}}
 @media(max-width:1000px) and (min-width:701px){.finishing-settlement-actions{left:198px;right:18px}}
 @media(max-width:700px){.finishing-settlement-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.finishing-settlement-filters>.shipment-list-search{grid-column:span 2}.finishing-settlement-actions{left:12px;right:12px;flex-wrap:wrap}.finishing-settlement-actions [data-finishing-settlement-selection]{flex-basis:100%;margin-left:0}main:has(.finishing-settlement-actions){padding-bottom:150px}}
