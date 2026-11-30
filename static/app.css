@@ -917,7 +917,8 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-order-pm.is-pms{display:inline-block;padding:3px 8px;border:1px solid #b8d4ee;border-radius:6px;background:#e7f1fb;color:#174f82;font-weight:750;text-decoration:none}
 .finishing-order-pm.is-pms:hover{background:#d7e9fa;color:#123f68}
 .finishing-settlement-order-row.is-pms td{background:#f5f9fd}
-.finishing-settlement-actions{position:sticky;bottom:0;z-index:3;padding:10px;background:#fff;border-top:1px solid #dfe3e7}
+.finishing-settlement-actions{position:fixed;bottom:0;left:max(268px,calc(50vw - 622px));right:max(38px,calc(50vw - 852px));z-index:30;padding:10px;background:#fff;border:1px solid #dfe3e7;border-bottom:0;border-radius:8px 8px 0 0;box-shadow:0 -6px 20px #00000012}
+main:has(.finishing-settlement-actions){padding-bottom:100px}
 .finishing-settlement-actions [data-finishing-settlement-selection]{margin-left:auto}
 .finishing-settlement-actions [data-finishing-settlement-selection].is-error{color:#b42318;font-weight:700}
 input[type=number]{-moz-appearance:textfield}
@@ -935,7 +936,8 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .finishing-cost-report .pagehead{align-items:center}
 .finishing-cost-report table{min-width:1050px}
 @media(max-width:950px){.finishing-settlement-filters{grid-template-columns:repeat(3,minmax(120px,1fr))}.finishing-settlement-filters>.shipment-list-search{grid-column:span 3}}
-@media(max-width:700px){.finishing-settlement-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.finishing-settlement-filters>.shipment-list-search{grid-column:span 2}.finishing-settlement-actions{flex-wrap:wrap}.finishing-settlement-actions [data-finishing-settlement-selection]{flex-basis:100%;margin-left:0}}
+@media(max-width:1000px) and (min-width:701px){.finishing-settlement-actions{left:198px;right:18px}}
+@media(max-width:700px){.finishing-settlement-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.finishing-settlement-filters>.shipment-list-search{grid-column:span 2}.finishing-settlement-actions{left:12px;right:12px;flex-wrap:wrap}.finishing-settlement-actions [data-finishing-settlement-selection]{flex-basis:100%;margin-left:0}main:has(.finishing-settlement-actions){padding-bottom:150px}}
 .finishing-order-type-label.is-manual{display:inline-flex;align-items:center;margin:4px 0 0;padding:4px 9px;border:1px solid #4e5862;border-radius:999px;background:#343a40;color:#f4f6f8;font-size:10px;font-weight:750;letter-spacing:.02em}
 .finishing-order-pm.is-manual{display:inline-block;padding:4px 8px;border:1px solid #4e5862;border-radius:6px;background:#343a40;color:#f4f6f8;font-weight:750;text-decoration:none}
 .finishing-order-pm.is-manual:hover{background:#252a2f;color:#fff}
