@@ -54,6 +54,9 @@
 .article-history-details>summary{padding:13px 16px;cursor:pointer;font-weight:650;list-style-position:inside}
 .article-history-details[open]>summary{border-bottom:1px solid var(--line);background:#f7f8fa;border-radius:9px 9px 0 0}
 .article-history-details>.panel{margin:0;border:0;box-shadow:none}
+.article-recent-finishing-list{display:grid;gap:12px}
+.article-recent-finishing{display:grid;gap:6px}
+.article-recent-finishing>strong{font-size:13px}
 .spec-history{padding:18px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .spec-history summary{font-size:16px}
 .spec-history .grid{margin-top:16px}
