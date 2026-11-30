@@ -26,7 +26,9 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] Skrócić i powiększyć opisy pod ceną do „Ost. PW” i „Śr. 12 m”.
 - [x] Dodać odstęp między tekstem zakładki rozliczeń a zielonym licznikiem PMS.
 - [x] Naprawić zamykanie okna historii przyciskiem „X”.
-- [x] Rozbudować okno historii przyjęć w analizę z większą liczbą danych: data przyjęcia dzianiny, nr zlecenia i PZ, kolor, wykańczalnia, ilość, ceny surowca z kalkulacji, koszt wykończenia i cena końcowa za jednostkę; dodać statystyki i wykresy po dacie przyjęcia. Dopasowanie obejmuje ten sam surowiec, gramaturę, szerokość i jednostkę, także przy innych kolorach i wykańczalniach.
+- [x] Rozbudować okno historii przyjęć w analizę ceny przędzy i kosztu końcowego: 12 miesięcy domyślnie z możliwością zmiany okresu, krótka przewijalna tabela i małe wykresy. Oś czasu używa daty przyjęcia dzianiny. Dopasowanie obejmuje ten sam surowiec, gramaturę, szerokość i jednostkę, także przy innych kolorach i wykańczalniach.
+- [x] W tabeli rozliczeń przenieść status „Robocza” obok numeru zlecenia, wykańczalnię do ciemniejszej belki PM, a wyliczoną cenę obok ilości odebranej. Usunąć z wierszy kolumny cen surowca i ceny teoretycznej; zachować wartości w zapisanych rozliczeniach.
+- [x] Przy PMS w górnej belce obok statusu „Sprzedaż surowej” pokazywać „Rozliczono”, gdy sprzedaż jest rozliczona.
 - [x] W raporcie do Subiekta usunąć symbol surowy, PM, sumę kosztu surowca, koszt teoretyczny i różnicę; pozostawić cenę wykończenia oraz łączny koszt wykończenia.
 - [x] W tabeli rozliczeń zmienić nagłówek „Koszt wykończenia zł/kg” na „Cena wyk. zł/kg”.
 - [x] W tabeli rozliczeń skrócić nagłówek „Nr faktury / notatka” do „Nr f-ry/notatka”.

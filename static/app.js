@@ -576,14 +576,37 @@ const recalculateSettlementRow=row=>{
  const recalculate=()=>{
   const values=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input?.value.trim()===''?null:Number(String(input?.value||'').replace(',','.'))]));
   if(!controls.used)values.used=Number(row.dataset.usedWeightKg||0);
+  if(!controls.price)values.price=row.dataset.rawPrice?.trim()===''?null:Number(String(row.dataset.rawPrice||'').replace(',','.'));
   if(!(qty>0)||Object.values(values).some(value=>value===null||!Number.isFinite(value))){actual.textContent='—';actual.style.backgroundColor='#000';actual.removeAttribute('title');return;}
   const actualCost=(values.used*(values.price+values.finishing))/qty;
   actual.textContent=`${format(actualCost)} zł/${unit}`;paintPrice(actualCost);
  };
  recalculate();
 };
+const refreshPriceAnalysis=dialog=>{
+ const field=dialog?.querySelector('[data-price-analysis-months]');if(!field)return;
+ const parsed=Number.parseInt(field.value,10),months=Math.max(1,Math.min(120,Number.isFinite(parsed)?parsed:12));field.value=String(months);
+ const cutoff=new Date();cutoff.setMonth(cutoff.getMonth()-months);const cutoffTime=cutoff.getTime(),historyRows=[...dialog.querySelectorAll('[data-price-history-row]')],visible=[];
+ for(const row of historyRows){const time=Date.parse(`${row.dataset.date}T23:59:59`),show=Number.isFinite(time)&&time>=cutoffTime;row.hidden=!show;if(show)visible.push(row);}
+ const points=visible.map(row=>({raw:Number(row.dataset.rawPrice),rawWeight:Number(row.dataset.rawWeight),cost:Number(row.dataset.cost),quantity:Number(row.dataset.quantity)}));
+ const average=(value,weight)=>{const valid=points.filter(point=>Number.isFinite(point[value])&&Number.isFinite(point[weight])&&point[weight]>0),total=valid.reduce((sum,point)=>sum+point[weight],0);return total?valid.reduce((sum,point)=>sum+point[value]*point[weight],0)/total:null;};
+ const median=value=>{const values=points.map(point=>point[value]).filter(Number.isFinite).sort((a,b)=>a-b);if(!values.length)return null;const middle=Math.floor(values.length/2);return values.length%2?values[middle]:(values[middle-1]+values[middle])/2;};
+ const format=value=>Number.isFinite(value)?new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value):'—';
+ const setMetric=(key,value)=>{const metric=dialog.querySelector(`[data-analysis-metric="${key}"] strong`);if(!metric)return;const unit=metric.parentElement.dataset.metricUnit;metric.textContent=value===null?'—':`${format(value)}${unit?` zł/${unit}`:''}`;};
+ setMetric('raw-average',average('raw','rawWeight'));setMetric('raw-median',median('raw'));setMetric('cost-average',average('cost','quantity'));setMetric('cost-median',median('cost'));
+ const count=dialog.querySelector('[data-analysis-metric="count"] strong');if(count)count.textContent=String(visible.length);
+ const dateLabel=value=>value?new Intl.DateTimeFormat('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(`${value}T12:00:00`)):'—';
+ for(const svg of dialog.querySelectorAll('[data-price-trend-svg]')){
+  const circles=[...svg.querySelectorAll('[data-price-trend-point]')],selected=circles.filter(circle=>{const time=Date.parse(`${circle.dataset.date}T23:59:59`);return Number.isFinite(time)&&time>=cutoffTime;});
+  const times=selected.map(circle=>Date.parse(`${circle.dataset.date}T12:00:00`)),first=Math.min(...times),last=Math.max(...times),span=last-first,width=Number(svg.dataset.chartWidth),left=Number(svg.dataset.chartLeft),right=Number(svg.dataset.chartRight);
+  for(const circle of circles)circle.style.display=selected.includes(circle)?'':'none';
+  selected.forEach((circle,index)=>{const time=times[index],x=left+(span?(time-first)/span:selected.length>1?index/(selected.length-1):.5)*(width-left-right);circle.setAttribute('cx',x.toFixed(1));});
+  const line=svg.querySelector('[data-price-trend-line]');if(line)line.setAttribute('d',selected.length>1?selected.map((circle,index)=>`${index?'L':'M'}${circle.getAttribute('cx')},${circle.getAttribute('cy')}`).join(' '):'');
+  const start=svg.querySelector('[data-price-trend-start]'),end=svg.querySelector('[data-price-trend-end]');if(start)start.textContent=dateLabel(selected[0]?.dataset.date);if(end)end.textContent=dateLabel(selected.at(-1)?.dataset.date);
+ }
+};
 document.querySelectorAll('[data-settlement-row]').forEach(recalculateSettlementRow);
-document.addEventListener('input',event=>{const row=event.target.closest('[data-settlement-row]');if(row&&event.target.matches('input[name^="used_"],input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"]'))recalculateSettlementRow(row);if(row&&event.target.matches('input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"],input[name^="invoice_"],input[name^="pz_"],input[name^="date_"]'))queueSettlementAutosave(row);});
+document.addEventListener('input',event=>{const analysis=event.target.closest('[data-price-analysis-months]');if(analysis){refreshPriceAnalysis(analysis.closest('dialog'));return;}const row=event.target.closest('[data-settlement-row]');if(row&&event.target.matches('input[name^="used_"],input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"]'))recalculateSettlementRow(row);if(row&&event.target.matches('input[name^="price_"],input[name^="theoretical_"],input[name^="finishing_"],input[name^="invoice_"],input[name^="pz_"],input[name^="date_"]'))queueSettlementAutosave(row);});
 document.addEventListener('keydown',event=>{if(event.target.matches('input[type="number"]')&&(event.key==='ArrowUp'||event.key==='ArrowDown'))event.preventDefault();});
 document.addEventListener('wheel',event=>{if(event.target.matches('input[type="number"]')&&document.activeElement===event.target)event.target.blur();},{passive:true});
 document.querySelectorAll('form[data-inherited-values]').forEach(form=>form.querySelectorAll('input:not([type=hidden]),textarea').forEach(control=>{
@@ -606,6 +629,7 @@ document.addEventListener('click',event=>{
   ['position','inset','margin','left','top'].forEach(property=>dialog.style.removeProperty(property));
  }
  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+ if(dialog.classList.contains('finishing-cost-analysis-dialog'))refreshPriceAnalysis(dialog);
  if(dialog.classList.contains('finishing-receive-dialog'))requestAnimationFrame(()=>{
   const body=dialog.querySelector('.dialog-body');if(body)body.scrollTop=0;
   dialog.querySelector('[data-receipt-entry-input]')?.focus({preventScroll:true});
