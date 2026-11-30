@@ -19,6 +19,11 @@ function projectArticleInput(db, { optional = true } = {}) {
   return `<label>Artykuł do etapu<select name="article_mode" data-project-article-mode>${modes.map(([value,label])=>`<option value="${value}" ${value===initialMode?'selected':''}>${label}</option>`).join('')}</select></label>${articles.length?`<div data-project-article-panel="existing" hidden><label>Wybierz artykuł z kartoteki<select name="article_id"><option value="">Wybierz artykuł</option>${options}</select></label></div>`:''}<div data-project-article-panel="new" hidden>${input('symbol','Symbol nowego artykułu')}</div>`;
 }
 function getArticle(db, id, fail) { const a = db.prepare('SELECT * FROM articles WHERE id=?').get(id); if (!a) fail(404, 'Nie znaleziono artykułu.'); return a; }
+function initials(name) {
+  const parts=String(name||'').trim().split(/\s+/).filter(Boolean);
+  if(!parts.length)return '—';
+  return (parts.length>1?parts[0][0]+parts.at(-1)[0]:parts[0].slice(0,2)).toLocaleUpperCase('pl-PL');
+}
 function safeReturnTo(url,id) {
   const requested=String(url.searchParams.get('return_to')||'');
   return /^\/projects\/\d+$/.test(requested)||requested===`/articles/${id}`?requested:`/articles/${id}`;
@@ -29,7 +34,7 @@ function associate(ctx, pid, form) {
     const symbol = String(form.symbol || '').trim();
     if (!symbol || symbol.length > 150) fail(400, 'Podaj symbol nowego artykułu (do 150 znaków).');
     if (db.prepare('SELECT id FROM articles WHERE symbol_key=?').get(symbol.toUpperCase().replace(/\s/g,''))) fail(409, 'Artykuł już istnieje. Wybierz powiązanie z istniejącym.');
-    return makeArticle(pid, symbol).id;
+    return makeArticle(pid, symbol, ctx.req.user?.id).id;
   }
   if (form.article_mode === 'existing') {
     let id = Number(form.article_id);
@@ -78,8 +83,8 @@ async function handle(ctx) {
   if(p === '/articles' && req.method === 'POST') {
     edit(); const id=transaction(()=> {
       const aid=associate(ctx,null,{...form,article_mode:'new'});
-      db.prepare('UPDATE articles SET description=? WHERE id=?').run(String(form.description||'').slice(0,6000),aid);
-      audit(req.user,'Utworzono artykuł',null,`Artykuł ${aid}`); return aid;
+      db.prepare('UPDATE articles SET description=?,updated_by=? WHERE id=?').run(String(form.description||'').slice(0,6000),req.user.id,aid);
+      audit(req.user,'Utworzono artykuł',null,`Artykuł ${aid}`,aid); return aid;
     });redirect(req,res,`/articles/${id}`);return true;
   }
   const articleComment=p.match(/^\/articles\/(\d+)\/comments$/);
@@ -136,8 +141,8 @@ async function handle(ctx) {
     const rid=transaction(()=>{
       if(db.prepare('SELECT id FROM articles WHERE symbol_key=? LIMIT 1').get(symbolKey))fail(409,'Artykuł o takim symbolu już istnieje.');
       const source=a.active_spec?db.prepare("SELECT * FROM records WHERE id=? AND kind='spec' AND archived_at IS NULL").get(a.active_spec):db.prepare("SELECT * FROM records WHERE article_id=? AND kind='spec' AND archived_at IS NULL ORDER BY id DESC LIMIT 1").get(id);
-      const target=ctx.makeArticle(null,symbol);
-      db.prepare('UPDATE articles SET description=?,category_id=? WHERE id=?').run(String(form.description||'').slice(0,6000),a.category_id,target.id);
+      const target=ctx.makeArticle(null,symbol,req.user.id);
+      db.prepare('UPDATE articles SET description=?,category_id=?,updated_by=? WHERE id=?').run(String(form.description||'').slice(0,6000),a.category_id,req.user.id,target.id);
       db.prepare('INSERT OR IGNORE INTO project_articles(project_id,article_id) SELECT project_id,? FROM project_articles WHERE article_id=?').run(target.id,id);
       const v=source?JSON.parse(source.payload):blank();v.symbol=symbol;
       const stamp=now();
@@ -152,7 +157,7 @@ async function handle(ctx) {
     transaction(()=>{
       const current=getArticle(db,id,fail);if(current.archived_at||current.purged_at)fail(409,'Zarchiwizowanego artykułu nie można edytować.');
       if(current.pending_production_notes===note)return;
-      db.prepare('UPDATE articles SET pending_production_notes=?,updated_at=? WHERE id=?').run(note,now(),id);
+      db.prepare('UPDATE articles SET pending_production_notes=?,updated_at=?,updated_by=? WHERE id=?').run(note,now(),req.user.id,id);
       audit(req.user,'Zapisano jednorazowe informacje do produkcji',null,JSON.stringify({article:current.symbol,note}),id);
     });
     redirect(req,res,`/articles/${id}`,note?'Informacje zostaną dołączone do następnej wydanej karty.':'Usunięto oczekujące informacje do produkcji.');return true;
@@ -166,7 +171,7 @@ async function handle(ctx) {
       const current=getArticle(db,id,fail);if(String(form.updated_at)!==current.updated_at)fail(409,'Artykuł został zmieniony. Odśwież dane przed zapisem.');
       const before=current.min_stock_kg==null?null:Number(current.min_stock_kg);
       if(before===minimum)return;
-      db.prepare('UPDATE articles SET min_stock_kg=?,updated_at=? WHERE id=?').run(minimum,now(),id);
+      db.prepare('UPDATE articles SET min_stock_kg=?,updated_at=?,updated_by=? WHERE id=?').run(minimum,now(),req.user.id,id);
       audit(req.user,'Zmieniono ustalony stan minimalny',null,JSON.stringify({article:current.symbol,before_kg:before,after_kg:minimum}),id);
     });
     if(req.headers['x-requested-with']==='fetch') {
@@ -196,7 +201,7 @@ async function handle(ctx) {
       } else if(action==='metadata') {
         if(String(form.updated_at)!==getArticle(db,id,fail).updated_at) fail(409,'Artykuł został zmieniony. Odśwież dane przed zapisem.');
         const stamp=new Date().toISOString();
-        db.prepare('UPDATE articles SET description=?,updated_at=? WHERE id=?').run(String(form.description||'').slice(0,6000),stamp,id);
+        db.prepare('UPDATE articles SET description=?,updated_at=?,updated_by=? WHERE id=?').run(String(form.description||'').slice(0,6000),stamp,req.user.id,id);
         audit(req.user,'Zmieniono opis artykułu',null,`Artykuł ${id}`);
       } else if(action==='symbol') {
         const current=getArticle(db,id,fail);
@@ -206,7 +211,7 @@ async function handle(ctx) {
         const symbolKey=symbol.toUpperCase().replace(/\s/g,'');
         if(db.prepare('SELECT id FROM articles WHERE symbol_key=? AND id<>? LIMIT 1').get(symbolKey,id)) fail(409,'Artykuł o takim symbolu już istnieje.');
         const stamp=now();
-        db.prepare('UPDATE articles SET symbol=?,symbol_key=?,updated_at=? WHERE id=?').run(symbol,symbolKey,stamp,id);
+        db.prepare('UPDATE articles SET symbol=?,symbol_key=?,updated_at=?,updated_by=? WHERE id=?').run(symbol,symbolKey,stamp,req.user.id,id);
         const linkedRecords=db.prepare('SELECT id,payload FROM records WHERE article_id=?').all(id);
         const updateRecord=db.prepare('UPDATE records SET symbol=?,payload=? WHERE id=?');
         for(const record of linkedRecords) {
@@ -240,6 +245,8 @@ async function handle(ctx) {
     if(req.method!=='GET'||action) return false;
     const isWritable=writable(req.user)&&!a.archived_at&&!a.purged_at;
   const articleUpdated=db.prepare('SELECT max(a.updated_at,coalesce((SELECT max(updated_at) FROM records WHERE article_id=a.id),a.updated_at)) updated FROM articles a WHERE a.id=?').get(id).updated;
+  const creator=db.prepare(`SELECT coalesce(creator.name,(SELECT u.name FROM audit x JOIN users u ON u.id=x.user_id WHERE EXISTS(SELECT 1 FROM audit_articles aa WHERE aa.audit_id=x.id AND aa.article_id=a.id) OR EXISTS(SELECT 1 FROM records r WHERE r.id=x.record_id AND r.article_id=a.id) ORDER BY x.at ASC,x.id ASC LIMIT 1)) name FROM articles a LEFT JOIN users creator ON creator.id=a.created_by WHERE a.id=?`).get(id)?.name;
+  const updater=db.prepare(`SELECT coalesce(updater.name,(SELECT u.name FROM audit x JOIN users u ON u.id=x.user_id WHERE EXISTS(SELECT 1 FROM audit_articles aa WHERE aa.audit_id=x.id AND aa.article_id=a.id) OR EXISTS(SELECT 1 FROM records r WHERE r.id=x.record_id AND r.article_id=a.id) ORDER BY x.at DESC,x.id DESC LIMIT 1)) name FROM articles a LEFT JOIN users updater ON updater.id=a.updated_by WHERE a.id=?`).get(id)?.name;
   const projects=db.prepare('SELECT p.* FROM projects p JOIN project_articles pa ON pa.project_id=p.id WHERE pa.article_id=? ORDER BY p.created_at DESC,p.id DESC').all(id);
   const historyPage=Math.max(1,parseInt(url.searchParams.get('history_page'))||1);
   const recordCount=db.prepare('SELECT count(*) n FROM records WHERE article_id=? AND archived_at IS NULL').get(id).n;
@@ -288,6 +295,6 @@ async function handle(ctx) {
   const activeActions=`<div class="article-technology-actions">${a.active_spec?`<a class="button primary" href="/records/${a.active_spec}">Otwórz obowiązującą technologię</a>`:''}${issueShortcut}${productionNoteButton}</div>${a.pending_production_notes?`<div class="notice production-note-saved"><strong>Polecenia specjalne do najbliższej produkcji:</strong><div class="preline">${e(a.pending_production_notes)}</div></div>`:''}${productionNoteDialog}`;
   const descriptionMarkup=isWritable?`<p class="preline article-description-value" data-article-description-view role="button" tabindex="0" aria-label="Edytuj opis artykułu" title="Kliknij, aby edytować opis">${e(a.description)||'<span class="muted">Kliknij, aby dodać opis artykułu</span>'}</p>${descriptionEditor}`:`<p class="preline">${e(a.description)}</p>`;
   const minStockForm=isWritable?`<form method="post" action="/articles/${id}/minimum-stock" class="article-min-stock-form" data-article-min-stock-form>${csrf}<input type="hidden" name="updated_at" value="${e(a.updated_at)}"><label for="article-min-stock">Stan minimalny:</label><div><input id="article-min-stock" name="min_stock_kg" type="number" min="0" max="100000000" step="0.01" value="${a.min_stock_kg==null?'':e(a.min_stock_kg)}" placeholder="np. 500" aria-label="Ustalony stan minimalny w kilogramach"><span>kg</span></div><span class="autosave-status muted small" data-article-min-stock-status aria-live="polite"></span></form>`:'';
-  page(`<a href="/articles">← Artykuły</a>${articleArchiveNotice}<div class="pagehead"><div><div class="article-symbol-line"><h1>${e(a.symbol)}</h1>${currentStockView}</div><div class="article-edit-row">${symbolEditor}${minStockForm}</div><div class="article-description" data-article-description>${descriptionMarkup}</div><p>Utworzono: ${date(a.created_at)} · Aktualizacja: ${date(articleUpdated)}</p></div></div>${activeActions}<div class="article-technology-actions">${newSpecButton}${copyArticleButton}</div><h2>TECHNOLOGIA ARTYKUŁU</h2>${currentView}${articleCommentSection}${draftsView}${historyView}<h2>Próby i warianty artykułu</h2>${trialsView||'<p class="muted">Brak prób.</p>'}${finishingRecipesView}${changesView}<div class="pagination">${historyPage>1?`<a href="?history_page=${historyPage-1}">← Poprzednie wpisy</a>`:''}${historyPage*50<historyCount?`<a href="?history_page=${historyPage+1}">Kolejne wpisy →</a>`:''}</div><h2>Ostatnie wydane karty (do 50)</h2>${cards.map(c=>`<p><a href="/cards/${c.id}" target="_blank" rel="noopener">Karta #${c.id} · ${e(c.machine)} · ${date(c.created_at)} ↗</a></p>`).join('')||'<p>Brak wydanych kart.</p>'}<h2>Projekty / próby</h2>${projects.map(pr=>`<p><a href="/projects/${pr.id}">${e(pr.trial_number||`#${pr.id}`)} · ${e(pr.short_description||pr.name)}</a>${pr.archived_at?' <span class="badge archived">Archiwalny</span>':''}</p>`).join('')||'<p>Artykuł nie jest jeszcze przypisany do projektu / próby.</p>'}${ctx.photos.panel('article',id,{...req,readOnly:!isWritable})}`);return true;
+  page(`<a href="/articles">← Artykuły</a>${articleArchiveNotice}<div class="pagehead"><div><div class="article-symbol-line"><h1>${e(a.symbol)}</h1>${currentStockView}</div><div class="article-edit-row">${symbolEditor}${minStockForm}</div><div class="article-description" data-article-description>${descriptionMarkup}</div><p>Utworzono: ${date(a.created_at)} · <span title="Autor: ${e(creator||'Nieznany')}">${e(initials(creator))}</span> · Aktualizacja: ${date(articleUpdated)} · <span title="Ostatnio aktualizował: ${e(updater||'Nieznany')}">${e(initials(updater))}</span></p></div></div>${activeActions}<div class="article-technology-actions">${newSpecButton}${copyArticleButton}</div><h2>TECHNOLOGIA ARTYKUŁU</h2>${currentView}${articleCommentSection}${draftsView}${historyView}<h2>Próby i warianty artykułu</h2>${trialsView||'<p class="muted">Brak prób.</p>'}${finishingRecipesView}${changesView}<div class="pagination">${historyPage>1?`<a href="?history_page=${historyPage-1}">← Poprzednie wpisy</a>`:''}${historyPage*50<historyCount?`<a href="?history_page=${historyPage+1}">Kolejne wpisy →</a>`:''}</div><h2>Ostatnie wydane karty (do 50)</h2>${cards.map(c=>`<p><a href="/cards/${c.id}" target="_blank" rel="noopener">Karta #${c.id} · ${e(c.machine)} · ${date(c.created_at)} ↗</a></p>`).join('')||'<p>Brak wydanych kart.</p>'}<h2>Projekty / próby</h2>${projects.map(pr=>`<p><a href="/projects/${pr.id}">${e(pr.trial_number||`#${pr.id}`)} · ${e(pr.short_description||pr.name)}</a>${pr.archived_at?' <span class="badge archived">Archiwalny</span>':''}</p>`).join('')||'<p>Artykuł nie jest jeszcze przypisany do projektu / próby.</p>'}${ctx.photos.panel('article',id,{...req,readOnly:!isWritable})}`);return true;
 }
 module.exports={handle,projectArticleInput,associate};

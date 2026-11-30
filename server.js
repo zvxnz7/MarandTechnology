@@ -155,13 +155,13 @@ function pendingProductionNotes(row) {
   if (!row?.article_id) return '';
   return String(db.prepare('SELECT pending_production_notes FROM articles WHERE id=?').get(row.article_id)?.pending_production_notes||'');
 }
-function makeArticle(projectId, symbol) {
+function makeArticle(projectId, symbol, userId = null) {
   const key = String(symbol).toUpperCase().replace(/\s/g, '');
   const matches = db.prepare('SELECT * FROM articles WHERE symbol_key=?').all(key);
   if (matches.length > 1) fail(409, 'Istnieje kilka historycznych artykułów z tym symbolem. Wybierz artykuł w jego kartotece.');
   let a = matches[0];
   if (!a) {
-    const id = db.prepare('INSERT INTO articles(symbol,symbol_key,created_at,updated_at) VALUES(?,?,?,?)').run(symbol, key, now(), now()).lastInsertRowid;
+    const id = db.prepare('INSERT INTO articles(symbol,symbol_key,created_at,updated_at,created_by,updated_by) VALUES(?,?,?,?,?,?)').run(symbol, key, now(), now(), userId, userId).lastInsertRowid;
     a = db.prepare('SELECT * FROM articles WHERE id=?').get(id);
   }
   if (projectId) db.prepare('INSERT OR IGNORE INTO project_articles VALUES(?,?)').run(projectId, a.id);
@@ -1358,10 +1358,10 @@ async function handle(req, res) {
           recovery = { kind: 'record-edit', record: r, values: v };
           let a = r.article_id ? db.prepare('SELECT * FROM articles WHERE id=?').get(r.article_id) : null;
           if (a && a.symbol !== v.symbol) fail(400,'Symbol powiązanego artykułu pozostaje stały. Dla innego artykułu utwórz osobny wpis.');
-          if (!a && r.kind === 'spec') a = makeArticle(r.project_id,v.symbol);
+          if (!a && r.kind === 'spec') a = makeArticle(r.project_id,v.symbol,req.user.id);
           const expected = a && a.id !== r.article_id ? a.active_spec : r.expected_active;
           db.prepare('UPDATE records SET symbol=?,number=?,payload=?,article_id=?,expected_active=?,updated_at=?,revision=revision+1 WHERE id=?').run(v.symbol, v.number, dump(v), a ? a.id : null, expected, now(), id);
-          if(a)db.prepare('UPDATE articles SET updated_at=? WHERE id=?').run(new Date().toISOString(),a.id);
+          if(a)db.prepare('UPDATE articles SET updated_at=?,updated_by=? WHERE id=?').run(new Date().toISOString(),req.user.id,a.id);
           if(r.project_id){const stamp=now();db.prepare('UPDATE project_stages SET updated_at=? WHERE record_id=? OR id IN (SELECT stage_id FROM project_stage_articles WHERE record_id=?)').run(stamp,id,id);db.prepare('UPDATE projects SET updated_at=? WHERE id=?').run(stamp,r.project_id);}
           audit(req.user, 'Zapisano zmiany', id, dump({ before: old, after: v, comment: changeComment }));
         });
@@ -1379,7 +1379,7 @@ async function handle(req, res) {
         if(r.project_archived_at||r.article_archived_at)fail(409,'Nie można tworzyć wpisów z zarchiwizowanego projektu lub artykułu.');
         if (!['trial', 'spec'].includes(kind)) fail(400, 'Nieprawidłowy typ wpisu.');
         if (kind === 'trial') fail(409, 'Nowy artykuł do próby dodaj w wybranym etapie z zakładki Projekty / próby.');
-        const a = r.article_id ? db.prepare('SELECT * FROM articles WHERE id=?').get(r.article_id) : kind === 'spec' ? makeArticle(r.project_id, r.symbol) : null;
+        const a = r.article_id ? db.prepare('SELECT * FROM articles WHERE id=?').get(r.article_id) : kind === 'spec' ? makeArticle(r.project_id, r.symbol,req.user.id) : null;
         const result = db.prepare('INSERT INTO records(project_id,article_id,kind,symbol,number,base_id,expected_active,payload,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(r.project_id, a ? a.id : null, kind, r.symbol, v.number || '', id, a ? a.active_spec : null, dump(v), now(), now());
         const newId = Number(result.lastInsertRowid);
         audit(req.user, `Utworzono ${kind === 'trial' ? 'wariant próby' : 'roboczą specyfikację'}`, newId, `Na podstawie wpisu ${id}`);
@@ -1414,7 +1414,7 @@ async function handle(req, res) {
           validateReady(r);
           if (!form.checked) fail(400, 'Potwierdź, że sprawdzono dane i rozbieżności.');
           const trialApproval = r.kind === 'trial';
-          const article = trialApproval ? (r.article_id ? db.prepare('SELECT * FROM articles WHERE id=?').get(r.article_id) : makeArticle(r.project_id, r.symbol)) : db.prepare('SELECT * FROM articles WHERE id=?').get(r.article_id);
+          const article = trialApproval ? (r.article_id ? db.prepare('SELECT * FROM articles WHERE id=?').get(r.article_id) : makeArticle(r.project_id, r.symbol,req.user.id)) : db.prepare('SELECT * FROM articles WHERE id=?').get(r.article_id);
           if (!article) fail(409, 'Nie znaleziono artykułu dla zatwierdzanej próby.');
           if (article.archived_at || article.purged_at) fail(409, 'Artykuł jest zarchiwizowany. Przywróć go przed zatwierdzeniem.');
           if (!trialApproval && r.active_spec !== r.expected_active) fail(409, 'W międzyczasie zatwierdzono inną specyfikację. Utwórz nową wersję na podstawie aktualnej i porównaj zmiany.');
@@ -1430,7 +1430,7 @@ async function handle(req, res) {
             const specId=Number(db.prepare(`INSERT INTO records(project_id,article_id,kind,symbol,number,state,revision,version,base_id,expected_active,payload,created_at,updated_at,approved_at,approved_by,review_note)
               VALUES(?,?,'spec',?,?,'approved',1,?,?,?,?,?,?,?,?,?)`).run(r.project_id,article.id,r.symbol,r.number,approvedVersion,id,activeSpecId,dump(afterPayload),stamp,stamp,stamp,req.user.id,note).lastInsertRowid);
             db.prepare('UPDATE records SET article_id=? WHERE id=?').run(article.id,id);
-            db.prepare('UPDATE articles SET active_spec=?,updated_at=? WHERE id=?').run(specId,stamp,article.id);
+            db.prepare('UPDATE articles SET active_spec=?,updated_at=?,updated_by=? WHERE id=?').run(specId,stamp,req.user.id,article.id);
             db.prepare('UPDATE project_stages SET record_id=?,updated_at=? WHERE record_id=?').run(specId,stamp,id);
             db.prepare('UPDATE project_stage_articles SET record_id=? WHERE record_id=?').run(specId,id);
             approvedTrialTarget=`/articles/${article.id}`;
@@ -1439,7 +1439,7 @@ async function handle(req, res) {
             audit(req.user,'Utworzono zatwierdzoną specyfikację z próby',specId,JSON.stringify({trial_id:id,version:approvedVersion}),article.id);
           } else {
             db.prepare("UPDATE records SET state='approved',version=?,approved_at=?,approved_by=?,review_note=?,updated_at=?,revision=revision+1 WHERE id=?").run(approvedVersion, now(), req.user.id, note, now(), id);
-            db.prepare('UPDATE articles SET active_spec=?,updated_at=? WHERE id=?').run(id, now(), article.id);
+            db.prepare('UPDATE articles SET active_spec=?,updated_at=?,updated_by=? WHERE id=?').run(id, now(),req.user.id,article.id);
             audit(req.user, 'Zatwierdzono specyfikację', id, note);
             if(difference.length) audit(req.user,'Zatwierdzono zmianę karty',id,JSON.stringify({before:beforePayload,after:afterPayload,comment:changeComment,version:approvedVersion,author_id:lastEdit?.user_id||null,edited_at:lastEdit?.at||null}),article.id);
           }
@@ -1501,7 +1501,7 @@ async function handle(req, res) {
         const html = V.cardPage({ r, v, machine, instructions, productionNotes, cardno, issuedAt: stamp, author: req.user.name, logo: fs.readFileSync(path.join(ROOT, 'static', 'logo.jpg')).toString('base64'), printcss: fs.readFileSync(path.join(ROOT, 'static', 'card.css'), 'utf8') });
         const result = db.prepare('INSERT INTO cards(record_id,machine,instructions,created_at,created_by,token,snapshot,html,production_notes) VALUES(?,?,?,?,?,?,?,?,?)').run(id, machine, instructions, stamp, req.user.id, token, dump({ record: r, data: v, author: req.user.name, production_notes:productionNotes }), html, productionNotes);
         const newId = Number(result.lastInsertRowid);
-        if(productionNotes)db.prepare("UPDATE articles SET pending_production_notes='',updated_at=? WHERE id=?").run(stamp,r.article_id);
+        if(productionNotes)db.prepare("UPDATE articles SET pending_production_notes='',updated_at=?,updated_by=? WHERE id=?").run(stamp,req.user.id,r.article_id);
         audit(req.user, 'Wydano kartę na maszynę', id, `Karta ${newId} / ${machine} / ${V.instructionsText(instructions)}${productionNotes?` / ${productionNotes}`:''}`);
         if(issueStage) {
           const currentStage=stageIssueContext(contextProjectId,contextStageId,r.article_id);
@@ -1652,7 +1652,7 @@ async function handle(req, res) {
         try {
           result = pending.packageType==='finishing'
             ? FinishingImport.importData(db,pkg,backupPath,{userId:req.user.id,now,audit})
-            : SourceImport.importData(db,pkg,backupPath);
+            : SourceImport.importData(db,pkg,backupPath,{userId:req.user.id});
         } catch (error) {
           console.error('Import danych źródłowych nie został zapisany:', error);
           fail(409, 'Import został przerwany, a zmiany w bazie wycofano. ' + String(error.message || 'Sprawdź log serwera.'));

@@ -329,7 +329,7 @@ function archiveReplaceableWork(db, stamp, matchedArticles) {
   return { projects, records, articles };
 }
 
-function importData(db, pkg, backupPath) {
+function importData(db, pkg, backupPath, {userId=null} = {}) {
   const report = preview(db, pkg);
   if (report.conflicts.length) {
     const details = report.conflicts.map(item => item.symbol ? `${item.symbol}: ${item.message}` : item.message).join('; ');
@@ -345,17 +345,17 @@ function importData(db, pkg, backupPath) {
     const archived = archiveReplaceableWork(db, stamp, matchInfo.result);
     const articleIds = new Map();
     const insertSource = db.prepare(`INSERT INTO ${IMPORT_TABLE}(source_key,object_type,article_id,project_id,record_id,notice,imported_at) VALUES(?,?,?,?,?,?,?)`);
-    const insertArticle = db.prepare('INSERT INTO articles(project_id,symbol,symbol_key,created_at,updated_at,description) VALUES(NULL,?,?,?,?,?)');
-    const updateArticleDescription = db.prepare('UPDATE articles SET description=?,updated_at=? WHERE id=?');
+    const insertArticle = db.prepare('INSERT INTO articles(project_id,symbol,symbol_key,created_at,updated_at,description,created_by,updated_by) VALUES(NULL,?,?,?,?,?,?,?)');
+    const updateArticleDescription = db.prepare('UPDATE articles SET description=?,updated_at=?,updated_by=? WHERE id=?');
     const restoreArticle = db.prepare('UPDATE articles SET archived_at=NULL WHERE id=? AND archived_at IS NOT NULL AND purged_at IS NULL');
 
     for (const article of pkg.data.articles) {
       let id = matchInfo.result.get(article.article_key) || null;
       if (id) {
         restoreArticle.run(id);
-        if (article.description) updateArticleDescription.run(article.description, stamp, id);
+        if (article.description) updateArticleDescription.run(article.description, stamp, userId, id);
       } else {
-        id = Number(insertArticle.run(article.symbol, article.symbol_key, stamp, stamp, article.description || '').lastInsertRowid);
+        id = Number(insertArticle.run(article.symbol, article.symbol_key, stamp, stamp, article.description || '', userId, userId).lastInsertRowid);
       }
       articleIds.set(article.article_key, id);
       insertSource.run(`article:${article.article_key}`, 'article', id, null, null, pkg.data.notice, stamp);

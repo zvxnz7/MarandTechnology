@@ -563,7 +563,7 @@ function migrateV29(db){
 function migrateV30(db){
   const version=db.prepare('PRAGMA user_version').get().user_version;
   const schema=fs.readFileSync(path.join(__dirname,'..','schema.sql'),'utf8');
-  if(version>=30){db.exec(schema);return;}
+  if(version>=30){db.exec(schema);migrateV31(db);return;}
   db.exec('BEGIN IMMEDIATE');
   try{
     const columns=new Set(db.prepare("PRAGMA table_info('finishing_batches')").all().map(column=>column.name));
@@ -574,6 +574,25 @@ function migrateV30(db){
     db.exec('PRAGMA user_version=30; COMMIT');
   }catch(error){try{db.exec('ROLLBACK')}catch{}throw error;}
   db.exec(schema);
+  migrateV31(db);
+}
+function migrateV31(db){
+  const version=db.prepare('PRAGMA user_version').get().user_version;
+  const schema=fs.readFileSync(path.join(__dirname,'..','schema.sql'),'utf8');
+  if(version>=31){db.exec(schema);return;}
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    const columns=new Set(db.prepare("PRAGMA table_info('articles')").all().map(column=>column.name));
+    if(!columns.has('created_by'))db.exec('ALTER TABLE articles ADD COLUMN created_by INTEGER REFERENCES users(id)');
+    if(!columns.has('updated_by'))db.exec('ALTER TABLE articles ADD COLUMN updated_by INTEGER REFERENCES users(id)');
+    const authorSql=`SELECT a.user_id FROM audit a WHERE a.user_id IS NOT NULL AND (
+      EXISTS(SELECT 1 FROM audit_articles aa WHERE aa.audit_id=a.id AND aa.article_id=articles.id)
+      OR EXISTS(SELECT 1 FROM records r WHERE r.id=a.record_id AND r.article_id=articles.id)) ORDER BY a.at `;
+    db.exec(`UPDATE articles SET created_by=(${authorSql}ASC,a.id ASC LIMIT 1) WHERE created_by IS NULL;
+      UPDATE articles SET updated_by=(${authorSql}DESC,a.id DESC LIMIT 1) WHERE updated_by IS NULL;
+      PRAGMA user_version=31; COMMIT`);
+  }catch(error){try{db.exec('ROLLBACK')}catch{}throw error;}
+  db.exec(schema);
 }
 // All schema changes are transactional. The original database is snapshotted
 // before changing legacy tables; IDs, approved payloads and issued HTML survive.
@@ -582,8 +601,9 @@ function migrate(db, dbPath) {
   const legacy = db.prepare('PRAGMA table_info(articles)').all();
   if (!legacy.length) { db.exec(schema); db.exec('CREATE UNIQUE INDEX IF NOT EXISTS finishing_orders_source_remainder_batch ON finishing_orders(source_remainder_batch_id) WHERE source_remainder_batch_id IS NOT NULL'); migrateStarterArticles(db); migrateV5(db); migrateV6(db); migrateV7(db); migrateV8(db); migrateV9(db); migrateV10(db); migrateV11(db); migrateV12(db); migrateV13(db); migrateV14(db); migrateV15(db); migrateV16(db); migrateV17(db); migrateV18(db); return; }
   const version=db.prepare('PRAGMA user_version').get().user_version;
-  if(version>30)throw new Error('Baza pochodzi z nowszej wersji programu.');
-  if(version===30) { db.exec(schema); return; }
+  if(version>31)throw new Error('Baza pochodzi z nowszej wersji programu.');
+  if(version===31) { db.exec(schema); return; }
+  if(version===30) { migrateV31(db); return; }
   if(version===29) { migrateV30(db); return; }
   if(version===28) { migrateV29(db); return; }
   if(version===27) { db.exec(schema); migrateV28(db); return; }

@@ -61,7 +61,7 @@ function create({db,DATA,fail,role,transaction,audit,now,send,redirect}) {
     try {transaction(()=>{
       db.prepare(`INSERT INTO photos(${column(form.kind)},file,caption,created_at,created_by) VALUES(?,?,?,?,?)`).run(id,name,String(form.caption||'').slice(0,500),now(),req.user.id);
       const aid=form.kind==='article'?id:form.kind==='record'?db.prepare('SELECT article_id FROM records WHERE id=?').get(id).article_id:null;
-      if(aid)db.prepare('UPDATE articles SET updated_at=? WHERE id=?').run(new Date().toISOString(),aid);
+      if(aid)db.prepare('UPDATE articles SET updated_at=?,updated_by=? WHERE id=?').run(new Date().toISOString(),req.user.id,aid);
       if(form.kind==='project')db.prepare('UPDATE projects SET updated_at=? WHERE id=?').run(now(),id);
       audit(req.user,'Dodano zdjęcie',form.kind==='record'?id:null,`${form.kind} ${id}: ${name}`,form.kind==='article'?id:undefined);
     });}catch(err){fs.unlinkSync(file);throw err;}
