@@ -548,7 +548,7 @@ const recalculateSettlementRow=row=>{
  const paintPrice=(cost)=>{
   const reference=Number(row.dataset.costReference),label=row.dataset.costReferenceLabel||'ceny odniesienia';
   if(!(reference>0)||!Number.isFinite(reference)){actual.style.backgroundColor='#000';actual.removeAttribute('title');return;}
-  const difference=(cost-reference)/reference,intensity=Math.min(Math.abs(difference)/.2,1),target=difference<0?[35,132,71]:[190,45,43],rgb=target.map(channel=>Math.round(channel*intensity));
+  const difference=(cost-reference)/reference,intensity=Math.min(Math.abs(difference)/.05,1),target=difference<0?[35,132,71]:[190,45,43],rgb=target.map(channel=>Math.round(channel*intensity));
   actual.style.backgroundColor=`rgb(${rgb.join(',')})`;
   actual.title=`${label}: ${format(reference)} zł/${unit} · ${difference<0?'taniej':'drożej'} o ${format(Math.abs(cost-reference))} zł/${unit} (${format(Math.abs(difference)*100)}%)`;
  };

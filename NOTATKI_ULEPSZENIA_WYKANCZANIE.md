@@ -22,7 +22,7 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] Obok przycisku „Załaduj kalkulację” pokazywać datę wgrania kalkulacji.
 - [x] W wyliczonej cenie usunąć porównanie z ceną teoretyczną. Cenę teoretyczną stosować wyłącznie jako wartość zastępczą, gdy brak bieżącego kosztu surowca. Pokazywać cenę aktualną, a pod nią cenę z ostatniego PW i średnią z ostatnich 12 miesięcy.
 - [x] Wyróżnić cenę wyliczoną czarnym tłem i białym tekstem.
-- [x] Zmieniać kolor ceny względem średniej z 12 miesięcy: zielony dla niższej ceny, czerwony dla wyższej; porównywać ten sam symbol surowy, gramaturę, szerokość i jednostkę, niezależnie od koloru i wykańczalni. Bez średniej porównywać z ostatnim PW, a bez historii zostawić neutralne czarne tło. Pokazywać różnicę po najechaniu.
+- [x] Zmieniać kolor ceny względem średniej z 12 miesięcy: zielony dla niższej ceny, czerwony dla wyższej; porównywać ten sam symbol surowy, gramaturę, szerokość i jednostkę, niezależnie od koloru i wykańczalni. Pełną intensywność osiągać przy różnicy 5%, a puste historyczne ceny pomijać. Bez średniej porównywać z ostatnim PW, a bez historii zostawić neutralne czarne tło. Pokazywać różnicę po najechaniu.
 - [x] Skrócić i powiększyć opisy pod ceną do „Ost. PW” i „Śr. 12 m”.
 - [x] Dodać odstęp między tekstem zakładki rozliczeń a zielonym licznikiem PMS.
 - [x] Naprawić zamykanie okna historii przyciskiem „X”.
