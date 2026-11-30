@@ -566,6 +566,7 @@ const recalculateSettlementRow=row=>{
  if(!actual)return;
  const format=value=>new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
  const paintPrice=(cost)=>{
+  if(actual.classList.contains('finishing-pms-price')){actual.style.backgroundColor='#e8efff';actual.style.color='#314f90';actual.title='PMS — cena za kg';return;}
   const reference=Number(row.dataset.costReference),label=row.dataset.costReferenceLabel||'ceny odniesienia';
   if(!(reference>0)||!Number.isFinite(reference)){actual.style.backgroundColor='#000';actual.removeAttribute('title');return;}
   const difference=(cost-reference)/reference,progress=Math.max(0,Math.min(difference/.1,1)),green=[35,132,71],red=[190,45,43],rgb=green.map((channel,index)=>Math.round(channel+(red[index]-channel)*progress));

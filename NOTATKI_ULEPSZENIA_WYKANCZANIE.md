@@ -37,3 +37,4 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] Przy sprzedaży surowej (PMS) nie liczyć ani nie wyświetlać ceny za mb; wyliczać jednostkową cenę za kg.
 - [x] Ujednolicić pozycje lewego i górnego menu wykańczania: „Zlecenia/przyjęcia”, „Rozliczenie przyjęć”, zagubione/zniszczone, receptury i etykiety.
 - [x] Pokazywać zielony licznik potencjalnych PMS do rozliczenia w obu menu.
+- [x] Wyróżnić wyliczoną cenę sprzedaży surowej kolorem jasnoniebieskim, spójnym ze statusem PMS.

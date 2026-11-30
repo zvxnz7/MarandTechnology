@@ -902,6 +902,7 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-live-cost strong,.finishing-live-cost small{display:block}
 .finishing-live-cost small{margin-top:3px}
 .finishing-live-cost .finishing-calculated-price{width:max-content;max-width:100%;padding:5px 7px;border-radius:4px;background:#000;color:#fff;font-weight:750;transition:background-color .2s ease}
+.finishing-live-cost .finishing-pms-price{background:#e8efff;color:#314f90}
 .finishing-live-cost .finishing-cost-history-summary{color:#59636d;font-size:12px;line-height:1.4}
 .finishing-autosave-status{display:block;margin-top:2px;color:#69747f;font-size:10px;line-height:1.25}
 .finishing-autosave-status.is-saved{color:#237348}.finishing-autosave-status.is-error{color:#b42318;font-weight:650}
