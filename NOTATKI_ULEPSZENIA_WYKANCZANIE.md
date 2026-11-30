@@ -29,6 +29,7 @@ Ustalenia i zmiany wykańczania. Nierozwiązane punkty są oznaczone [ ].
 - [x] Rozbudować okno historii przyjęć w analizę kosztu surowki i kosztu końcowego: 12 miesięcy domyślnie z możliwością zmiany okresu, krótka przewijalna tabela i małe wykresy. Oś czasu używa daty przyjęcia dzianiny. Dopasowanie obejmuje ten sam surowiec, gramaturę, szerokość i jednostkę, także przy innych kolorach i wykańczalniach.
 - [x] W analizie ceny wyświetlić wyraźnie numer przyjęcia, symbol, gramaturę i szerokość; ułożyć okno bez przewijania w poziomie, a przewijanie ograniczyć do tabeli historii przyjęć.
 - [x] Okres „Ostatnie miesiące” odświeżać i zapisywać na żywo oraz przywracać ostatni wybór przy kolejnym otwarciu analizy.
+- [x] W historii analizy ceny skrócić nagłówki do „Data”, „Zlec. barw.” i „Wyk.”, usunąć jednostkę z „Koszt wykończenia” oraz ustalić szerokości kolumn, żeby cała tabela mieściła się bez przewijania w bok.
 - [x] W tabeli rozliczeń przywrócić poprzedni układ oraz kolumny cen surowca i ceny teoretycznej. Pokazywać status „Robocza” lub „Rozliczona” obok numeru zlecenia.
 - [x] W belce PMS nie dublować etykiety „Sprzedaż surowej”; zachować odrębny numer PMS i status rozliczenia.
 - [x] W raporcie do Subiekta usunąć symbol surowy, PM, sumę kosztu surowca, koszt teoretyczny, różnicę i łączny koszt wykończenia; pozostawić cenę wykończenia oraz koszt wyliczony.

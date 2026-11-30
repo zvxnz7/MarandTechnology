@@ -949,9 +949,10 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .finishing-cost-chart-label{fill:#68737e;font:11px 'Segoe UI',Arial,sans-serif}
 .finishing-cost-analysis-history{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
 .finishing-cost-analysis-history h3{flex:0 0 auto}
-.finishing-cost-analysis-table{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid #e5e9ed;border-radius:6px}
+.finishing-cost-analysis-table{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;border:1px solid #e5e9ed;border-radius:6px}
 .finishing-cost-analysis-table table{width:100%;min-width:0;table-layout:fixed;font-size:10px}
 .finishing-cost-analysis-table th,.finishing-cost-analysis-table td{padding:4px 5px!important;white-space:normal;overflow-wrap:anywhere}
+.finishing-cost-analysis-table th:first-child,.finishing-cost-analysis-table td:first-child,.finishing-cost-analysis-table th:nth-child(2),.finishing-cost-analysis-table td:nth-child(2),.finishing-cost-analysis-table th:nth-child(5),.finishing-cost-analysis-table td:nth-child(5),.finishing-cost-analysis-table th:nth-child(6),.finishing-cost-analysis-table td:nth-child(6){white-space:nowrap}
 .finishing-cost-analysis-table td small{display:block;max-width:150px;overflow:hidden;color:#69747f;font-size:10px;text-overflow:ellipsis}
 .finishing-analysis-current-row td{background:#f0f6ff;font-weight:650}
 @media(max-width:760px){.finishing-cost-analysis-overview{grid-template-columns:minmax(0,1fr)}.finishing-cost-analysis-charts{grid-template-columns:repeat(2,minmax(0,1fr))}.finishing-cost-analysis-summary-head{align-items:flex-start;flex-direction:column}.finishing-cost-analysis-identification strong{font-size:14px}.finishing-cost-analysis-dialog .dialog-body{padding:8px}}
