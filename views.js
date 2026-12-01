@@ -363,7 +363,7 @@ ${r.state === 'approved' ? `<div class="notice success"><strong>${r.active_spec 
 <section class="panel padded"><h2>Etapy prób i komentarze</h2><p class="preline">${esc(v.stages || '—')}</p><p class="preline">${esc(v.comments || '')}</p></section>${photoPanel}${copyActions}
 <details class="panel padded"><summary>Pliki źródłowe (${v.sources.length})</summary>${sources}</details><details class="panel padded"><summary>Historia zmian</summary>${audit}</details>` });
 }
-function articleCurrentSpecView({ r, v = {} }) {
+function articleCurrentSpecView({ r, v = {}, actionButton = '', finishingVariantsTitle = 'Możliwe warianty wykończenia (0)', finishingVariantsContent = '<p class="muted">Brak aktywnych receptur z podaną gramaturą i szerokością.</p>' }) {
   if (!r) return '<section class="panel padded"><h2>Aktualna specyfikacja</h2><p class="muted">Brak zatwierdzonej technologii dla tego artykułu.</p></section>';
   if (!v || typeof v !== 'object') v={};
   const rows=Array.isArray(v.gb)?v.gb:[],rawValues=v.raw||{},targetValues=v.targets||{},techValues=v.tech||{};
@@ -384,11 +384,12 @@ function articleCurrentSpecView({ r, v = {} }) {
     section('Uwagi dla dziewiarza',`<p class="preline">${esc(v.knitter_notes||'—')}</p>`),
     section('Parametry dzianiny surowej',rawSection),
     section('Parametry dzianiny wykończonej',targetSection),
+    section(finishingVariantsTitle,finishingVariantsContent),
     section('Etapy prób i komentarze',`<p class="preline">${esc(v.stages||'—')}</p><p class="preline">${esc(v.comments||'')}</p>`),
     sourceSection,
   ].filter(Boolean).join('');
   const status=STATE[r.state]||r.state||'Specyfikacja';
-  return `<section class="article-current-spec"><details class="article-current-spec-details"><summary><strong>Aktualna specyfikacja · ${esc(r.symbol)}</strong><span class="badge ${esc(r.state)}">${esc(status)}${r.version?` · v${esc(r.version)}`:''}</span><a class="button article-current-spec-open-link" href="/records/${r.id}" target="_blank" rel="noopener">Otwórz pełną stronę ↗</a><span class="muted small">Aktualizacja: ${datepl(r.updated_at)}</span></summary><div class="article-current-spec-body">${details}</div></details></section>`;
+  return `<section class="article-current-spec"><details class="article-current-spec-details" open><summary><strong>Aktualna specyfikacja · ${esc(r.symbol)}</strong><span class="badge ${esc(r.state)}">${esc(status)}${r.version?` · v${esc(r.version)}`:''}</span><a class="button article-current-spec-open-link" href="/records/${r.id}" target="_blank" rel="noopener">Otwórz pełną stronę ↗</a><span class="muted small">Aktualizacja: ${datepl(r.updated_at)}</span></summary><div class="article-current-spec-body">${details}</div></details>${actionButton?`<div class="article-current-spec-action">${actionButton}</div>`:''}</section>`;
 }
 function issuePage({ user, csrf, flashes, r, token, machine = '', instructions = '', productionNotes = '', projectId = '', stageId = '' }) {
   const stageContext=projectId&&stageId?`${hidden('trial_project_id',projectId)}${hidden('trial_stage_id',stageId)}`:'';
