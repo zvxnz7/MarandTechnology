@@ -1072,6 +1072,4 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .article-current-spec-content>.panel{margin:0}
 .article-current-spec-content dl{margin:0}
 .article-current-spec-content .metric-grid{margin-top:16px}
-.article-current-spec-finish{display:grid;gap:5px;padding:10px 0;border-bottom:1px solid var(--line)}
-.article-current-spec-finish:last-child{border-bottom:0}
 .article-current-spec-open-link{padding:5px 9px;font-size:12px;white-space:nowrap}

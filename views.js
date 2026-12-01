@@ -372,8 +372,6 @@ function articleCurrentSpecView({ r, v = {} }) {
   const metricList=(metrics,values)=>metrics.map(([key,label])=>`<dt>${esc(label)}</dt><dd>${esc(values[key]||'—')}</dd>`).join('');
   const techGrid=TECH.map(([key,label])=>`<div><span>${esc(label)}</span><strong>${esc(techValues[key]||'—')}</strong></div>`).join('');
   const composition=yarnComposition(rows),kgPerObr=kgPer10kObrText(rawValues,techValues);
-  const finishRows=Array.isArray(v.finished)?v.finished:[];
-  const finishes=finishRows.length?finishRows.map((item,index)=>`<article class="article-current-spec-finish"><strong>${esc(item.name||`Wariant ${index+1}`)}</strong><span>Gramatura: ${esc(item.weight||'—')} g/m² · Szerokość: ${esc(item.width||'—')} cm · Pk: ${esc(item.pk||'—')} · Pr: ${esc(item.pr||'—')} · Dystans: ${esc(item.thickness||'—')}</span>${item.finish||item.comments?`<p class="preline">${esc([item.finish,item.comments].filter(Boolean).join(' · '))}</p>`:''}</article>`).join(''):'<p class="muted">Brak zapisanych wariantów.</p>';
   const section=(title,body)=>`<details class="article-current-spec-section"><summary>${esc(title)}</summary><div class="article-current-spec-content">${body}</div></details>`;
   const overview=`${v.source_note?`<div class="notice warning">${esc(v.source_note)}</div>`:''}<p><strong>Klient:</strong> ${esc(v.client||'—')}</p><p class="preline">${esc(v.description||'Brak opisu.')}</p><p><strong>Skład surowcowy:</strong> ${esc(composition)} · <strong>kg/10 000 obr:</strong> ${esc(kgPerObr)}</p><div class="metric-grid">${techGrid}</div>`;
   const rawSection=`<dl>${metricList(RAW_METRICS,rawValues)}</dl>${v.raw_comments?`<p class="preline">${esc(v.raw_comments)}</p>`:''}`;
@@ -386,7 +384,6 @@ function articleCurrentSpecView({ r, v = {} }) {
     section('Uwagi dla dziewiarza',`<p class="preline">${esc(v.knitter_notes||'—')}</p>`),
     section('Parametry dzianiny surowej',rawSection),
     section('Parametry dzianiny wykończonej',targetSection),
-    section(`Warianty wykańczania / wyniki (${finishRows.length})`,finishes),
     section('Etapy prób i komentarze',`<p class="preline">${esc(v.stages||'—')}</p><p class="preline">${esc(v.comments||'')}</p>`),
     sourceSection,
   ].filter(Boolean).join('');
