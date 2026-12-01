@@ -391,7 +391,7 @@ function articleCurrentSpecView({ r, v = {} }) {
     sourceSection,
   ].filter(Boolean).join('');
   const status=STATE[r.state]||r.state||'Specyfikacja';
-  return `<section class="article-current-spec"><details class="article-current-spec-details"><summary><strong>Aktualna specyfikacja · ${esc(r.symbol)}</strong><span class="badge ${esc(r.state)}">${esc(status)}${r.version?` · v${esc(r.version)}`:''}</span><span class="muted small">Aktualizacja: ${datepl(r.updated_at)}</span></summary><div class="article-current-spec-body">${details}<p class="article-current-spec-full-link"><a href="/records/${r.id}" target="_blank" rel="noopener">Otwórz pełną stronę specyfikacji ↗</a></p></div></details></section>`;
+  return `<section class="article-current-spec"><details class="article-current-spec-details"><summary><strong>Aktualna specyfikacja · ${esc(r.symbol)}</strong><span class="badge ${esc(r.state)}">${esc(status)}${r.version?` · v${esc(r.version)}`:''}</span><a class="button article-current-spec-open-link" href="/records/${r.id}" target="_blank" rel="noopener">Otwórz pełną stronę ↗</a><span class="muted small">Aktualizacja: ${datepl(r.updated_at)}</span></summary><div class="article-current-spec-body">${details}</div></details></section>`;
 }
 function issuePage({ user, csrf, flashes, r, token, machine = '', instructions = '', productionNotes = '', projectId = '', stageId = '' }) {
   const stageContext=projectId&&stageId?`${hidden('trial_project_id',projectId)}${hidden('trial_stage_id',stageId)}`:'';
