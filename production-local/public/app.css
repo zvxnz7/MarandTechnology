@@ -614,6 +614,11 @@ body.keypad-open .top-nav { display: none; }
 .daily-bulk-totals, .daily-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .daily-bulk-totals { color: var(--muted); font-size: 13px; font-weight: 700; }
 .daily-bulk-status { min-height: 18px; margin: 8px 0 0; }
+body.daily-bulk-popup .top-nav,
+body.daily-bulk-popup .daily-page-head,
+body.daily-bulk-popup .daily-reports-section { display: none; }
+body.daily-bulk-popup #view-daily-production { display: block; }
+body.daily-bulk-popup .daily-bulk-panel { margin-top: 0; min-height: calc(100vh - 40px); }
 @media (max-width: 650px) {
   .daily-page-head { align-items: stretch; flex-direction: column; }
   .daily-page-actions { width: 100%; align-items: stretch; }

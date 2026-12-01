@@ -1051,10 +1051,11 @@ function createDailyBaleList(body) {
       fail(400, `Wiersz ${index + 1}: wybierz aktywnego dziewiarza.`);
     }
     const meters = positiveNumber(input.meters, `Wiersz ${index + 1} — metry`, 100000);
-    const weightKg = positiveNumber(input.weightKg, `Wiersz ${index + 1} — masa netto`, 1000);
     const weightGrossKg = positiveNumber(input.weightGrossKg, `Wiersz ${index + 1} — masa brutto`, 1000);
-    const tubeWeightKg = positiveNumber(input.tubeWeightKg, `Wiersz ${index + 1} — masa tulei`, 1000);
-    if (weightGrossKg <= tubeWeightKg) fail(400, `Wiersz ${index + 1}: masa brutto musi być większa od masy tulei.`);
+    const tubeWeightKg = Number(input.tubeWeightKg);
+    if (!Number.isFinite(tubeWeightKg) || tubeWeightKg < 0 || tubeWeightKg > 1000) fail(400, `Wiersz ${index + 1} — masa tulei: wpisz zero lub większą wartość.`);
+    const weightKg = Math.round((weightGrossKg - tubeWeightKg) * 100) / 100;
+    if (weightKg <= 0) fail(400, `Wiersz ${index + 1}: masa brutto musi być większa od masy tulei.`);
     return {
       articleId, article, machine, serial, meters, weightKg, weightGrossKg, tubeWeightKg, workerId,
       errors: nonnegativeInteger(input.errors, `Wiersz ${index + 1} — błędy`),
