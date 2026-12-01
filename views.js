@@ -363,6 +363,36 @@ ${r.state === 'approved' ? `<div class="notice success"><strong>${r.active_spec 
 <section class="panel padded"><h2>Etapy prób i komentarze</h2><p class="preline">${esc(v.stages || '—')}</p><p class="preline">${esc(v.comments || '')}</p></section>${photoPanel}${copyActions}
 <details class="panel padded"><summary>Pliki źródłowe (${v.sources.length})</summary>${sources}</details><details class="panel padded"><summary>Historia zmian</summary>${audit}</details>` });
 }
+function articleCurrentSpecView({ r, v = {} }) {
+  if (!r) return '<section class="panel padded"><h2>Aktualna specyfikacja</h2><p class="muted">Brak zatwierdzonej technologii dla tego artykułu.</p></section>';
+  if (!v || typeof v !== 'object') v={};
+  const rows=Array.isArray(v.gb)?v.gb:[],rawValues=v.raw||{},targetValues=v.targets||{},techValues=v.tech||{};
+  const yarnShares=yarnSharePercentages(rows),visibleGB=GB.filter(([key])=>key!=='threads');
+  const gbTable=rows.length?rows.map((row,index)=>`<tr>${visibleGB.map(([key])=>`<td class="preline">${esc(key==='yarn'?(Yarn.compose(Yarn.fields(row))||row.yarn||''):key==='share'?yarnShares[index]:key==='threads_total'?totalThreads(row):row[key]||'')}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${visibleGB.length}">Brak danych GB.</td></tr>`;
+  const metricList=(metrics,values)=>metrics.map(([key,label])=>`<dt>${esc(label)}</dt><dd>${esc(values[key]||'—')}</dd>`).join('');
+  const techGrid=TECH.map(([key,label])=>`<div><span>${esc(label)}</span><strong>${esc(techValues[key]||'—')}</strong></div>`).join('');
+  const composition=yarnComposition(rows),kgPerObr=kgPer10kObrText(rawValues,techValues);
+  const finishRows=Array.isArray(v.finished)?v.finished:[];
+  const finishes=finishRows.length?finishRows.map((item,index)=>`<article class="article-current-spec-finish"><strong>${esc(item.name||`Wariant ${index+1}`)}</strong><span>Gramatura: ${esc(item.weight||'—')} g/m² · Szerokość: ${esc(item.width||'—')} cm · Pk: ${esc(item.pk||'—')} · Pr: ${esc(item.pr||'—')} · Dystans: ${esc(item.thickness||'—')}</span>${item.finish||item.comments?`<p class="preline">${esc([item.finish,item.comments].filter(Boolean).join(' · '))}</p>`:''}</article>`).join(''):'<p class="muted">Brak zapisanych wariantów.</p>';
+  const section=(title,body)=>`<details class="article-current-spec-section"><summary>${esc(title)}</summary><div class="article-current-spec-content">${body}</div></details>`;
+  const overview=`${v.source_note?`<div class="notice warning">${esc(v.source_note)}</div>`:''}<p><strong>Klient:</strong> ${esc(v.client||'—')}</p><p class="preline">${esc(v.description||'Brak opisu.')}</p><p><strong>Skład surowcowy:</strong> ${esc(composition)} · <strong>kg/10 000 obr:</strong> ${esc(kgPerObr)}</p><div class="metric-grid">${techGrid}</div>`;
+  const rawSection=`<dl>${metricList(RAW_METRICS,rawValues)}</dl>${v.raw_comments?`<p class="preline">${esc(v.raw_comments)}</p>`:''}`;
+  const targetSection=`<p class="muted small">Dane opcjonalne.</p><dl>${metricList(TARGET_METRICS,targetValues)}</dl>${v.finished_comments?`<h3>Komentarz do dzianiny wykończonej</h3><p class="preline">${esc(v.finished_comments)}</p>`:''}`;
+  const sourceRows=Array.isArray(v.sources)?v.sources:[];
+  const sourceSection=sourceRows.length?section(`Pliki źródłowe (${sourceRows.length})`,sourceRows.map(source=>`<p><a href="/sources/${encodeURIComponent(source.file)}">${esc(source.name)}</a></p>`).join('')):'';
+  const details=[
+    section('Dane ogólne i ustawienia maszyny',overview),
+    section('Przędza i sploty (GB)',`<div class="panel scroll"><table class="listing compact"><thead><tr>${visibleGB.map(([,label])=>`<th>${esc(label)}</th>`).join('')}</tr></thead><tbody>${gbTable}</tbody></table></div>`),
+    section('Uwagi dla dziewiarza',`<p class="preline">${esc(v.knitter_notes||'—')}</p>`),
+    section('Parametry dzianiny surowej',rawSection),
+    section('Parametry dzianiny wykończonej',targetSection),
+    section(`Warianty wykańczania / wyniki (${finishRows.length})`,finishes),
+    section('Etapy prób i komentarze',`<p class="preline">${esc(v.stages||'—')}</p><p class="preline">${esc(v.comments||'')}</p>`),
+    sourceSection,
+  ].filter(Boolean).join('');
+  const status=STATE[r.state]||r.state||'Specyfikacja';
+  return `<section class="article-current-spec"><details class="article-current-spec-details"><summary><strong>Aktualna specyfikacja · ${esc(r.symbol)}</strong><span class="badge ${esc(r.state)}">${esc(status)}${r.version?` · v${esc(r.version)}`:''}</span><span class="muted small">Aktualizacja: ${datepl(r.updated_at)}</span></summary><div class="article-current-spec-body">${details}<p class="article-current-spec-full-link"><a href="/records/${r.id}">Otwórz pełną stronę specyfikacji ↗</a></p></div></details></section>`;
+}
 function issuePage({ user, csrf, flashes, r, token, machine = '', instructions = '', productionNotes = '', projectId = '', stageId = '' }) {
   const stageContext=projectId&&stageId?`${hidden('trial_project_id',projectId)}${hidden('trial_stage_id',stageId)}`:'';
   const pending=productionNotes?`<div class="notice production-note-pending"><strong>POLECENIA SPECJALNE — najbliższa produkcja</strong><p class="preline">${esc(productionNotes)}</p><small>Po wydaniu karty polecenia pojawią się na jej dole, a oczekujące polecenie zostanie wyczyszczone z artykułu.</small></div>`:'<p class="muted">Artykuł nie ma oczekujących poleceń specjalnych do produkcji.</p>';
@@ -484,4 +514,4 @@ function updatePage({ user, csrf, flashes, current, latest, status, repo, canUpd
   return layout({ user, csrf, flashes, title: 'Aktualizacje · Marand', body: `<a class="breadcrumb" href="/">← Artykuły i projekty</a><div class="pagehead"><div><span class="eyebrow">ADMINISTRACJA</span><h1>Aktualizacje programu</h1><p class="muted">Wersja zainstalowana: ${esc(current)}</p></div></div><div class="panel padded"><h2>Źródło aktualizacji</h2><p>${repo ? `Repozytorium GitHub: <strong>${esc(repo)}</strong>` : 'Repozytorium GitHub nie jest skonfigurowane.'}</p>${latestInfo}${updateError ? `<div class="notice warning">${esc(updateError)}</div>` : ''}${statusInfo}${updateForm}${refresh}<p class="muted small">Po każdym wypchnięciu zmian na main GitHub przygotowuje wydanie. Aktualizacja sprawdza sumy SHA-256, wykonuje kopię bazy i w razie problemu przywraca poprzedni program. Dane pozostają osobno.</p></div>` });
 }
 
-module.exports = { TECH, RAW_METRICS, TARGET_METRICS, GB, FINISH, STATE, PROJECT_STATUS, LOGO_CACHE_VERSION, FAVICON_CACHE_VERSION, esc, datepl, todayInput, yarnComposition, yarnSharePercentages, instructionsText, layout, setNavigationDb, errorPage, loginPage, homePage, projectPage, editPage, recordPage, issuePage, issueConfirmPage, cardPage, confirmArchiveRecordPage, confirmPurgeRecordPage, confirmArchiveProjectPage, confirmDeleteStagePage, confirmDeleteCommentPage, confirmDeleteStageCommentPage, confirmRemoveProjectArticlePage, confirmArchiveArticlePage, confirmPurgeArticlePage, archivePage, confirmRestoreImportPage, sourceImportPage, updatePage };
+module.exports = { TECH, RAW_METRICS, TARGET_METRICS, GB, FINISH, STATE, PROJECT_STATUS, LOGO_CACHE_VERSION, FAVICON_CACHE_VERSION, esc, datepl, todayInput, yarnComposition, yarnSharePercentages, instructionsText, layout, setNavigationDb, errorPage, loginPage, homePage, projectPage, editPage, recordPage, articleCurrentSpecView, issuePage, issueConfirmPage, cardPage, confirmArchiveRecordPage, confirmPurgeRecordPage, confirmArchiveProjectPage, confirmDeleteStagePage, confirmDeleteCommentPage, confirmDeleteStageCommentPage, confirmRemoveProjectArticlePage, confirmArchiveArticlePage, confirmPurgeArticlePage, archivePage, confirmRestoreImportPage, sourceImportPage, updatePage };
