@@ -560,6 +560,7 @@ body.keypad-open .top-nav { display: none; }
 .daily-title-row { display: flex; align-items: flex-start; flex-direction: column; gap: 5px; }
 .daily-title-row h1 { margin-right: 0; }
 .daily-title-row button { min-height: 42px; padding: 8px 13px; font-size: 13px; }
+.daily-page-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .daily-page-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: min(100%, 360px); }
 .daily-connection { width: min(410px, 36vw); margin: 0; padding: 10px 13px; }
 .daily-connection summary { cursor: pointer; font-weight: 700; text-align: left; }
@@ -594,15 +595,39 @@ body.keypad-open .top-nav { display: none; }
 .daily-actions .primary { min-width: min(100%, 310px); }
 .sent-report { background: #21834f; }
 .sent-report:disabled { opacity: 1; color: #fff; }
+.daily-bulk-panel { margin-top: 16px; padding: 16px; }
+.daily-bulk-panel[hidden] { display: none; }
+.daily-bulk-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.daily-bulk-heading h2 { margin: 0 0 5px; }
+.daily-bulk-heading p { margin: 0; }
+.daily-bulk-heading label { flex: 0 0 190px; }
+.daily-bulk-heading input { margin-top: 5px; }
+.daily-bulk-table-wrap { max-height: min(55vh, 500px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.daily-bulk-table { width: 100%; min-width: 1330px; border-collapse: collapse; }
+.daily-bulk-table th, .daily-bulk-table td { padding: 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.daily-bulk-table th { position: sticky; top: 0; z-index: 1; background: #f7f8fa; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.daily-bulk-table input, .daily-bulk-table select { min-width: 82px; min-height: 36px; padding: 5px 7px; }
+.daily-bulk-table .bulk-worker, .daily-bulk-table .bulk-article { min-width: 150px; }
+.daily-bulk-table .bulk-number { min-width: 110px; }
+.daily-bulk-table .bulk-row-remove { min-width: 34px; min-height: 34px; padding: 4px; color: #b4232a; }
+.daily-bulk-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.daily-bulk-totals, .daily-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.daily-bulk-totals { color: var(--muted); font-size: 13px; font-weight: 700; }
+.daily-bulk-status { min-height: 18px; margin: 8px 0 0; }
 @media (max-width: 650px) {
   .daily-page-head { align-items: stretch; flex-direction: column; }
   .daily-page-actions { width: 100%; align-items: stretch; }
+  .daily-page-buttons { width: 100%; }
   .daily-connection { width: 100%; }
   .daily-title-row button { width: fit-content; max-width: 100%; white-space: normal; }
   .daily-report-summary { grid-template-columns: 1fr; }
   .daily-report-summary > button { width: 100%; }
   .daily-report-details > summary { align-items: flex-start; flex-direction: column; gap: 4px; }
   .daily-actions button { width: 100%; }
+  .daily-bulk-heading, .daily-bulk-footer { align-items: stretch; flex-direction: column; }
+  .daily-bulk-heading label { flex-basis: auto; }
+  .daily-bulk-actions { flex-direction: column; align-items: stretch; }
+  .daily-bulk-actions button { width: 100%; }
 }
 .password-change-grid { align-items: end; }
 .password-change-grid button { min-height: 50px; }

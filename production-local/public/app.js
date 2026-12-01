@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = selector => document.querySelector(selector);
-const state = { data: null, editingId: null, catalogArticles: [], catalogWorkers: [], hiddenWorkers: [], pendingWorkerRemovals: [], catalogMachines: [], activeNumeric: null, dailyReports: [], reportCache: new Map(), addToReportDate: null, touch: { step: 'home', articleId: '', machine: '', workerId: '', activeInput: null, currentPrompt: '', returnPrompt: '', workerPickerIndex: null, pickerCreatedIndex: -1, textShift: false, extras: [], saving: false, weightSuggestion: null, weightInfo: null, weightMode: 'calculated', weightWeighed: false, weightAutoValue: '', weightManuallyEdited: false, weightSuggestionsEnabled: true, weightSuggestionRequestId: 0 } };
+const state = { data: null, editingId: null, catalogArticles: [], catalogWorkers: [], hiddenWorkers: [], pendingWorkerRemovals: [], catalogMachines: [], activeNumeric: null, dailyReports: [], reportCache: new Map(), dailyBulkRows: [], addToReportDate: null, touch: { step: 'home', articleId: '', machine: '', workerId: '', activeInput: null, currentPrompt: '', returnPrompt: '', workerPickerIndex: null, pickerCreatedIndex: -1, textShift: false, extras: [], saving: false, weightSuggestion: null, weightInfo: null, weightMode: 'calculated', weightWeighed: false, weightAutoValue: '', weightManuallyEdited: false, weightSuggestionsEnabled: true, weightSuggestionRequestId: 0 } };
 const number = value => {
   const source = String(value ?? '').trim().replace(',', '.');
   return source === '' ? 0 : Number(source);
@@ -850,6 +850,139 @@ function renderDailyReports() {
   }));
   host.querySelectorAll('.generate-report').forEach(button => button.addEventListener('click', () => generateDailyReport(button.dataset.date, button)));
 }
+const DAILY_BULK_DRAFT_KEY = 'marand.dailyBaleBulkDraft.v1';
+const blankDailyBulkRow = () => ({ workerId: '', articleId: '', number: '', meters: '', weightGrossKg: '', tubeWeightKg: '', weightKg: '', errors: '', stops: '', netTouched: false });
+function readDailyBulkDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DAILY_BULK_DRAFT_KEY) || 'null');
+    if (saved && Array.isArray(saved.rows)) return { date: saved.date || '', rows: saved.rows.length ? saved.rows : [blankDailyBulkRow()] };
+  } catch {}
+  return { date: '', rows: [blankDailyBulkRow()] };
+}
+function captureDailyBulkRows() {
+  return [...$('#daily-bulk-rows').querySelectorAll('tr')].map(row => {
+    const value = field => row.querySelector(`[data-bulk-field="${field}"]`)?.value || '';
+    return { workerId: value('workerId'), articleId: value('articleId'), number: value('number'), meters: value('meters'),
+      weightGrossKg: value('weightGrossKg'), tubeWeightKg: value('tubeWeightKg'), weightKg: value('weightKg'),
+      errors: value('errors'), stops: value('stops'), netTouched: row.querySelector('[data-bulk-field="weightKg"]')?.dataset.touched === '1' };
+  });
+}
+function persistDailyBulkDraft() {
+  const date = $('#daily-bulk-date')?.value || '';
+  const rows = $('#daily-bulk-rows')?.children.length ? captureDailyBulkRows() : state.dailyBulkRows;
+  state.dailyBulkRows = rows;
+  try { localStorage.setItem(DAILY_BULK_DRAFT_KEY, JSON.stringify({ date, rows })); } catch {}
+  updateDailyBulkTotals(rows);
+}
+function updateDailyBulkTotals(rows = captureDailyBulkRows()) {
+  const filled = rows.filter(row => Object.values(row).some(value => value !== '' && value !== false));
+  const total = filled.reduce((sum, row) => sum + number(row.weightKg), 0);
+  $('#daily-bulk-count').textContent = `${filled.length} szt.`;
+  $('#daily-bulk-weight').textContent = `${fmt(total)} kg netto`;
+}
+function renderDailyBulkRows(rows = [blankDailyBulkRow()]) {
+  state.dailyBulkRows = rows;
+  const workers = state.data?.workers || [];
+  const articles = state.data?.articles || [];
+  $('#daily-bulk-rows').innerHTML = rows.map((row, index) => `<tr><td>${index + 1}</td>
+    <td><select data-bulk-field="workerId" class="bulk-worker" aria-label="Dziewiarz w wierszu ${index + 1}"><option value="">Wybierz dziewiarza</option>${options(workers, 'id', worker => worker.name, row.workerId)}</select></td>
+    <td><select data-bulk-field="articleId" class="bulk-article" aria-label="Artykuł w wierszu ${index + 1}"><option value="">Wybierz symbol</option>${options(articles, 'choiceId', article => `${article.symbol} · ${article.machine || 'bez maszyny'}`, row.articleId)}</select></td>
+    <td><input data-bulk-field="number" class="bulk-number" type="text" placeholder="M1/335" value="${escapeHtml(row.number)}" aria-label="Numer sztuki ${index + 1}"></td>
+    <td><input data-bulk-field="meters" type="text" inputmode="decimal" placeholder="m" value="${escapeHtml(row.meters)}" aria-label="Metry ${index + 1}"></td>
+    <td><input data-bulk-field="weightGrossKg" type="text" inputmode="decimal" placeholder="kg" value="${escapeHtml(row.weightGrossKg)}" aria-label="Masa brutto ${index + 1}"></td>
+    <td><input data-bulk-field="tubeWeightKg" type="text" inputmode="decimal" placeholder="kg" value="${escapeHtml(row.tubeWeightKg)}" aria-label="Masa tulei ${index + 1}"></td>
+    <td><input data-bulk-field="weightKg" type="text" inputmode="decimal" placeholder="kg" value="${escapeHtml(row.weightKg)}" data-touched="${row.netTouched ? '1' : '0'}" aria-label="Masa netto ${index + 1}"></td>
+    <td><input data-bulk-field="errors" type="text" inputmode="numeric" placeholder="0" value="${escapeHtml(row.errors)}" aria-label="Błędy ${index + 1}"></td>
+    <td><input data-bulk-field="stops" type="text" inputmode="numeric" placeholder="0" value="${escapeHtml(row.stops)}" aria-label="Stopy ${index + 1}"></td>
+    <td><button type="button" class="bulk-row-remove" data-bulk-remove="${index}" aria-label="Usuń wiersz ${index + 1}" title="Usuń wiersz">×</button></td></tr>`).join('');
+  updateDailyBulkTotals(rows);
+}
+function toggleDailyBulkPanel(forceOpen = null) {
+  const panel = $('#daily-bulk-panel');
+  const open = forceOpen === null ? panel.hidden : forceOpen;
+  if (open) {
+    const draft = readDailyBulkDraft();
+    $('#daily-bulk-date').value = draft.date || state.data?.productionDay || state.data?.today || '';
+    $('#daily-bulk-date').max = state.data?.today || '';
+    renderDailyBulkRows(draft.rows);
+    $('#daily-bulk-status').textContent = draft.date || draft.rows.some(row => Object.values(row).some(value => value !== '' && value !== false)) ? 'Przywrócono niezapisane wpisy z tej przeglądarki.' : '';
+    panel.hidden = false;
+  } else {
+    persistDailyBulkDraft();
+    panel.hidden = true;
+  }
+}
+function handleDailyBulkInput(event) {
+  const row = event.target.closest('tr');
+  const field = event.target.dataset.bulkField;
+  if (row && ['weightGrossKg', 'tubeWeightKg'].includes(field)) {
+    const net = row.querySelector('[data-bulk-field="weightKg"]');
+    if (net.dataset.touched !== '1') {
+      const gross = number(row.querySelector('[data-bulk-field="weightGrossKg"]').value);
+      const tube = number(row.querySelector('[data-bulk-field="tubeWeightKg"]').value);
+      net.value = gross > tube && tube > 0 ? String(Math.round((gross - tube) * 100) / 100).replace('.', ',') : '';
+    }
+  } else if (row && field === 'weightKg' && event.type === 'input') {
+    event.target.dataset.touched = event.target.value ? '1' : '0';
+  }
+  persistDailyBulkDraft();
+}
+function addDailyBulkRow() {
+  const rows = captureDailyBulkRows();
+  if (rows.length >= 50) { toast('Jedna lista może zawierać maksymalnie 50 sztuk.', true); return; }
+  rows.push(blankDailyBulkRow());
+  renderDailyBulkRows(rows);
+  persistDailyBulkDraft();
+  $('#daily-bulk-rows tr:last-child [data-bulk-field="workerId"]')?.focus();
+}
+function removeDailyBulkRow(index) {
+  const rows = captureDailyBulkRows();
+  if (rows.length <= 1) rows[0] = blankDailyBulkRow();
+  else rows.splice(index, 1);
+  renderDailyBulkRows(rows);
+  persistDailyBulkDraft();
+}
+async function saveDailyBulkList() {
+  const button = $('#daily-bulk-save');
+  const date = $('#daily-bulk-date').value;
+  const rows = captureDailyBulkRows();
+  const entries = rows.filter(row => Object.values(row).some(value => value !== '' && value !== false));
+  if (!date) { toast('Wybierz datę produkcji.', true); $('#daily-bulk-date').focus(); return; }
+  if (!entries.length) { toast('Wpisz przynajmniej jedną sztukę.', true); $('#daily-bulk-rows [data-bulk-field="workerId"]')?.focus(); return; }
+  const required = ['workerId','articleId','number','meters','weightGrossKg','tubeWeightKg','weightKg','errors','stops'];
+  const invalid = entries.findIndex(row => required.some(field => row[field] === '')
+    || !Number.isFinite(number(row.meters)) || number(row.meters) <= 0
+    || !Number.isFinite(number(row.weightKg)) || number(row.weightKg) <= 0
+    || !Number.isFinite(number(row.weightGrossKg)) || number(row.weightGrossKg) <= 0
+    || !Number.isFinite(number(row.tubeWeightKg)) || number(row.tubeWeightKg) <= 0
+    || !/^\d+$/.test(row.errors) || !/^\d+$/.test(row.stops));
+  if (invalid >= 0) { toast(`Uzupełnij poprawnie wszystkie pola w wierszu ${invalid + 1}.`, true); $('#daily-bulk-rows').children[invalid]?.querySelector('[data-bulk-field="workerId"]')?.focus(); return; }
+  button.disabled = true;
+  $('#daily-bulk-status').textContent = 'Zapisuję sztuki…';
+  try {
+    const result = await api('/api/daily-production/manual-list', { method: 'POST', body: JSON.stringify({ productionDate: date, bales: entries.map(row => {
+      const choice = state.data?.articles.find(item => String(item.choiceId) === String(row.articleId));
+      return { ...row, articleId: choice?.articleId || choice?.id, meters: number(row.meters), weightGrossKg: number(row.weightGrossKg), tubeWeightKg: number(row.tubeWeightKg), weightKg: number(row.weightKg), errors: Number(row.errors), stops: Number(row.stops) };
+    }) }) });
+    localStorage.removeItem(DAILY_BULK_DRAFT_KEY);
+    render(result.bootstrap);
+    state.reportCache.set(date, result.report);
+    $('#daily-bulk-status').textContent = `Zapisano ${result.created.length} sztuk do raportu z ${dateFmt(date)}.`;
+    toast(`Utworzono ${result.created.length} sztuk i dodano je do raportu ${dateFmt(date)}.`);
+    await loadDailyReports();
+    const card = document.querySelector(`.daily-report-card[data-report-date="${date}"]`);
+    const details = card?.querySelector('.daily-report-details');
+    if (details) {
+      details.open = true;
+      renderDailyReportDetails(date, details.querySelector('.daily-report-content'), result.report);
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    $('#daily-bulk-panel').hidden = true;
+  } catch (error) {
+    $('#daily-bulk-status').textContent = error.message;
+    toast(error.message, true);
+  } finally { button.disabled = false; }
+}
 async function refreshDailySummary() {
   const data = await api('/api/daily-production');
   state.dailyReports = data.reports || [];
@@ -1209,6 +1342,17 @@ $('#verify-production-token').addEventListener('click', verifyProductionToken);
 $('#generate-current-report').addEventListener('click', event => {
   if (event.currentTarget.dataset.date) generateDailyReport(event.currentTarget.dataset.date,event.currentTarget);
 });
+$('#daily-bulk-toggle').addEventListener('click', () => toggleDailyBulkPanel());
+$('#daily-bulk-date').addEventListener('change', persistDailyBulkDraft);
+$('#daily-bulk-rows').addEventListener('input', handleDailyBulkInput);
+$('#daily-bulk-rows').addEventListener('change', handleDailyBulkInput);
+$('#daily-bulk-add-row').addEventListener('click', addDailyBulkRow);
+$('#daily-bulk-rows').addEventListener('click', event => {
+  const remove = event.target.closest('[data-bulk-remove]');
+  if (remove) removeDailyBulkRow(Number(remove.dataset.bulkRemove));
+});
+$('#daily-bulk-cancel').addEventListener('click', () => toggleDailyBulkPanel(false));
+$('#daily-bulk-save').addEventListener('click', saveDailyBulkList);
 $('#copy-last-bale').addEventListener('click', () => {
   if (!state.data?.lastBale) { toast('Nie ma jeszcze belki, którą można skopiować.', true); return; }
   startCopy('last');

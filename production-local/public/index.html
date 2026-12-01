@@ -131,7 +131,13 @@
     </section>
 
     <section id="view-daily-production" class="view" hidden>
-      <div class="page-head daily-page-head"><div class="daily-title"><span class="eyebrow">PANEL KIEROWNIKA</span><div class="daily-title-row"><h1>Produkcja dzienna</h1><button id="generate-current-report" type="button" class="primary" disabled>Wczytuję dostępne raporty…</button></div><p class="muted">Raporty dzienne i archiwum z ostatnich 30 dni.</p></div></div>
+      <div class="page-head daily-page-head"><div class="daily-title"><span class="eyebrow">PANEL KIEROWNIKA</span><div class="daily-title-row"><h1>Produkcja dzienna</h1><div class="daily-page-buttons"><button id="generate-current-report" type="button" class="primary" disabled>Wczytuję dostępne raporty…</button><button id="daily-bulk-toggle" type="button" class="secondary">＋ Dodaj listę belek dziennych</button></div></div><p class="muted">Raporty dzienne i archiwum z ostatnich 30 dni.</p></div></div>
+      <section id="daily-bulk-panel" class="panel daily-bulk-panel" hidden>
+        <div class="daily-bulk-heading"><div><h2>Przepisz kartę dziennej produkcji</h2><p class="muted">Każdy wiersz utworzy jedną nową sztukę. Wpisy są zapamiętywane w tej przeglądarce do chwili utworzenia sztuk.</p></div><label>Data produkcji<input id="daily-bulk-date" type="date"></label></div>
+        <div class="daily-bulk-table-wrap"><table class="daily-bulk-table"><thead><tr><th>Lp.</th><th>Nazwisko dziewiarza</th><th>Symbol</th><th>Nr sztuki</th><th>Metry</th><th>Masa brutto kg</th><th>Masa tulei kg</th><th>Masa netto kg</th><th>Liczba błędów</th><th>Liczba stopów</th><th></th></tr></thead><tbody id="daily-bulk-rows"></tbody></table></div>
+        <div class="daily-bulk-footer"><div class="daily-bulk-totals"><span id="daily-bulk-count">0 szt.</span><span id="daily-bulk-weight">0,00 kg netto</span></div><div class="daily-bulk-actions"><button id="daily-bulk-add-row" type="button" class="secondary">＋ Dodaj wiersz</button><button id="daily-bulk-cancel" type="button" class="secondary">Zamknij</button><button id="daily-bulk-save" type="button" class="primary">Utwórz sztuki i dodaj do raportu</button></div></div>
+        <p id="daily-bulk-status" class="muted small" role="status"></p>
+      </section>
       <section class="daily-reports-section"><div id="daily-report-list" class="daily-report-list"></div><p id="daily-action-status" class="muted small" role="status"></p></section>
     </section>
 

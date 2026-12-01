@@ -841,9 +841,10 @@ function dailyProductionSummaries() {
     FROM daily_production_reports r
     LEFT JOIN daily_production_report_bales rb ON rb.report_date=r.report_date AND rb.state='included'
     LEFT JOIN bales b ON b.id=rb.bale_id
-    WHERE r.report_date>=? GROUP BY r.report_date ORDER BY r.report_date DESC`).all(firstDate);
+    WHERE r.report_date>=? OR r.status IN ('draft','approved_pending','send_error') GROUP BY r.report_date ORDER BY r.report_date DESC`).all(firstDate);
   const byDate = new Map(savedReports.map(report => [report.report_date, report]));
   const reports = [];
+  for (const report of savedReports) if (report.report_date < firstDate) reports.push(report);
   const totalsForPeriod = db.prepare(`SELECT count(*) pieces,round(coalesce(sum(b.weight_kg),0),2) weight_kg FROM bales b
     WHERE b.created_at>=? AND b.created_at<?
     AND NOT EXISTS (SELECT 1 FROM daily_production_report_bales rb WHERE rb.bale_id=b.id AND rb.state='included')`);
@@ -856,7 +857,7 @@ function dailyProductionSummaries() {
         status: '', sent_at: null, last_error: null, pieces: totals.pieces, weight_kg: totals.weight_kg });
     }
   }
-  return reports.reverse();
+  return reports.sort((a,b) => String(b.report_date).localeCompare(String(a.report_date)));
 }
 function attachBaleToDailyReport(reportDate, baleId) {
   return transaction(() => {
@@ -1030,6 +1031,73 @@ function createBales(body, reportDate = '') {
     return created;
   });
 }
+function createDailyBaleList(body) {
+  const productionDate = validateProductionDate(body.productionDate);
+  if (productionDate > todayWarsaw()) fail(400, 'Data produkcji nie może być z przyszłości.');
+  if (!Array.isArray(body.bales) || body.bales.length < 1 || body.bales.length > 50) fail(400, 'Lista musi zawierać od 1 do 50 sztuk.');
+  const year = Number(productionDate.slice(0, 4));
+  const rows = body.bales.map((input, index) => {
+    const rawNumber = String(input.number || '').trim().match(/^([^/]{1,40})\/(\d{1,9})$/);
+    if (!rawNumber) fail(400, `Wiersz ${index + 1}: wpisz numer sztuki w formacie maszyna/numer, np. M1/335.`);
+    const machine = rawNumber[1].trim();
+    const serial = Number(rawNumber[2]);
+    if (!Number.isSafeInteger(serial) || serial < 1) fail(400, `Wiersz ${index + 1}: nieprawidłowy numer sztuki.`);
+    const articleId = validateArticleAndMachine(input.articleId, machine);
+    const article = db.prepare(`SELECT a.symbol,COALESCE(s.lot,'') lot,CASE WHEN COALESCE(s.is_trial,0)=1 THEN a.symbol ELSE '' END trial_symbol
+      FROM articles a LEFT JOIN article_settings s ON s.article_id=a.id WHERE a.id=?`).get(articleId);
+    if (!article) fail(400, `Wiersz ${index + 1}: nie znaleziono artykułu.`);
+    const workerId = Number(input.workerId);
+    if (!Number.isSafeInteger(workerId) || workerId < 1 || !db.prepare("SELECT id FROM workers WHERE id=? AND active=1 AND work_status='active' AND central_managed=1 AND central_active=1").get(workerId)) {
+      fail(400, `Wiersz ${index + 1}: wybierz aktywnego dziewiarza.`);
+    }
+    const meters = positiveNumber(input.meters, `Wiersz ${index + 1} — metry`, 100000);
+    const weightKg = positiveNumber(input.weightKg, `Wiersz ${index + 1} — masa netto`, 1000);
+    const weightGrossKg = positiveNumber(input.weightGrossKg, `Wiersz ${index + 1} — masa brutto`, 1000);
+    const tubeWeightKg = positiveNumber(input.tubeWeightKg, `Wiersz ${index + 1} — masa tulei`, 1000);
+    if (weightGrossKg <= tubeWeightKg) fail(400, `Wiersz ${index + 1}: masa brutto musi być większa od masy tulei.`);
+    return {
+      articleId, article, machine, serial, meters, weightKg, weightGrossKg, tubeWeightKg, workerId,
+      errors: nonnegativeInteger(input.errors, `Wiersz ${index + 1} — błędy`),
+      stops: nonnegativeInteger(input.stops, `Wiersz ${index + 1} — stopy`),
+    };
+  });
+  const unique = new Set();
+  for (const row of rows) {
+    const key = `${row.machine}\u0000${year}\u0000${row.serial}`;
+    if (unique.has(key) || db.prepare('SELECT 1 FROM bales WHERE machine=? AND production_year=? AND serial_number=?').get(row.machine, year, row.serial)) {
+      fail(409, `Sztuka ${row.machine}/${row.serial}/${year} już istnieje. Popraw numer w liście.`);
+    }
+    unique.add(key);
+  }
+  return transaction(() => {
+    const stamp = now();
+    let report = db.prepare('SELECT status FROM daily_production_reports WHERE report_date=?').get(productionDate);
+    if (report?.status === 'sent') fail(409, `Raport z ${productionDate} został już wysłany. Nie można dopisać do niego sztuk.`);
+    if (!report) {
+      db.prepare(`INSERT INTO daily_production_reports(report_date,starts_at,ends_at,status,created_at,updated_at)
+        VALUES(?,?,?,'draft',?,?)`).run(productionDate, warsawSixUtc(productionDate), warsawSixUtc(addCalendarDays(productionDate, 1)), stamp, stamp);
+    }
+    const insert = db.prepare(`INSERT INTO bales
+      (id,machine,production_year,serial_number,article_id,production_date,weight_kg,weight_weighed,weight_source,weight_gross_kg,tube_weight_kg,meters,errors,stops,lot,notes,trial_symbol,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,1,'weighed',?,?,?,?,?,?,'',?,?,?)`);
+    const addWorker = db.prepare('INSERT INTO bale_workers(bale_id,worker_id,meters) VALUES(?,?,?)');
+    const addToReport = db.prepare("INSERT INTO daily_production_report_bales(report_date,bale_id,state) VALUES(?,?,'included')");
+    const advanceSequence = db.prepare(`INSERT INTO bale_sequences(machine,production_year,last_value) VALUES(?,?,?)
+      ON CONFLICT(machine,production_year) DO UPDATE SET last_value=max(bale_sequences.last_value,excluded.last_value)`);
+    const created = [];
+    for (const row of rows) {
+      const id = crypto.randomUUID();
+      insert.run(id,row.machine,year,row.serial,row.articleId,productionDate,row.weightKg,row.weightGrossKg,row.tubeWeightKg,row.meters,row.errors,row.stops,row.article.lot,row.article.trial_symbol,stamp,stamp);
+      addWorker.run(id,row.workerId,row.meters);
+      addToReport.run(productionDate,id);
+      advanceSequence.run(row.machine,year,row.serial);
+      created.push({ id, number: `${row.machine}/${row.serial}`, symbol: row.article.symbol });
+    }
+    db.prepare(`UPDATE daily_production_reports SET status='draft',approved_at=NULL,sent_at=NULL,last_error=NULL,approved_payload='{}',updated_at=? WHERE report_date=?`)
+      .run(stamp,productionDate);
+    return { created, report: publicDailyReport(dailyReportDetails(productionDate)), bootstrap: bootstrap() };
+  });
+}
 function updateBale(id, body) {
   return transaction(() => {
     const current = db.prepare('SELECT * FROM bales WHERE id=?').get(id);
@@ -1152,6 +1220,9 @@ function route(req, res) {
       }
       if (url.pathname === '/api/daily-production/generate') {
         return json(res, 200, { report: publicDailyReport(generateDailyReport(String(body.reportDate || ''))) });
+      }
+      if (url.pathname === '/api/daily-production/manual-list') {
+        return json(res, 201, createDailyBaleList(body));
       }
       const removeDailyBale = url.pathname.match(/^\/api\/daily-production\/([0-9]{4}-[0-9]{2}-[0-9]{2})\/bales\/([0-9a-f-]+)\/remove$/i);
       if (removeDailyBale) {
