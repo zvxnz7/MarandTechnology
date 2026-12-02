@@ -333,7 +333,7 @@ test('photo upload is optional, authenticated, append-only and validates the for
 test('editor has two initial GB rows and retains historical sparse GB numbers',()=>{
  const v={symbol:'X',gb:[],finished:[],sources:[]};const r={id:1,kind:'trial',revision:1};const user={name:'x',role:'admin'};
  let html=V.editPage({user,csrf:'x',r,v});assert.equal((html.match(/data-gb-index=/g)||[]).length,2);assert.match(html,/data-add-gb/);assert.match(html,/name="gb_0_threading"[^>]*placeholder="2 pełne, 3 puste"/);assert.doesNotMatch(html,/data-threading-editor|data-add-threading-cell|data-threading-value/);assert.doesNotMatch(html,/<textarea name="gb_0_(threading|pattern)"/);
- html=V.editPage({user,csrf:'x',r,v:{...v,gb:[{number:'6',yarn:'PES'}]}});assert.match(html,/GB6/);assert.doesNotMatch(html,/GB7/);assert.match(html,/name="gb_0_number"[^>]*><option value=""[^>]*>Wybierz numer GB<\/option><option value="6" selected>GB6<\/option>/);assert.match(html,/name="gb_0_threading" value="pełne"/);
+ html=V.editPage({user,csrf:'x',r,v:{...v,gb:[{number:'6',yarn:'PES'}]}});assert.match(html,/GB6/);assert.match(html,/<option value="7">GB7<\/option>/);assert.match(html,/name="gb_0_number"[^>]*><option value=""[^>]*>Wybierz numer GB<\/option><option value="1">GB1<\/option><option value="2">GB2<\/option><option value="3">GB3<\/option><option value="4">GB4<\/option><option value="5">GB5<\/option><option value="6" selected>GB6<\/option>/);assert.match(html,/name="gb_0_threading" value="pełne"/);
  html=V.editPage({user,csrf:'x',r,v:{...v,gb:[{number:'6',yarn:'PES',threading:'||...'}]}});assert.match(html,/name="gb_0_threading" value="2 pełne, 3 puste"/);
 });
 test('backup captures photo files belonging to the database snapshot',async()=>{
