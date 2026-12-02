@@ -959,11 +959,17 @@ const gbList=document.querySelector('[data-gb-list]');
 const gbRows=()=>gbList?[...gbList.querySelectorAll('[data-gb-index]')]:[];
 const updateGbRows=()=>{
   const rows=gbRows();
+  const selectedNumbers=rows.map(row=>row.querySelector('[data-gb-number-select]')?.value||'');
   rows.forEach((row,index)=>{
     row.dataset.gbIndex=String(index);
     row.querySelectorAll('[name^="gb_"]').forEach(control=>{control.name=control.name.replace(/^gb_\d+_/,`gb_${index}_`);});
+    const select=row.querySelector('[data-gb-number-select]');
+    const number=select?.value||'';
+    if(select)[...select.options].forEach(option=>{option.disabled=Boolean(option.value&&selectedNumbers.includes(option.value)&&option.value!==number);});
+    row.dataset.gbNumber=number;
+    const heading=row.querySelector('h3');if(heading)heading.textContent=`GB${number||'—'}`;
     const remove=row.querySelector('[data-remove-gb]');
-    if(remove){const number=row.dataset.gbNumber;remove.setAttribute('aria-label',`Usuń GB ${number}`);remove.title=`Usuń GB ${number}`;remove.hidden=rows.length<=1;}
+    if(remove){remove.setAttribute('aria-label',`Usuń GB ${number||index+1}`);remove.title=`Usuń GB ${number||index+1}`;remove.hidden=rows.length<=1;}
   });
 };
 if(gbList)gbList.addEventListener('click',event=>{
@@ -994,17 +1000,19 @@ if(gbList)gbList.addEventListener('click',event=>{
   if(!row||gbRows().length<=1)return;
   row.remove();updateGbRows();dirty=true;
 });
+if(gbList)gbList.addEventListener('change',event=>{
+  if(!event.target.matches('[data-gb-number-select]'))return;
+  updateGbRows();dirty=true;
+});
 const addGB=document.querySelector('[data-add-gb]');
 if(addGB)addGB.addEventListener('click',()=>{
   const list=gbList;const rows=gbRows();
   if(rows.length>=12){alert('Maksymalnie 12 GB w jednym wpisie.');return;}
-  const number=Math.max(0,...rows.map(r=>Number(r.dataset.gbNumber)))+1;
-  if(number>32){alert('Osiągnięto maksymalne oznaczenie GB32.');return;}
-  const next=rows[0].cloneNode(true);next.dataset.gbIndex=rows.length;next.dataset.gbNumber=number;next.querySelector('h3').textContent='GB'+number;
-  next.querySelectorAll('input,textarea').forEach(c=>{c.name=c.name.replace(/^gb_\d+_/,`gb_${rows.length}_`);c.value=c.type==='hidden'&&c.name.endsWith('_number')?String(number):'';c.classList.remove('inherited-value');});
+  const next=rows[0].cloneNode(true);next.dataset.gbIndex=rows.length;next.dataset.gbNumber='';next.querySelector('h3').textContent='GB—';
+  next.querySelectorAll('input,textarea,select').forEach(c=>{c.name=c.name.replace(/^gb_\d+_/,`gb_${rows.length}_`);c.value='';c.classList.remove('inherited-value');});
   next.querySelectorAll('[data-yarn-code]').forEach(button=>{const active=button.dataset.yarnCode==='FDY'||button.dataset.yarnCode==='SD';button.setAttribute('aria-pressed',String(active));button.classList.toggle('selected',active);});
   const processInput=next.querySelector('input[name$="_yarn_process"]');if(processInput)processInput.value='FDY SD';
-  list.appendChild(next);updateGbRows();dirty=true;next.querySelector('input:not([type=hidden])').focus();
+  list.appendChild(next);updateGbRows();dirty=true;next.querySelector('[data-gb-number-select]').focus();
 });
 document.querySelectorAll('[data-photo]').forEach(form=>form.addEventListener('submit',async event=>{
  event.preventDefault();const status=form.querySelector('[data-photo-status]'),button=form.querySelector('button');button.disabled=true;

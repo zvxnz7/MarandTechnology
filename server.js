@@ -362,10 +362,10 @@ function parseForm(form, old) {
     row.yarn = structuredYarn || row.yarn_legacy;
     if (structuredYarn) row.yarn_legacy = '';
     row.threading = Threading.parse(row.threading) || row.threading;
-    if (Object.entries(row).some(([k,v]) => k !== 'number' && v)) {
+    if (Object.entries(row).some(([k,v]) => !['number','threading','yarn_process','yarn2_process'].includes(k) && v)) {
       if (!row.tarczowki && !row.threads_per_tarczowka && row.threads && !/^\d+$/.test(row.threads)) fail(400, 'Stara liczba nici musi być zapisana jako liczba całkowita.');
-      row.number = (old.gb?.length ? row.number : '') || old.gb?.[i]?.number || String(Math.max(0,...(old.gb||[]).map(g=>Number(g.number))) + i - (old.gb||[]).length + 1);
-      if (!/^\d+$/.test(row.number) || Number(row.number) < 1 || Number(row.number) > 32) fail(400, 'Numer GB musi być liczbą od 1 do 32.');
+      row.number = row.number || old.gb?.[i]?.number || '';
+      if (!/^\d+$/.test(row.number) || Number(row.number) < 1 || Number(row.number) > 32) fail(400, 'Wybierz numer GB od 1 do 32 dla każdej używanej przędzy.');
       if (numbers.has(row.number)) fail(400, 'Numer GB nie może się powtarzać.');
       numbers.add(row.number);
       v.gb.push(row);
