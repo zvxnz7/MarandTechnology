@@ -601,7 +601,7 @@ function migrateV31(db){
 function migrateV32(db){
   const version=db.prepare('PRAGMA user_version').get().user_version;
   const schema=fs.readFileSync(path.join(__dirname,'..','schema.sql'),'utf8');
-  if(version>=32){db.exec(schema);return;}
+  if(version>=32){db.exec(schema);migrateV33(db);return;}
   db.exec('BEGIN IMMEDIATE');
   try{
     const columns=new Set(db.prepare("PRAGMA table_info('finishing_batches')").all().map(column=>column.name));
@@ -609,6 +609,19 @@ function migrateV32(db){
     db.exec('PRAGMA user_version=32; COMMIT');
   }catch(error){try{db.exec('ROLLBACK')}catch{}throw error;}
   db.exec(schema);
+  migrateV33(db);
+}
+function migrateV33(db){
+  const version=db.prepare('PRAGMA user_version').get().user_version;
+  if(version>=33){db.exec(fs.readFileSync(path.join(__dirname,'..','schema.sql'),'utf8'));return;}
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    const columns=new Set(db.prepare("PRAGMA table_info('articles')").all().map(column=>column.name));
+    if(!columns.has('standard_product'))db.exec('ALTER TABLE articles ADD COLUMN standard_product INTEGER NOT NULL DEFAULT 0 CHECK(standard_product IN (0,1))');
+    db.prepare("UPDATE articles SET standard_product=1 WHERE symbol_key='MCT56-13(2039)'").run();
+    db.exec('PRAGMA user_version=33; COMMIT');
+  }catch(error){try{db.exec('ROLLBACK')}catch{}throw error;}
+  db.exec(fs.readFileSync(path.join(__dirname,'..','schema.sql'),'utf8'));
 }
 // All schema changes are transactional. The original database is snapshotted
 // before changing legacy tables; IDs, approved payloads and issued HTML survive.
@@ -617,8 +630,9 @@ function migrate(db, dbPath) {
   const legacy = db.prepare('PRAGMA table_info(articles)').all();
   if (!legacy.length) { db.exec(schema); db.exec('CREATE UNIQUE INDEX IF NOT EXISTS finishing_orders_source_remainder_batch ON finishing_orders(source_remainder_batch_id) WHERE source_remainder_batch_id IS NOT NULL'); migrateStarterArticles(db); migrateV5(db); migrateV6(db); migrateV7(db); migrateV8(db); migrateV9(db); migrateV10(db); migrateV11(db); migrateV12(db); migrateV13(db); migrateV14(db); migrateV15(db); migrateV16(db); migrateV17(db); migrateV18(db); return; }
   const version=db.prepare('PRAGMA user_version').get().user_version;
-  if(version>32)throw new Error('Baza pochodzi z nowszej wersji programu.');
-  if(version===32) { db.exec(schema); return; }
+  if(version>33)throw new Error('Baza pochodzi z nowszej wersji programu.');
+  if(version===33) { db.exec(schema); return; }
+  if(version===32) { migrateV33(db); return; }
   if(version===31) { migrateV32(db); return; }
   if(version===30) { migrateV31(db); return; }
   if(version===29) { migrateV30(db); return; }

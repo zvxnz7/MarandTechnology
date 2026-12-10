@@ -219,6 +219,8 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .article-min-stock-form input{width:112px;height:34px;padding:5px 8px}
 .article-min-stock-form>div>span{color:#68727b;font-weight:650}
 .article-min-stock-form .autosave-status{min-width:114px;font-size:11px}
+.article-min-stock-form .article-standard-product{display:flex;align-items:center;gap:6px;margin:0 2px 0 8px;white-space:nowrap;font-weight:600;color:#39434c}
+.article-min-stock-form .article-standard-product input{width:16px;height:16px;margin:0;accent-color:#27834a}
 .article-issue-shortcut{background:#26814d!important;border-color:#1d6d40!important;color:#fff!important;font-weight:700!important}.article-issue-shortcut:hover{background:#1e7041!important;border-color:#185f36!important;color:#fff!important}
 .production-note-saved{line-height:1.45}.production-note-saved .preline{margin-top:5px;color:#563b13;font-weight:600}
 .article-current-stock{flex:none}

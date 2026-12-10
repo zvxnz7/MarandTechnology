@@ -1125,28 +1125,30 @@ document.querySelectorAll('[data-article-description]').forEach(container=>{
 });
 
 document.querySelectorAll('[data-article-min-stock-form]').forEach(form=>{
- const input=form.querySelector('input[name="min_stock_kg"]'),status=form.querySelector('[data-article-min-stock-status]');
- if(!input||!status)return;
- let saved=input.value,timer=null,busy=false,queued=false;
+ const input=form.querySelector('input[name="min_stock_kg"]'),standard=form.querySelector('input[name="standard_product"]'),status=form.querySelector('[data-article-min-stock-status]');
+ if(!input||!standard||!status)return;
+ const snapshot=()=>JSON.stringify([input.value,standard.checked]);let saved=snapshot(),timer=null,busy=false,queued=false;
  const setStatus=(message,error=false)=>{status.textContent=message;status.classList.toggle('save-error',error);};
  const persist=async()=>{
-  if(input.value===saved&&!busy)return;
+  if(snapshot()===saved&&!busy)return;
   if(busy){queued=true;return;}
   busy=true;
   do{
-   queued=false;const snapshot=input.value;setStatus('Zapisywanie…');
+   queued=false;const currentSnapshot=snapshot();setStatus('Zapisywanie…');
    try{
     const response=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','X-Requested-With':'fetch'},body:new URLSearchParams(new FormData(form))});
     const raw=await response.text();let result={};try{result=JSON.parse(raw);}catch{}
     if(!response.ok||!result.ok)throw new Error(result.error||'Nie udało się zapisać stanu minimalnego.');
-    saved=result.min_stock_kg==null?'':String(result.min_stock_kg);form.elements.updated_at.value=result.updated_at;
-    if(input.value!==snapshot||queued)queued=true;else setStatus('Zapisano automatycznie.');
+    form.elements.updated_at.value=result.updated_at;saved=currentSnapshot;
+    if(snapshot()!==currentSnapshot||queued)queued=true;else setStatus('Zapisano automatycznie.');
    }catch(error){setStatus(error.message||'Błąd zapisu. Spróbuj ponownie.',true);break;}
   }while(queued);
   busy=false;
  };
- input.addEventListener('input',()=>{clearTimeout(timer);setStatus('Niezapisane zmiany…');timer=setTimeout(persist,650);});
+ const queue=delay=>{clearTimeout(timer);setStatus('Niezapisane zmiany…');timer=setTimeout(persist,delay);};
+ input.addEventListener('input',()=>queue(650));
  input.addEventListener('change',()=>{clearTimeout(timer);persist();});
+ standard.addEventListener('change',()=>{clearTimeout(timer);persist();});
  form.addEventListener('focusout',()=>setTimeout(()=>{if(form.contains(document.activeElement))return;clearTimeout(timer);persist();},0));
  form.addEventListener('submit',event=>event.preventDefault());
 });

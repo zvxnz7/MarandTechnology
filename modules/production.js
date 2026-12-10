@@ -237,12 +237,16 @@ function lastWorkingDays(today) {
 function overviewPage(ctx) {
   const days = lastWorkingDays(productionBusinessDate(ctx.now()));
   const latestDate = days.at(-1);
-  const latest = ctx.db.prepare(`SELECT a.id,a.symbol,a.min_stock_kg,coalesce(st.status,'standard') status,
-      count(b.local_id) pieces,round(coalesce(sum(b.weight_kg),0),2) weight_kg,max(b.uploaded_at) uploaded_at
-    FROM articles a JOIN production_bales b ON b.article_id=a.id
+  const activeBale=Warehouse.activeStockSql();
+  const latest = ctx.db.prepare(`SELECT a.id,a.symbol,a.min_stock_kg,a.standard_product,coalesce(st.status,'standard') status,
+      count(CASE WHEN ${activeBale} THEN b.local_id END) pieces,
+      round(coalesce(sum(CASE WHEN ${activeBale} THEN b.weight_kg ELSE 0 END),0),2) weight_kg,
+      max(CASE WHEN ${activeBale} THEN b.uploaded_at END) uploaded_at
+    FROM articles a LEFT JOIN production_bales b ON b.article_id=a.id AND trim(coalesce(b.trial_symbol,''))=''
     LEFT JOIN warehouse_bale_flags f ON f.bale_local_id=b.local_id
     LEFT JOIN production_article_status st ON st.article_id=a.id
-    WHERE a.archived_at IS NULL AND a.purged_at IS NULL AND trim(coalesce(b.trial_symbol,''))='' AND ${Warehouse.activeStockSql()}
+    WHERE a.archived_at IS NULL AND a.purged_at IS NULL
+      AND (a.standard_product=1 OR (b.local_id IS NOT NULL AND ${activeBale}))
     GROUP BY a.id
     ORDER BY CASE coalesce(st.status,'standard') WHEN 'in_production' THEN 0 WHEN 'standard' THEN 1 WHEN 'three_d' THEN 2 WHEN 'aging' THEN 3 WHEN 'baltex' THEN 4 WHEN 'second_grade' THEN 5 ELSE 6 END,
       a.symbol_key,a.id`).all();
