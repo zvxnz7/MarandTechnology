@@ -1081,3 +1081,5 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .article-current-spec-action .article-new-spec{margin:0}
 .article-current-spec-action button{padding:7px 12px;white-space:nowrap}
 @media(max-width:850px){.article-current-spec-details>summary{padding-right:18px}.article-current-spec-action{position:static;display:flex;justify-content:flex-end;padding:0 12px 12px}}
+form[data-range-selection] tbody [data-range-row]{cursor:pointer}
+form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}

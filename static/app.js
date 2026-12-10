@@ -311,6 +311,7 @@ document.querySelectorAll('[data-range-selection]').forEach(form=>{
   }
  };
  boxes.forEach(box=>box.addEventListener('click',event=>{if(event.shiftKey&&last){const from=boxes.indexOf(last),to=boxes.indexOf(box),checked=box.checked;for(let i=Math.min(from,to);i<=Math.max(from,to);i++)boxes[i].checked=checked;}last=box;save();}));
+ form.querySelectorAll('[data-range-row]').forEach(row=>row.addEventListener('click',event=>{if(event.target.closest('a,button,input,select,textarea,label'))return;const box=row.querySelector('[data-range-select]');if(!box)return;const checked=!box.checked;if(event.shiftKey&&last){const from=boxes.indexOf(last),to=boxes.indexOf(box);for(let i=Math.min(from,to);i<=Math.max(from,to);i++)boxes[i].checked=checked;}else box.checked=checked;last=box;save();}));
  if(all)all.addEventListener('change',()=>{boxes.forEach(box=>box.checked=all.checked);save();});
  form.addEventListener('click',event=>{const remove=event.target.closest('[data-range-remove]');if(!remove)return;const box=boxes.find(item=>item.value===remove.dataset.rangeRemove);if(box){box.checked=false;save();}});
  form.addEventListener('submit',event=>{save();if(!hidden.value&&!form.hasAttribute('data-allow-empty-selection')){event.preventDefault();alert('Zaznacz przynajmniej jedną belkę.');}});
