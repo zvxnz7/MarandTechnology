@@ -54,7 +54,7 @@ jobs:
           }
           Write-Host "Verified $($scripts.Count) PowerShell scripts: UTF-8 BOM and syntax are valid."
       - name: Verify JavaScript app and save flow
-        run: node --test
+        run: node --test --test-concurrency=1
       - name: Prepare release files
         env:
           MARAND_RELEASE_SCHEMA: ${{ github.run_number == 6 && '1' || '2' }}
