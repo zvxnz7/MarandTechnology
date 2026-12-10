@@ -607,6 +607,7 @@ body.keypad-open .top-nav { display: none; }
 .daily-bulk-table th, .daily-bulk-table td { padding: 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .daily-bulk-table th { position: sticky; top: 0; z-index: 1; background: #f7f8fa; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .daily-bulk-table input, .daily-bulk-table select { min-width: 82px; min-height: 36px; padding: 5px 7px; }
+.daily-bulk-table .bulk-count { box-sizing: border-box; width: 52px; min-width: 52px; max-width: 52px; text-align: center; padding-inline: 4px; }
 .daily-bulk-table .bulk-worker, .daily-bulk-table .bulk-article { min-width: 150px; }
 .daily-bulk-table .bulk-number { min-width: 110px; }
 .daily-bulk-table .bulk-row-remove { min-width: 34px; min-height: 34px; padding: 4px; color: #b4232a; }

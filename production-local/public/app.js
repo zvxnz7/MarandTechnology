@@ -903,8 +903,8 @@ function renderDailyBulkRows(rows = [blankDailyBulkRow()]) {
     <td><input data-bulk-field="weightGrossKg" type="text" inputmode="decimal" placeholder="kg" value="${escapeHtml(row.weightGrossKg)}" aria-label="Masa brutto ${index + 1}"></td>
     <td><input data-bulk-field="tubeWeightKg" type="text" inputmode="decimal" placeholder="kg" value="${escapeHtml(row.tubeWeightKg)}" aria-label="Masa tulei ${index + 1}"></td>
     <td><input data-bulk-field="weightKg" type="text" placeholder="—" value="${dailyBulkNet(row.weightGrossKg, row.tubeWeightKg) ? fmt(dailyBulkNet(row.weightGrossKg, row.tubeWeightKg)) : ''}" aria-label="Masa netto ${index + 1}" readonly></td>
-    <td><input data-bulk-field="errors" type="text" inputmode="numeric" placeholder="0" value="${escapeHtml(row.errors)}" aria-label="Błędy ${index + 1}"></td>
-    <td><input data-bulk-field="stops" type="text" inputmode="numeric" placeholder="0" value="${escapeHtml(row.stops)}" aria-label="Stopy ${index + 1}"></td>
+    <td><input data-bulk-field="errors" class="bulk-count" type="text" inputmode="numeric" pattern="[0-9]{0,2}" maxlength="2" placeholder="0" value="${escapeHtml(row.errors)}" aria-label="Błędy ${index + 1}" title="Maksymalnie 2 cyfry"></td>
+    <td><input data-bulk-field="stops" class="bulk-count" type="text" inputmode="numeric" pattern="[0-9]{0,2}" maxlength="2" placeholder="0" value="${escapeHtml(row.stops)}" aria-label="Stopy ${index + 1}" title="Maksymalnie 2 cyfry"></td>
     <td><button type="button" class="bulk-row-remove" data-bulk-remove="${index}" aria-label="Usuń wiersz ${index + 1}" title="Usuń wiersz">×</button></td></tr>`).join('');
   updateDailyBulkTotals(rows);
 }
