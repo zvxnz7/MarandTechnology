@@ -14,6 +14,7 @@ const Threading = require('./modules/threading');
 const ArchiveCleanup = require('./modules/archive-cleanup');
 const SourceImport = require('./modules/source-import');
 const FinishingImport = require('./modules/finishing-import');
+const StockImport = require('./modules/stock-import');
 const DatabaseSnapshot = require('./modules/database-snapshot');
 const Production = require('./modules/production');
 const Warehouse = require('./modules/warehouse');
@@ -785,6 +786,7 @@ async function handle(req, res) {
         let packageType='application',pkg,report;
         let packageHeader;try{packageHeader=JSON.parse(bytes.toString('utf8'));}catch{throw new Error('Nie można odczytać pliku JSON paczki.');}
         if(packageHeader?.format===FinishingImport.format){packageType='finishing';pkg=FinishingImport.readPackageBuffer(bytes,'plik przesłany przez administratora');report=FinishingImport.preview(db,pkg);}
+        else if(packageHeader?.format===StockImport.format){packageType='stock';pkg=StockImport.readPackageBuffer(bytes,'plik przesłany przez administratora');report=StockImport.preview(db,pkg);}
         else{pkg=SourceImport.readPackageBuffer(bytes,'plik przesłany przez administratora');report=SourceImport.preview(db,pkg);}
         cleanPendingSourceImports();
         for (const [oldToken, pending] of pendingSourceImports) if (pending.userId === req.user.id) {
@@ -1628,9 +1630,11 @@ async function handle(req, res) {
       }
       const pkg = pending.packageType==='finishing'
         ? FinishingImport.readPackageBuffer(pending.bytes,'plik przesłany przez administratora')
+        : pending.packageType==='stock'
+        ? StockImport.readPackageBuffer(pending.bytes,'plik przesłany przez administratora')
         : SourceImport.readPackageBuffer(pending.bytes,'plik przesłany przez administratora');
       if (pkg.digest !== pending.digest) fail(409, 'Plik importu zmienił się po sprawdzeniu. Wybierz go ponownie.');
-      const report = pending.packageType==='finishing'?FinishingImport.preview(db,pkg):SourceImport.preview(db,pkg);
+      const report = pending.packageType==='finishing'?FinishingImport.preview(db,pkg):pending.packageType==='stock'?StockImport.preview(db,pkg):SourceImport.preview(db,pkg);
       if (report.conflicts.length) fail(409, 'Baza zmieniła się od czasu podglądu lub paczka ma konflikty. Odśwież podgląd przed importem.');
 
       const maintenancePath = path.join(DATA, 'maintenance.json');
@@ -1653,6 +1657,8 @@ async function handle(req, res) {
         try {
           result = pending.packageType==='finishing'
             ? FinishingImport.importData(db,pkg,backupPath,{userId:req.user.id,now,audit})
+            : pending.packageType==='stock'
+            ? StockImport.importData(db,pkg,backupPath,{userId:req.user.id,now,audit})
             : SourceImport.importData(db,pkg,backupPath,{userId:req.user.id});
         } catch (error) {
           console.error('Import danych źródłowych nie został zapisany:', error);
@@ -1662,6 +1668,8 @@ async function handle(req, res) {
         fs.rmSync(path.join(DATA, 'import_restore_status.json'), { force: true });
         const summary=pending.packageType==='finishing'
           ? `${result.imported.finishing_recipes} receptur, ${result.imported.finishing_orders} zleceń, ${result.imported.finishing_batches} partii, ${result.imported.finishing_receipts} przyjęć`
+          : pending.packageType==='stock'
+          ? `${result.imported.articles} artykułów i ${result.imported.bales} sztuk stanu magazynowego (${result.imported.weight_kg} kg)`
           : `${result.imported.articles} artykułów, ${result.imported.specifications} roboczych specyfikacji i ${result.imported.projects} prób`;
         return redirect(req, res, '/admin/import', `Import zakończony: ${summary}. Kopia bazy: ${backupPath}.`);
       } finally {

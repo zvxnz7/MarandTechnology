@@ -24,11 +24,11 @@ function initialize(db) {
       local_id TEXT PRIMARY KEY,
       article_id INTEGER NOT NULL REFERENCES articles(id),
       article_symbol TEXT NOT NULL,
-      machine TEXT NOT NULL,
+      machine TEXT NOT NULL DEFAULT '',
       bale_number TEXT NOT NULL,
       production_date TEXT NOT NULL,
-      weight_kg REAL NOT NULL CHECK(weight_kg>0),
-      meters REAL NOT NULL CHECK(meters>0),
+      weight_kg REAL CHECK(weight_kg IS NULL OR weight_kg>0),
+      meters REAL CHECK(meters IS NULL OR meters>0),
       errors INTEGER NOT NULL DEFAULT 0 CHECK(errors>=0),
       stops INTEGER NOT NULL DEFAULT 0 CHECK(stops>=0),
       needs_check INTEGER NOT NULL DEFAULT 0 CHECK(needs_check IN (0,1)),
@@ -54,6 +54,7 @@ function initialize(db) {
   `);
   const baleColumns = db.prepare('PRAGMA table_info(production_bales)').all().map(column => column.name);
   if (!baleColumns.includes('trial_symbol')) db.exec("ALTER TABLE production_bales ADD COLUMN trial_symbol TEXT NOT NULL DEFAULT '';");
+  ensureNullableOpeningStockMetrics(db);
   // Older versions keyed these rows by upload date. Rebuild them on startup
   // from the per-bale production date so the one-time correction also covers
   // historical pieces that are not part of the next upload batch.
@@ -61,6 +62,42 @@ function initialize(db) {
     INSERT INTO production_stock_snapshots(snapshot_date,article_id,pieces,weight_kg,uploaded_at)
     SELECT production_date,article_id,count(*),round(coalesce(sum(weight_kg),0),2),max(uploaded_at)
     FROM production_bales GROUP BY production_date,article_id;`);
+}
+
+function ensureNullableOpeningStockMetrics(db) {
+  const schema=String(db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='production_bales'").get()?.sql||'');
+  if(!/weight_kg\s+REAL\s+NOT NULL\s+CHECK\s*\(\s*weight_kg\s*>\s*0/i.test(schema))return;
+  const foreignKeys=Number(db.prepare('PRAGMA foreign_keys').get().foreign_keys||0);
+  if(foreignKeys)db.exec('PRAGMA foreign_keys=OFF');
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    db.exec(`CREATE TABLE production_bales_next (
+      local_id TEXT PRIMARY KEY,
+      article_id INTEGER NOT NULL REFERENCES articles(id),
+      article_symbol TEXT NOT NULL,
+      machine TEXT NOT NULL DEFAULT '',
+      bale_number TEXT NOT NULL,
+      production_date TEXT NOT NULL,
+      weight_kg REAL CHECK(weight_kg IS NULL OR weight_kg>0),
+      meters REAL CHECK(meters IS NULL OR meters>0),
+      errors INTEGER NOT NULL DEFAULT 0 CHECK(errors>=0),
+      stops INTEGER NOT NULL DEFAULT 0 CHECK(stops>=0),
+      needs_check INTEGER NOT NULL DEFAULT 0 CHECK(needs_check IN (0,1)),
+      lot TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', trial_symbol TEXT NOT NULL DEFAULT '',
+      workers_json TEXT NOT NULL DEFAULT '[]',
+      local_created_at TEXT NOT NULL, uploaded_at TEXT NOT NULL
+    );
+    INSERT INTO production_bales_next(local_id,article_id,article_symbol,machine,bale_number,production_date,weight_kg,meters,errors,stops,needs_check,lot,notes,trial_symbol,workers_json,local_created_at,uploaded_at)
+      SELECT local_id,article_id,article_symbol,machine,bale_number,production_date,weight_kg,meters,errors,stops,needs_check,lot,notes,trial_symbol,workers_json,local_created_at,uploaded_at FROM production_bales;
+    DROP INDEX IF EXISTS production_bales_article_date;
+    DROP TABLE production_bales;
+    ALTER TABLE production_bales_next RENAME TO production_bales;
+    CREATE INDEX production_bales_article_date ON production_bales(article_id,production_date,uploaded_at);`);
+    const violations=db.prepare('PRAGMA foreign_key_check').all();
+    if(violations.length)throw new Error('Nie można rozszerzyć schematu belki początkowej — wykryto niespójne powiązania.');
+    db.exec('COMMIT');
+  }catch(error){try{db.exec('ROLLBACK')}catch{}throw error;}
+  finally{if(foreignKeys)db.exec('PRAGMA foreign_keys=ON');}
 }
 
 function responseError(status, message) {

@@ -463,8 +463,21 @@ if(sourceImportUpload){
    const report=result.preview,existing=report.existing,incoming=report.incoming,archive=report.will_archive;
    document.querySelector('[data-import-summary]').textContent=report.package_type==='finishing'
     ? `Paczka wykańczania · okresy ${report.periods.join(', ')} · SHA-256 ${report.package_sha256.slice(0,16)}…`
+    : report.package_type==='stock'
+    ? `Stan magazynowy na ${report.as_of_date} · SHA-256 ${report.package_sha256.slice(0,16)}…`
     : `Plik ${file.name} · ${report.package_sha256.slice(0,16)}…`;
    const archiveSection=document.querySelector('[data-import-archive-section]'),confirmation=document.querySelector('[data-import-confirmation]');
+   if(report.package_type==='stock'){
+    list('[data-import-existing]',[`Artykuły: ${existing.articles}`,`Sztuki w magazynie: ${existing.production_bales}`,`Zapisane podsumowania stanów: ${existing.stock_snapshots}`,`Wysyłki: ${existing.shipments}`,`Zlecenia wykańczania: ${existing.finishing_orders}`]);
+    list('[data-import-incoming]',[`Artykuły: ${incoming.articles} (${incoming.matched_articles} dopasowane, ${incoming.new_articles} nowe)`,`Sztuki: ${incoming.pieces}`,`Masa z podanych kg: ${incoming.weight_kg.toLocaleString('pl-PL')} kg`,`Metry z podanych wartości: ${incoming.meters.toLocaleString('pl-PL')} m`,`Bez kg: ${incoming.missing_weight} szt. · bez metrów: ${incoming.missing_meters} szt.`,`Błędy: ${incoming.errors} · stopy: ${incoming.stops}`,...(report.excluded||[]).map(row=>`Pominięto ${row.symbol}: ${row.pieces} szt. · ${row.weight_kg.toLocaleString('pl-PL')} kg — ${row.reason}`)]);
+    list('[data-import-archive]',[]);list('[data-import-preserved]',[...report.preserved,`Historia podsumowań magazynu zostanie zastąpiona stanem na ${report.as_of_date}.`]);archiveSection.hidden=true;
+    document.querySelector('[data-import-ai-notice]').textContent=report.ai_notice;
+    const conflictBox=document.querySelector('[data-import-conflict-box]'),conflicts=document.querySelector('[data-import-conflicts]');conflicts.replaceChildren();for(const conflict of report.conflicts){const item=document.createElement('li');item.textContent=[conflict.symbol,conflict.message].filter(Boolean).join(': ');conflicts.appendChild(item);}conflictBox.hidden=report.conflicts.length===0;
+    const details=document.querySelector('[data-import-info]');details.replaceChildren();const heading=document.createElement('strong');heading.textContent='Podsumowanie według symbolu';details.appendChild(heading);const table=document.createElement('div');table.className='import-stock-symbols';for(const row of report.by_symbol){const line=document.createElement('div');line.textContent=`${row.symbol}: ${row.pieces} szt. · ${row.kg.toLocaleString('pl-PL')} kg${row.missingKg?` (+ ${row.missingKg} bez kg)`:''} · ${row.meters.toLocaleString('pl-PL')} m${row.missingMeters?` (+ ${row.missingMeters} bez metrów)`:''}`;table.appendChild(line);}details.appendChild(table);
+    confirmation.textContent='Rozumiem, że paczka zostanie dodana jako stan otwarcia magazynu na podaną datę. Istniejący magazyn musi być pusty; przed zapisem program wykona kopię bazy.';
+    document.querySelector('[data-import-info]').insertAdjacentText('beforeend',' Import nie usuwa wysyłek ani zleceń wykańczania.');
+    applyForm.elements.token.value=result.token;applyForm.hidden=report.conflicts.length>0;preview.hidden=false;status.textContent=report.conflicts.length?'Paczka nie może być zaimportowana. Sprawdź konflikty powyżej.':'Podgląd gotowy. Baza pozostaje bez zmian do chwili potwierdzenia.';preview.scrollIntoView({behavior:'smooth',block:'start'});return;
+   }
    if(report.package_type==='finishing'){
     list('[data-import-existing]',[`Receptury wykańczania: ${existing.finishing_recipes}`,`Zlecenia wykańczania: ${existing.finishing_orders}`,`Partie: ${existing.finishing_batches}`,`Przyjęcia: ${existing.finishing_receipts}`]);
     list('[data-import-incoming]',[`Receptury: ${incoming.finishing_recipes}`,`Zlecenia wykańczania: ${incoming.finishing_orders}`,`Partie wykańczalnicze: ${incoming.finishing_batches}`,`Przyjęcia: ${incoming.finishing_receipts}`,`Wiersze belek z indywidualnymi metrami i kg: ${incoming.returned_bales}`]);
