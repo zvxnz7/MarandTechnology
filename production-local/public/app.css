@@ -603,7 +603,7 @@ body.keypad-open .top-nav { display: none; }
 .daily-bulk-heading label { flex: 0 0 190px; }
 .daily-bulk-heading input { margin-top: 5px; }
 .daily-bulk-table-wrap { max-height: min(55vh, 500px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.daily-bulk-table { width: 100%; min-width: 1330px; border-collapse: collapse; }
+.daily-bulk-table { width: 100%; min-width: 1080px; border-collapse: collapse; }
 .daily-bulk-table th, .daily-bulk-table td { padding: 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .daily-bulk-table th { position: sticky; top: 0; z-index: 1; background: #f7f8fa; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .daily-bulk-table input, .daily-bulk-table select { min-width: 82px; min-height: 36px; padding: 5px 7px; }
