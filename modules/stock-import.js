@@ -49,7 +49,9 @@ function preview(db,pkg){
   const importedBefore=exists(db,'warehouse_stock_import_runs')&&Boolean(db.prepare('SELECT 1 FROM warehouse_stock_import_runs WHERE digest=?').get(pkg.digest));
   if(importedBefore)conflicts.push({message:'Ta paczka stanu magazynowego została już wcześniej zaimportowana.'});
   const baleCount=Number(db.prepare('SELECT count(*) n FROM production_bales').get().n);
-  if(baleCount)conflicts.push({message:`W bazie jest już ${baleCount} sztuk produkcji. Import początkowego stanu jest zablokowany, żeby nie dublować magazynu; najpierw przygotuj pusty magazyn.`});
+  if(baleCount&&!pkg.data.clear_operational_data)conflicts.push({message:`W bazie jest już ${baleCount} sztuk. Paczka nie ma włączonego czyszczenia danych operacyjnych.`});
+  const clearTables=['finishing_settlement_history','finishing_settlements','finishing_incidents','finishing_return_bales','finishing_receipts','finishing_order_bales','finishing_batches','finishing_orders','finishing_import_runs','finishing_calculation_prices','finishing_calculation_imports','shipment_correction_items','shipment_correction_batches','shipment_corrections','shipment_bales','shipment_articles','shipments','shipment_sequence_counters','warehouse_bale_flags','warehouse_bale_tags','warehouse_bale_custom_statuses','production_stock_snapshots','production_bales','production_article_status'];
+  const willClear=pkg.data.clear_operational_data?clearTables.filter(table=>exists(db,table)).map(table=>({table,count:Number(db.prepare(`SELECT count(*) n FROM "${table}"`).get().n)})).filter(row=>row.count):[];
   const missingWeight=pkg.data.bales.filter(b=>b.weight_kg===null||b.weight_kg===undefined||b.weight_kg==='').length;
   const missingMeters=pkg.data.bales.filter(b=>b.meters===null||b.meters===undefined||b.meters==='').length;
   const bySymbol=new Map();
@@ -60,17 +62,27 @@ function preview(db,pkg){
     incoming:{pieces:pkg.data.bales.length,articles:symbols.length,matched_articles:matches.size,new_articles:symbols.length-matches.size,weight_kg:Number(pkg.data.bales.reduce((s,b)=>s+(finite(b.weight_kg,'Masa',{positive:true})||0),0).toFixed(2)),meters:Number(pkg.data.bales.reduce((s,b)=>s+(finite(b.meters,'Metry',{positive:true})||0),0).toFixed(2)),missing_weight:missingWeight,missing_meters:missingMeters,errors:pkg.data.bales.reduce((s,b)=>s+(Number(b.errors)||0),0),stops:pkg.data.bales.reduce((s,b)=>s+(Number(b.stops)||0),0)},
     excluded:Array.isArray(pkg.data.excluded)?pkg.data.excluded.map(row=>({symbol:text(row.symbol,150),pieces:Number(row.pieces)||0,weight_kg:Number(row.weight_kg)||0,reason:text(row.reason,500)})):[],
     by_symbol:[...bySymbol.values()].map(r=>({...r,kg:Number(r.kg.toFixed(2)),meters:Number(r.meters.toFixed(2))})).sort((a,b)=>a.symbol.localeCompare(b.symbol,'pl-PL',{numeric:true,sensitivity:'base'})),
-    preserved:['istniejące specyfikacje i kartoteka artykułów','wysyłki i dokumenty wykańczania','inne dane aplikacji'],
-    conflicts,ai_notice:[pkg.data.notice,'Wgrywany jest stan otwarcia magazynu na podaną datę. Nieznane kg lub metry pozostaną puste; program ich nie wylicza ani nie dopisuje sztucznych danych. Dane źródłowe pozostają w uwagach sztuki.',...(Array.isArray(pkg.data.review_notes)?pkg.data.review_notes.map(note=>`DO WYJAŚNIENIA: ${text(note,1000)}`):[])].filter(Boolean).join(' ')
+    preserved:['artykuły i kartoteka','specyfikacje i karty','projekty i komentarze','receptury oraz słowniki wykańczania','konta użytkowników i historia audytu'],
+    will_clear:willClear,
+    conflicts,ai_notice:[pkg.data.notice,pkg.data.clear_operational_data?'Przed wgraniem stanu zostaną wyczyszczone bieżące belki magazynowe, wysyłki i powiązane dane wykańczania. Kopia bazy zostanie wykonana przed zmianą. Artykuły, specyfikacje, projekty, receptury, słowniki, konta i historia audytu pozostaną.':'', 'Wgrywany jest stan otwarcia magazynu na podaną datę. Nieznane kg lub metry pozostaną puste; program ich nie wylicza ani nie dopisuje sztucznych danych. Dane źródłowe pozostają w uwagach sztuki.',...(Array.isArray(pkg.data.review_notes)?pkg.data.review_notes.map(note=>`DO WYJAŚNIENIA: ${text(note,1000)}`):[])].filter(Boolean).join(' ')
   };
 }
 function ensureRuns(db){db.exec('CREATE TABLE IF NOT EXISTS warehouse_stock_import_runs(digest TEXT PRIMARY KEY,imported_at TEXT NOT NULL,as_of_date TEXT NOT NULL,backup_path TEXT NOT NULL,result_json TEXT NOT NULL); CREATE TABLE IF NOT EXISTS marand_source_import_runs(package_hash TEXT PRIMARY KEY,imported_at TEXT NOT NULL,backup_path TEXT NOT NULL,result_json TEXT NOT NULL);');}
+function clearOperationalData(db){
+  const order=['finishing_settlement_history','finishing_settlements','finishing_incidents','finishing_return_bales'];
+  for(const table of order)if(exists(db,table))db.prepare(`DELETE FROM "${table}"`).run();
+  if(exists(db,'finishing_receipts')){db.prepare('UPDATE finishing_receipts SET comment_consumed_by=NULL').run();db.prepare('DELETE FROM finishing_receipts').run();}
+  if(exists(db,'finishing_order_bales'))db.prepare('DELETE FROM finishing_order_bales').run();
+  if(exists(db,'finishing_batches')){db.prepare('UPDATE finishing_batches SET correction_of_batch_id=NULL,correction_parent_batch_id=NULL').run();db.prepare('DELETE FROM finishing_batches').run();}
+  for(const table of ['finishing_orders','finishing_import_runs','finishing_calculation_prices','finishing_calculation_imports','shipment_correction_items','shipment_correction_batches','shipment_corrections','shipment_bales','shipment_articles','shipments','shipment_sequence_counters','warehouse_bale_flags','warehouse_bale_tags','warehouse_bale_custom_statuses','production_stock_snapshots','production_bales','production_article_status'])if(exists(db,table))db.prepare(`DELETE FROM "${table}"`).run();
+}
 function importData(db,pkg,backupPath,{userId,now,audit}){
   const before=preview(db,pkg);if(before.conflicts.length)throw new Error(before.conflicts.map(c=>c.message).join(' '));
   const stamp=now(),articles=new Map();db.exec('BEGIN IMMEDIATE');
   try{
     ensureRuns(db);
     const locked=preview(db,pkg);if(locked.conflicts.length)throw new Error(locked.conflicts.map(c=>c.message).join(' '));
+    if(pkg.data.clear_operational_data)clearOperationalData(db);
     const find=db.prepare('SELECT id,symbol FROM articles WHERE symbol_key=? AND purged_at IS NULL');
     const insertArticle=db.prepare('INSERT INTO articles(project_id,symbol,symbol_key,created_at,updated_at,description,created_by,updated_by) VALUES(NULL,?,?,?,?,?,?,?)');
     for(const bale of pkg.data.bales){const symbol=text(bale.article_symbol,150),key=norm(symbol);if(articles.has(key))continue;let row=find.get(key);if(!row){const id=Number(insertArticle.run(symbol,key,stamp,stamp,text(bale.article_description,500),userId,userId).lastInsertRowid);row={id,symbol};}articles.set(key,row);}
