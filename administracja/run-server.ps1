@@ -21,6 +21,13 @@ $env:MARAND_HTTPS = if ($Cfg.https) { '1' } else { '0' }
 $env:MARAND_GITHUB_REPO = [string]$Cfg.github_repo
 $env:MARAND_UPDATER = Join-Path $PSScriptRoot 'updater.js'
 $env:MARAND_UPDATE_CONFIG = Join-Path $PSScriptRoot 'konfiguracja.json'
+$OpenAiKey = [Environment]::GetEnvironmentVariable('OPENAI_API_KEY', 'Machine')
+if ([string]::IsNullOrWhiteSpace($OpenAiKey)) {
+    $OpenAiKey = [Environment]::GetEnvironmentVariable('OPENAI_API_KEY', 'User')
+}
+if (-not [string]::IsNullOrWhiteSpace($OpenAiKey)) {
+    $env:OPENAI_API_KEY = $OpenAiKey
+}
 $TokenPath = Join-Path $PSScriptRoot 'github-token.dpapi'
 if (Test-Path -LiteralPath $TokenPath) {
     Add-Type -AssemblyName System.Security
