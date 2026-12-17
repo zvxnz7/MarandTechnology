@@ -21,6 +21,7 @@ function finishingCounts(db) {
 }
 
 const navigation = [
+  { id: 'marand-ai', label: 'MARANDTECH AI', href: '/ai' },
   { id: 'articles', label: 'Artykuły', href: '/articles' },
   { id: 'projects', label: 'Projekty / próby', href: '/projects' },
   { id: 'warehouse', label: 'MAGAZYN SUROWEJ', children: [

@@ -20,6 +20,7 @@ const Production = require('./modules/production');
 const Warehouse = require('./modules/warehouse');
 const Finishing = require('./modules/finishing');
 const FinishingCosting = require('./modules/finishing-costing');
+const MarandAI = require('./modules/marand-ai');
 
 const ROOT = __dirname;
 const DATA = path.resolve(process.env.MARAND_DATA || path.join(ROOT, 'data'));
@@ -49,6 +50,7 @@ if (!fs.existsSync(DB_PATH)) throw new Error('Brak bazy danych. Uruchom najpierw
 const db = new DatabaseSync(DB_PATH, { timeout: 15000, enableForeignKeyConstraints: true });
 db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=15000;');
 require('./modules/database').migrate(db, DB_PATH);
+MarandAI.init(db);
 V.setNavigationDb(db);
 migrateDraftThreadCounts();
 migrateDraftYarnStructures();
@@ -857,6 +859,61 @@ async function handle(req, res) {
 
     if (fs.existsSync(path.join(DATA, 'maintenance.json'))) return send(req, res, 503, 'Trwa aktualizacja programu. Wróć za kilka minut; dane pozostają zachowane.', 'text/plain; charset=utf-8');
     if (p !== '/login' && (!req.user || !req.user.active)) return redirect(req, res, '/login');
+
+    if (p === '/ai' && req.method === 'GET') {
+      const selected = Number(url.searchParams.get('thread') || 0);
+      if (selected && !MarandAI.ownedThread(db,selected,req.user)) fail(404,'Nie znaleziono rozmowy.');
+      const body = MarandAI.render(db,req.user,req.session.csrf,selected);
+      return send(req,res,200,V.layout({title:'MARANDTECH AI',user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),body}));
+    }
+    if (p.startsWith('/ai/') && req.method === 'POST') {
+      const canTeach = ['admin','technologist','approver'].includes(req.user.role);
+      let destination = '/ai';
+      try {
+        if (p === '/ai/new') {
+          const id = Number(db.prepare('INSERT INTO ai_threads(user_id,title,updated_at) VALUES(?,?,?)').run(req.user.id,'Nowa rozmowa',MarandAI.stamp()).lastInsertRowid);
+          return redirect(req,res,'/ai?thread='+id);
+        }
+        if (p === '/ai/knowledge' && canTeach) {
+          const title = String(form.title || '').trim(), content = String(form.content || '').trim(), file = MarandAI.upload(form);
+          if (!title || (!content && !file)) throw new Error('Podaj tytuł i treść lub plik.');
+          MarandAI.saveKnowledge(db,req.user,title,content,file);
+          return redirect(req,res,'/ai','Zapisano materiał w bazie wiedzy.');
+        }
+        if (p === '/ai/knowledge/delete' && canTeach) {
+          const entry = db.prepare('SELECT author_id FROM ai_knowledge WHERE id=?').get(Number(form.id));
+          if (!entry || (req.user.role !== 'admin' && entry.author_id !== req.user.id)) fail(403,'Nie możesz usunąć tego materiału.');
+          db.prepare('DELETE FROM ai_knowledge WHERE id=?').run(Number(form.id));
+          return redirect(req,res,'/ai','Usunięto materiał.');
+        }
+        if (p === '/ai/mark' && canTeach) {
+          const m = db.prepare('SELECT m.* FROM ai_messages m JOIN ai_threads t ON t.id=m.thread_id WHERE m.id=? AND t.user_id=?').get(Number(form.message),req.user.id);
+          if (!m) fail(404,'Nie znaleziono wiadomości.');
+          MarandAI.saveKnowledge(db,req.user,m.content.slice(0,100),m.content,null);
+          return redirect(req,res,'/ai?thread='+m.thread_id,'Zapisano wiadomość w bazie wiedzy.');
+        }
+        if (p === '/ai/send') {
+          const question = String(form.question || '').trim().slice(0,12000);
+          if (!question) throw new Error('Wpisz wiadomość.');
+          const file = MarandAI.upload(form);
+          if (form.share === '1' && canTeach) MarandAI.saveKnowledge(db,req.user,question.slice(0,100),question,file);
+          let id = Number(form.thread || 0);
+          if (id && !MarandAI.ownedThread(db,id,req.user)) fail(404,'Nie znaleziono rozmowy.');
+          if (!id) id = Number(db.prepare('INSERT INTO ai_threads(user_id,title,updated_at) VALUES(?,?,?)').run(req.user.id,question.slice(0,65),MarandAI.stamp()).lastInsertRowid);
+          destination = '/ai?thread='+id;
+          db.prepare('INSERT INTO ai_messages(thread_id,role,content,created_at) VALUES(?,?,?,?)').run(id,'user',question+(file?'\\nZałącznik: '+file.filename:''),MarandAI.stamp());
+          if (file) db.prepare('INSERT INTO ai_thread_files(thread_id,filename,mime,file) VALUES(?,?,?,?)').run(id,file.filename,file.mime,file.data);
+          db.prepare('UPDATE ai_threads SET title=CASE WHEN title=? THEN ? ELSE title END,updated_at=? WHERE id=?').run('Nowa rozmowa',question.slice(0,65),MarandAI.stamp(),id);
+          const response = await MarandAI.answer(db,id,question,file,form.web === '1');
+          db.prepare('INSERT INTO ai_messages(thread_id,role,content,created_at) VALUES(?,?,?,?)').run(id,'assistant',response,MarandAI.stamp());
+          return redirect(req,res,destination);
+        }
+        fail(403,'Brak dostępu do tej operacji.');
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        return redirect(req,res,destination,error.message || 'Nie udało się wykonać operacji.','error');
+      }
+    }
 
     if (p === '/login' && req.method === 'GET') return send(req, res, 200, V.loginPage({ csrf: req.session.csrf, flashes: getFlashes(req) }));
     if (p === '/login' && req.method === 'POST') {
