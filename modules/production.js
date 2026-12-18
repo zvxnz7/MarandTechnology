@@ -170,7 +170,8 @@ function receiveUpload(db, authorization, payload, helpers) {
     for (const symbol of new Set(valid.map(row => row.symbol))) {
       const matches = db.prepare('SELECT * FROM articles WHERE symbol_key=?').all(normalizeSymbol(symbol));
       if (matches.length > 1) throw responseError(409, `Kartoteka zawiera powielony symbol ${symbol}. Administrator musi go uporządkować.`);
-      articles.set(symbol, matches[0] || helpers.makeArticle(null, symbol));
+      const article=matches[0];
+      articles.set(symbol, article?db.prepare('SELECT * FROM articles WHERE id=?').get(require('./article-merge').resolve(db,article.id)):helpers.makeArticle(null, symbol));
     }
     const save = db.prepare(`INSERT INTO production_bales
       (local_id,article_id,article_symbol,machine,bale_number,production_date,weight_kg,meters,errors,stops,needs_check,lot,notes,trial_symbol,workers_json,local_created_at,uploaded_at)

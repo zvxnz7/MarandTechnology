@@ -66,6 +66,7 @@ function purgeArticle(db, articleId, photosDirectory, { at = new Date().toISOStr
   const files=[];
   db.exec('BEGIN IMMEDIATE');
   try {
+    if(db.prepare('SELECT 1 FROM article_merges WHERE source_id=?').get(articleId))throw new Error('Scalony artykuł pozostaje jako alias.');
     const article=db.prepare('SELECT archived_at,purged_at FROM articles WHERE id=?').get(articleId);
     if(!article||!article.archived_at||article.purged_at)throw new Error('Artykuł nie jest dostępny do usunięcia z archiwum.');
     files.push(...db.prepare('SELECT file FROM photos WHERE article_id=?').all(articleId).map(row=>row.file));
@@ -84,7 +85,7 @@ function purgeArticle(db, articleId, photosDirectory, { at = new Date().toISOStr
 
 function purgeExpiredArticles(db, photosDirectory, { now = Date.now(), removeFile = fs.rmSync, logger = console.error } = {}) {
   const cutoff=new Date(now-RETENTION_MS).toISOString().replace(/\.\d{3}Z$/,'Z');
-  const rows=db.prepare('SELECT id FROM articles WHERE archived_at IS NOT NULL AND archived_at<=? AND purged_at IS NULL ORDER BY id').all(cutoff);
+  const rows=db.prepare('SELECT id FROM articles WHERE archived_at IS NOT NULL AND archived_at<=? AND purged_at IS NULL AND NOT EXISTS(SELECT 1 FROM article_merges m WHERE m.source_id=articles.id) ORDER BY id').all(cutoff);
   let count=0;
   for(const row of rows) {
     try { count+=purgeArticle(db,row.id,photosDirectory,{at:new Date(now).toISOString().replace(/\.\d{3}Z$/,'Z'),removeFile,logger}); }

@@ -24,6 +24,7 @@ const MarandAI = require('./modules/marand-ai');
 const ArticleStudies = require('./modules/article-studies');
 const Access = require('./modules/access-policy');
 const Accounts = require('./modules/accounts');
+const ArticleMerge = require('./modules/article-merge');
 
 const ROOT = __dirname;
 const DATA = path.resolve(process.env.MARAND_DATA || path.join(ROOT, 'data'));
@@ -168,7 +169,7 @@ function makeArticle(projectId, symbol, userId = null) {
   const key = String(symbol).toUpperCase().replace(/\s/g, '');
   const matches = db.prepare('SELECT * FROM articles WHERE symbol_key=?').all(key);
   if (matches.length > 1) fail(409, 'Istnieje kilka historycznych artykułów z tym symbolem. Wybierz artykuł w jego kartotece.');
-  let a = matches[0];
+  let a = matches[0] && db.prepare('SELECT * FROM articles WHERE id=?').get(ArticleMerge.resolve(db,matches[0].id));
   if (!a) {
     const id = db.prepare('INSERT INTO articles(symbol,symbol_key,created_at,updated_at,created_by,updated_by) VALUES(?,?,?,?,?,?)').run(symbol, key, now(), now(), userId, userId).lastInsertRowid;
     a = db.prepare('SELECT * FROM articles WHERE id=?').get(id);
@@ -959,8 +960,9 @@ async function handle(req, res) {
       return redirect(req, res, '/login');
     }
 
-    const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
+    const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
     if(Accounts.handle(context)||res.writableEnded)return;
+    if(await ArticleMerge.handle(context)||res.writableEnded)return;
     if (p === '/archive' && req.method === 'GET') {
       const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
       const records = db.prepare(`SELECT r.id,r.kind,r.symbol,r.archived_at,p.name project_name,

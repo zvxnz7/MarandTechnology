@@ -1,4 +1,10 @@
 PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS article_merges(
+  source_id INTEGER PRIMARY KEY REFERENCES articles(id),
+  target_id INTEGER NOT NULL REFERENCES articles(id),
+  merged_at TEXT NOT NULL, merged_by INTEGER REFERENCES users(id),
+  CHECK(source_id<>target_id)
+);
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,login TEXT UNIQUE NOT NULL,name TEXT NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('viewer','technologist','approver','admin')),active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '',conflict TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,archived_at TEXT,client_name TEXT NOT NULL DEFAULT '',workflow_status TEXT NOT NULL DEFAULT 'in_progress',comment TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS project_comments(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),author_user_id INTEGER REFERENCES users(id),author_name TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL);

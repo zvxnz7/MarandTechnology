@@ -85,7 +85,7 @@ function importData(db,pkg,backupPath,{userId,now,audit}){
     if(pkg.data.clear_operational_data)clearOperationalData(db);
     const find=db.prepare('SELECT id,symbol FROM articles WHERE symbol_key=? AND purged_at IS NULL');
     const insertArticle=db.prepare('INSERT INTO articles(project_id,symbol,symbol_key,created_at,updated_at,description,created_by,updated_by) VALUES(NULL,?,?,?,?,?,?,?)');
-    for(const bale of pkg.data.bales){const symbol=text(bale.article_symbol,150),key=norm(symbol);if(articles.has(key))continue;let row=find.get(key);if(!row){const id=Number(insertArticle.run(symbol,key,stamp,stamp,text(bale.article_description,500),userId,userId).lastInsertRowid);row={id,symbol};}articles.set(key,row);}
+    for(const bale of pkg.data.bales){const symbol=text(bale.article_symbol,150),key=norm(symbol);if(articles.has(key))continue;let row=find.get(key);if(row){const id=require('./article-merge').resolve(db,row.id);row=db.prepare('SELECT id,symbol FROM articles WHERE id=?').get(id);}else{const id=Number(insertArticle.run(symbol,key,stamp,stamp,text(bale.article_description,500),userId,userId).lastInsertRowid);row={id,symbol};}articles.set(key,row);}
     const insert=db.prepare(`INSERT INTO production_bales(local_id,article_id,article_symbol,machine,bale_number,production_date,weight_kg,meters,errors,stops,needs_check,lot,notes,trial_symbol,workers_json,local_created_at,uploaded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     const articleIds=new Set(),sourceStamp=pkg.data.as_of_date;
     for(const [index,bale] of pkg.data.bales.entries()){

@@ -62,7 +62,7 @@ async function handle(ctx) {
     const params = [], where = ['a.archived_at IS NULL','a.purged_at IS NULL'];
     const q = (url.searchParams.get('q') || '').trim();
     const normalizedQuery=ctx.normalize(q);
-    if(normalizedQuery) { where.push('search_text(a.symbol || \' \' || a.description) LIKE ?'); params.push(`%${normalizedQuery.replace(/[\\%_]/g,'\\$&')}%`); }
+    if(normalizedQuery) { where.push("search_text(a.symbol || ' ' || a.description || ' ' || coalesce((SELECT group_concat(old.symbol,' ') FROM article_merges m JOIN articles old ON old.id=m.source_id WHERE m.target_id=a.id),'')) LIKE ?"); params.push(`%${normalizedQuery.replace(/[\\%_]/g,'\\$&')}%`); }
     const sort = url.searchParams.get('sort') || 'newest';
     const order = {newest:'a.created_at DESC,a.id DESC',oldest:'a.created_at,a.id',updated:'updated DESC,a.id DESC',symbol:'a.symbol_key,a.id'}[sort] || 'a.created_at DESC,a.id DESC';
     const clause = where.length ? `WHERE ${where.map(w=>w.includes('LIKE') ? w+" ESCAPE '\\'" : w).join(' AND ')}` : '';
@@ -124,6 +124,11 @@ async function handle(ctx) {
   }
   const match=p.match(/^\/articles\/(\d+)(?:\/(metadata|symbol|new|copy|delete|restore|purge|production-note|minimum-stock))?$/);
   if(!match) return false;
+  const resolved=require('./article-merge').resolve(db,Number(match[1]));
+  if(resolved!==Number(match[1])){
+    if(req.method!=='GET'||match[2])fail(409,'Artykuł został scalony. Otwórz artykuł docelowy.');
+    redirect(req,res,'/articles/'+resolved,'Ten artykuł został scalony.');return true;
+  }
   const id=Number(match[1]), a=getArticle(db,id,fail), action=match[2];
   req.sourceImportNotice=SourceImport.noticeForArticle(db,id);
   if(action==='copy'&&req.method==='GET') {
