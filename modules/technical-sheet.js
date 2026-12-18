@@ -27,7 +27,7 @@ function render(article,payload,lang,hasApproved,photoId){
     ${field(labels.raw,article.symbol)}
     ${field(labels.composition,compositionText)}
     ${field(labels.working,unit(v.raw?.width,'cm'))}
-    ${field(labels.density,unit(tech.density,'courses/cm'))}
+    ${field(labels.density,unit(String(tech.density??'').replace(/courses\s*\/\s*cm/gi,en?'courses/cm':'ocz/cm'),en?'courses/cm':'ocz/cm'))}
     ${field(labels.machine,tech.machine_type)}
     ${field(labels.gauge,tech.gauge)}
     </section><section><h2>${e(labels.finishing)}</h2>${Array.from({length:5},()=>`<div class="sheet-blank" contenteditable="true" role="textbox" aria-label="${e(labels.finishing)}"></div>`).join('')}</section>
