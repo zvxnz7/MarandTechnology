@@ -9,7 +9,7 @@ test('średnia pomija puste wyniki, uwzględnia zero i przecinek',()=>{
 });
 test('niezależne badania z tej samej daty zapisują się i można je edytować',()=>{
   const db=new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE articles(id INTEGER PRIMARY KEY,active_spec INTEGER,archived_at TEXT,purged_at TEXT); CREATE TABLE records(id INTEGER PRIMARY KEY); CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO articles VALUES(1,2,NULL,NULL); INSERT INTO records VALUES(2); INSERT INTO users VALUES(1);');
+  db.exec("CREATE TABLE articles(id INTEGER PRIMARY KEY,active_spec INTEGER,archived_at TEXT,purged_at TEXT); CREATE TABLE records(id INTEGER PRIMARY KEY); CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT); INSERT INTO articles VALUES(1,2,NULL,NULL); INSERT INTO records VALUES(2); INSERT INTO users VALUES(1,'Anna Nowak');");
   studies.init(db);
   let form={study_date:'2026-12-18',order_number:'12/26',parameter_0:'Gramatura',value_0_0:'130',value_0_1:'132',unit_0:'g/m²'};
   const ctx={p:'/articles/1/studies',req:{method:'POST',user:{id:1}},db,form,fail:(s,m)=>{throw Error(m)},role:()=>{},transaction:f=>f(),now:()=>new Date().toISOString(),audit:()=>{},redirect:()=>{}};

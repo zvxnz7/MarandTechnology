@@ -332,15 +332,16 @@ async function handle(ctx) {
   const { req, res, p, send, redirect, role, db } = ctx;
   if ((p === '/production/bales' || p === '/production/bales/export.xlsx') && req.method === 'GET') return redirect(req, res, '/warehouse');
   if (p === '/production/token' && req.method === 'POST') {
-    role(req.user, 'admin');
+    if(!require('./access-policy').permits(req.user,['local_connection']))ctx.fail(403,'Brak dostępu do połączenia z panelem lokalnym.');
     const token = crypto.randomBytes(32).toString('hex');
     db.prepare(`INSERT INTO production_sync_token(id,token_hash,created_at,created_by) VALUES(1,?,?,?)
       ON CONFLICT(id) DO UPDATE SET token_hash=excluded.token_hash,created_at=excluded.created_at,created_by=excluded.created_by`)
       .run(crypto.createHash('sha256').update(token).digest('hex'), ctx.now(), req.user.id);
+    ctx.audit(req.user,'Wygenerowano token panelu lokalnego',null,'');
     return send(req, res, 200, connectionPage(ctx, token));
   }
   if (p === '/production/connection' && req.method === 'GET') {
-    role(req.user, 'admin');
+    if(!require('./access-policy').permits(req.user,['local_connection']))ctx.fail(403,'Brak dostępu do połączenia z panelem lokalnym.');
     return send(req, res, 200, connectionPage(ctx));
   }
   if (p === '/production/article-status' && req.method === 'POST') {

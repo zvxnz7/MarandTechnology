@@ -1,7 +1,8 @@
 'use strict';
 const MODULES=[
   ['articles','Artykuły'],['projects','Projekty / próby'],['warehouse','Magazyn surowej'],
-  ['finishing','Wykańczanie'],['ai','MARANDTECH AI'],['settings','Biblioteki i archiwum']
+  ['finishing','Wykańczanie'],['ai','MARANDTECH AI'],['settings','Biblioteki i archiwum'],
+  ['local_connection','Połączenie z panelem lokalnym']
 ];
 function init(db){
   db.exec(`CREATE TABLE IF NOT EXISTS user_access (
@@ -29,6 +30,7 @@ function revoke(db,id){
 }
 function required(path){
   if(path==='/')return ['articles'];
+  if(/^\/production\/(connection|token)(\/|$)/.test(path))return ['local_connection'];
   if(/^\/(articles|sources)(\/|$)/.test(path))return ['articles'];
   if(/^\/projects(\/|$)/.test(path))return ['projects'];
   if(/^\/(records|cards)(\/|$)/.test(path))return ['articles','projects'];
@@ -48,7 +50,7 @@ function recordKeys(db,id){
   return keys.length?keys:['articles'];
 }
 function home(user){
-  const paths={articles:'/articles',projects:'/projects',warehouse:'/warehouse',finishing:'/finishing/orders',ai:'/ai',settings:'/settings/libraries'};
+  const paths={articles:'/articles',projects:'/projects',warehouse:'/warehouse',finishing:'/finishing/orders',ai:'/ai',settings:'/settings/libraries',local_connection:'/production/connection'};
   return paths[user?.moduleAccess?.[0]]||'/account';
 }
 function navKey(href){return required(href||'')?.[0]||null;}

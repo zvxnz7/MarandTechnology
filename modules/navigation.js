@@ -38,8 +38,8 @@ const navigation = [
     { id: 'archive', label: 'Archiwum · 30 dni', href: '/archive' },
     { id: 'import', label: 'Import danych', href: '/admin/import', roles: ['admin'] },
     { id: 'github-update', label: 'Aktualizacje GitHub', href: '/admin/update', roles: ['admin'] },
-    { id: 'local-connection', label: 'Połączenie z panelem lokalnym', href: '/production/connection', roles: ['admin'] },
   ] },
+  { id: 'local-connection', label: 'Połączenie z panelem lokalnym', href: '/production/connection' },
 ];
 
 navigation.finishingLinks = finishingLinks;

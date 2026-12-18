@@ -90,7 +90,7 @@ function hidden(html, name) {
   return match[1];
 }
 
-async function loginAs(login) {
+async function loginAs(login,password='test-password-123') {
   const page = await request(`${baseUrl}/login`);
   const html = page.text();
   const cookie = cookiePair(page.headers['set-cookie']?.[0]);
@@ -98,7 +98,7 @@ async function loginAs(login) {
     method: 'POST',
     redirect: 'manual',
     headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ csrf: hidden(html, 'csrf'), login, password: 'test-password-123' }),
+    body: new URLSearchParams({ csrf: hidden(html, 'csrf'), login, password }),
   });
   assert.equal(response.status, 303, `login failed: ${response.text()}`);
   return cookiePair(response.headers['set-cookie']?.[0]);
@@ -203,6 +203,26 @@ test('administrator creates users and password reset invalidates existing sessio
   assert.equal(response.status,303);
   response=await request(baseUrl+'/account',{headers:{cookie}});
   assert.equal(response.status,303);assert.equal(response.headers.location,'/login');
+});
+
+test('employee passwords, editing and local connection permissions',async()=>{
+  const admin=await session('admin');
+  let response=await post(admin,'/admin/users',{name:'Marta Testowa',password:'12345678',repeat:'12345678'});
+  assert.equal(response.status,303);
+  const db=new DatabaseSync(path.join(DATA,'marand.sqlite3'));
+  const id=db.prepare('SELECT id FROM users WHERE login=?').get('marta.testowa').id;db.close();
+  const cookie=await loginAs('marta.testowa','12345678');
+  response=await request(baseUrl+'/production/connection',{headers:{cookie}});
+  assert.equal(response.status,200);
+  response=await post(admin,'/admin/users/'+id+'/edit',{name:'Marta Nowa',login:'marta.nowa'});
+  assert.equal(response.status,303);
+  response=await request(baseUrl+'/account',{headers:{cookie}});
+  assert.equal(response.status,303);
+  response=await post(admin,'/admin/users/'+id+'/access',{allow_articles:'1'});
+  assert.equal(response.status,303);
+  const newCookie=await loginAs('marta.nowa','12345678');
+  response=await request(baseUrl+'/production/connection',{headers:{cookie:newCookie}});
+  assert.equal(response.status,403);
 });
 
 test('administrator sees the GitHub update link and install button only for a newer release', () => {

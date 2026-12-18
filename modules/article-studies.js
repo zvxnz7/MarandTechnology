@@ -1,5 +1,6 @@
 'use strict';
 const V = require('../views');
+const {initials}=require('./attribution');
 function init(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS article_studies (
     id INTEGER PRIMARY KEY, article_id INTEGER NOT NULL REFERENCES articles(id),
@@ -52,12 +53,12 @@ function editor(articleId,csrf,study={}) {
     '<button class="primary">Zapisz badanie</button></form>';
 }
 function render(db,articleId,csrf,writable) {
-  const studies=db.prepare('SELECT * FROM article_studies WHERE article_id=? ORDER BY study_date DESC,id DESC').all(articleId);
+  const studies=db.prepare('SELECT s.*,c.name creator,u.name updater FROM article_studies s LEFT JOIN users c ON c.id=s.created_by LEFT JOIN users u ON u.id=s.updated_by WHERE s.article_id=? ORDER BY s.study_date DESC,s.id DESC').all(articleId);
   const items=studies.map(s=>{
     let rows=[];try{rows=JSON.parse(s.rows_json);}catch{}
     const table='<div class="study-table-wrap"><table class="listing study-table"><thead><tr><th>Parametr</th>'+[1,2,3,4,5].map(n=>'<th>'+n+'</th>').join('')+'<th>Średnia</th><th>Jednostka</th></tr></thead><tbody>'+
       rows.map(r=>'<tr><td>'+e(r.name)+'</td>'+Array.from({length:5},(_,i)=>'<td>'+e(r.values[i]||'—')+'</td>').join('')+'<td><strong>'+e(format(average(r.values)))+'</strong></td><td>'+e(r.unit||'—')+'</td></tr>').join('')+'</tbody></table></div>';
-    return '<details class="study-entry"><summary>'+e(V.datepl(s.study_date))+' · '+e(s.order_number||'Bez numeru zlecenia')+'</summary>'+
+    return '<details class="study-entry"><summary>'+e(V.datepl(s.study_date))+' · '+e(s.order_number||'Bez numeru zlecenia')+' · '+e(initials(s.updater||s.creator))+'</summary>'+
       table+(s.notes?'<p class="preline">'+e(s.notes)+'</p>':'')+(writable?'<details><summary>Edytuj badanie</summary>'+editor(articleId,csrf,{...s,rows})+'</details><p><a class="button danger" href="/articles/'+articleId+'/studies/'+s.id+'/delete">Usuń badanie</a></p>':'')+'</details>';
   }).join('');
   return '<details id="article-studies" class="article-current-spec-section"><summary>Badania ('+studies.length+')</summary><div class="article-current-spec-content">'+

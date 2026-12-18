@@ -1213,7 +1213,7 @@ document.querySelectorAll('[data-comment-composer]').forEach(form=>{
    remove.href=form.dataset.commentDeleteBase+comment.id+'/delete';remove.textContent='×';meta.append(remove);
    const text=document.createElement('p');text.className='preline';text.dataset.commentContent='';row.append(meta,text);list.appendChild(row);
   }
-  row.querySelector('[data-comment-author]').textContent=comment.author_name;
+  row.querySelector('[data-comment-author]').textContent=comment.author_initials||comment.author_name;
   row.querySelector('[data-comment-time]').textContent=new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(comment.created_at));
   row.querySelector('[data-comment-content]').textContent=comment.content;
  };

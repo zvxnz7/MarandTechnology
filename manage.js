@@ -54,10 +54,10 @@ function prompt(promptText, secret = false) {
     input.on('data', onData);
   });
 }
-async function confirmedPassword(label = 'Hasło (min. 12 znaków): ') {
+async function confirmedPassword(label = 'Hasło (min. 12 znaków): ', min = 12) {
   for (;;) {
     const first = await prompt(label, true);
-    if (first.length < 12) { console.log('Hasło musi mieć co najmniej 12 znaków.'); continue; }
+    if (first.length < min) { console.log('Hasło musi mieć co najmniej '+min+' znaków.'); continue; }
     const second = await prompt('Powtórz hasło: ', true);
     if (first !== second) { console.log('Hasła są różne.'); continue; }
     return first;
@@ -69,7 +69,8 @@ function connect(file = DB_PATH) {
   return db;
 }
 function addUser(db, login, name, role, password) {
-  if (password.length < 12) throw new Error('Hasło musi mieć co najmniej 12 znaków.');
+  const min=role==='admin'?12:8;
+  if (password.length < min) throw new Error('Hasło musi mieć co najmniej '+min+' znaków.');
   if (!ROLES.includes(role)) throw new Error(`Nieznana rola: ${role}`);
   db.prepare('INSERT INTO users(login,name,role,password) VALUES(?,?,?,?)').run(login.toLowerCase().trim(), name.trim(), role, hashPassword(password));
 }
@@ -116,7 +117,7 @@ async function init({ seed = true } = {}) {
 async function addUserCommand(options) {
   if (!options.login || !options.name) throw new Error('Podaj --login i --name.');
   const db = connect();
-  try { addUser(db, options.login, options.name, options.role || 'viewer', await confirmedPassword('Hasło nowego użytkownika (min. 12 znaków): ')); }
+  try { const role=options.role||'viewer',min=role==='admin'?12:8; addUser(db, options.login, options.name, role, await confirmedPassword('Hasło nowego użytkownika (min. '+min+' znaków): ',min)); }
   finally { db.close(); }
   console.log('Dodano użytkownika.');
 }
