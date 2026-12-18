@@ -1,7 +1,7 @@
 'use strict';
 const V=require('../views');
 const Yarn=require('./yarn');
-function render(article,payload,lang,hasApproved,photoId){
+function render(article,payload,lang,hasApproved,photoId,metadata={}){
   const en=lang==='en',v=payload||{},tech=v.tech||{},target=v.targets||{};
   const labels=en?{
     title:'TECHNICAL DATA SHEET',general:'General information',raw:'Greige Index',composition:'Composition',working:'Working width',
@@ -13,8 +13,23 @@ function render(article,payload,lang,hasApproved,photoId){
     weight:'Gramatura',width:'Szerokość',pk:'Gęstość kolumienkowa',pr:'Gęstość rządkowa',thickness:'Grubość / dystans',extra:'Informacje dodatkowe'
   };
   const e=V.esc;
-  const unit=(value,suffix)=>{const s=String(value??'').trim();return !s?'':/[a-zA-Z²³°]/.test(s)?s:s+' '+suffix;};
+  const unit=(value,suffix)=>{
+    const raw=String(value??'').trim();if(!raw)return '';
+    // Imported values may already contain units on both sides of a tolerance.
+    const cleaned=raw.replace(/(?<![a-z])(?:g\s*\/\s*m(?:\^?2|²)|(?:courses|wales|stitches|ocz|rz[aą]dk[oó]w)\s*\/\s*cm|cm|mm|g)(?![a-z0-9²])/gi,'').replace(/\s+/g,' ').trim();
+    return cleaned ? cleaned+' '+suffix : '';
+  };
   const field=(label,value)=>`<div class="sheet-row"><strong>${e(label)}</strong><div contenteditable="true" role="textbox" aria-label="${e(label)}" data-placeholder="—">${e(value||'')}</div></div>`;
+  const metricHeader=()=>`<div class="sheet-metric sheet-metric-head"><strong>${en?'Parameter':'Parametr'}</strong><strong>${en?'Value':'Wartość'}</strong><strong>${en?'Tolerance':'Tolerancja'}</strong></div>`;
+  const metric=(label,value,suffix)=>{
+    const formatted=unit(value,suffix),body=formatted.endsWith(' '+suffix)?formatted.slice(0,-suffix.length-1):formatted;
+    const match=body.match(/\s*\(?\s*(?:\+\/-|±|\+\s*\d+(?:[.,]\d+)?\s*\/\s*-)/);
+    const base=match?body.slice(0,match.index).trim():body;
+    const tolerance=match?body.slice(match.index).trim().replace(/^\(/,'').replace(/\)$/,'').trim():'';
+    const withUnit=s=>s?s+' '+suffix:'';
+    return `<div class="sheet-metric"><strong>${e(label)}</strong><div contenteditable="true" role="textbox" aria-label="${e(label)}">${e(withUnit(base))}</div><div contenteditable="true" role="textbox" aria-label="${en?'Tolerance':'Tolerancja'}: ${e(label)}">${e(withUnit(tolerance))}</div></div>`;
+  };
+  const raw=v.raw||{};
   const extra=[v.finished_comments,v.raw_comments,v.comments].filter(Boolean).join('\n');
   const composition=V.yarnComposition(v.gb||[]);
   const yarnDetails=[...new Set((v.gb||[]).map(row=>Yarn.compose(Yarn.fields(row))).filter(Boolean))].join(' / ');
@@ -27,17 +42,23 @@ function render(article,payload,lang,hasApproved,photoId){
     ${field(labels.raw,article.symbol)}
     ${field(labels.composition,compositionText)}
     ${field(labels.working,unit(v.raw?.width,'cm'))}
-    ${field(labels.density,unit(String(tech.density??'').replace(/courses\s*\/\s*cm/gi,en?'courses/cm':'ocz/cm'),en?'courses/cm':'ocz/cm'))}
+    ${field(labels.density,unit(tech.density,en?'courses/cm':'ocz/cm'))}
     ${field(labels.machine,tech.machine_type)}
     ${field(labels.gauge,tech.gauge)}
+    </section><section><h2>${en?'Greige fabric parameters':'Parametry dzianiny surowej'}</h2>${metricHeader()}
+    ${metric(labels.weight,raw.weight,'g/m²')}${metric(labels.width,raw.width,'cm')}
+    ${metric(en?'Width on roll':'Szerokość na tulei',raw.roll_width,'cm')}
+    ${metric(labels.pk,raw.pk,en?'wales/cm':'ocz/cm')}${metric(labels.pr,raw.pr,en?'courses/cm':'ocz/cm')}
+    ${metric(labels.thickness,raw.thickness,'mm')}
     </section><section><h2>${e(labels.finishing)}</h2>${Array.from({length:5},()=>`<div class="sheet-blank" contenteditable="true" role="textbox" aria-label="${e(labels.finishing)}"></div>`).join('')}</section>
-    <section><h2>${e(labels.finished)}</h2>
-    ${field(labels.weight,unit(target.weight,'g/m²'))}
-    ${field(labels.width,unit(target.width,'cm'))}
-    ${field(labels.pk,unit(target.pk,'ocz/cm'))}
-    ${field(labels.pr,unit(target.pr,'ocz/cm'))}
-    <div class="sheet-blank" contenteditable="true" role="textbox"></div><div class="sheet-blank" contenteditable="true" role="textbox"></div>
+    <section><h2>${e(labels.finished)}</h2>${metricHeader()}
+    ${metric(labels.weight,target.weight,'g/m²')}
+    ${metric(labels.width,target.width,'cm')}
+    ${metric(labels.pk,target.pk,en?'wales/cm':'ocz/cm')}
+    ${metric(labels.pr,target.pr,en?'courses/cm':'ocz/cm')}
+    ${metric(labels.thickness,target.thickness,'mm')}
     </section><section><h2>${e(labels.extra)}</h2><div class="sheet-extra" contenteditable="true" role="textbox" aria-label="${e(labels.extra)}">${e(extra)}</div></section>
-    ${Number.isSafeInteger(photoId)&&photoId>0?`<figure class="sheet-photo"><img src="/photos/${photoId}" alt="Zdjęcie artykułu"></figure>`:''}</main></body></html>`;
+    ${Number.isSafeInteger(photoId)&&photoId>0?`<figure class="sheet-photo"><img src="/photos/${photoId}" alt="Zdjęcie artykułu"></figure>`:''}
+    ${metadata.author?`<footer class="sheet-generated">${en?'Generated':'Wygenerowano'} ${e(new Intl.DateTimeFormat(en?'en-GB':'pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(metadata.at||Date.now())))} · ${e(metadata.author)}</footer>`:''}</main></body></html>`;
 }
 module.exports={render};

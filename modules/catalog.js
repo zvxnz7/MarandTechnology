@@ -93,7 +93,7 @@ async function handle(ctx) {
     const spec=approved||db.prepare("SELECT * FROM records WHERE article_id=? AND kind='spec' AND archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 1").get(id);
     let payload={};if(spec){try{payload=JSON.parse(spec.payload||'{}');}catch{fail(409,'Nie można odczytać specyfikacji artykułu.');}}
     const photo=db.prepare('SELECT id FROM photos WHERE article_id=? ORDER BY id DESC LIMIT 1').get(id);
-    send(req,res,200,require('./technical-sheet').render(article,payload,url.searchParams.get('lang')==='en'?'en':'pl',Boolean(approved),photo?.id));
+    send(req,res,200,require('./technical-sheet').render(article,payload,url.searchParams.get('lang')==='en'?'en':'pl',Boolean(approved),photo?.id,{author:initials(req.user.name),at:ctx.now()}));
     return true;
   }
   const articleComment=p.match(/^\/articles\/(\d+)\/comments$/);
