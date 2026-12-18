@@ -4,12 +4,12 @@ body{margin:0;background:#e8ebee;color:#111;font:11pt Arial,sans-serif}
 .sheet-tools button{border:0;border-radius:6px;background:#c82b31;color:white;font:600 15px Arial;padding:10px 16px;cursor:pointer}
 .sheet-tools span,.sheet-warning{font-size:13px;color:#46515b}
 .sheet{background:white;width:210mm;min-height:297mm;margin:16px auto;padding:25mm;box-shadow:0 2px 12px #0002}
-header{display:grid;grid-template-columns:1fr 1fr;border:1px solid #a6a6a6;margin-bottom:7mm;align-items:stretch}
+header{display:grid;grid-template-columns:1fr 1fr;margin-bottom:7mm;align-items:stretch}
 .sheet-logo{display:flex;align-items:center;padding:2mm}
 .sheet-logo img{display:block;width:100%;height:auto;max-height:24mm;object-fit:contain}
-.sheet-heading{text-align:center;border-left:1px solid #a6a6a6}
+.sheet-heading{text-align:center}
 h1{font-size:11pt;margin:0;padding:2mm 1mm;background:#595959;color:white;font-weight:bold}
-header p{font-size:12pt;font-weight:bold;margin:0;padding:3mm 1mm}
+header p{font-family:Aptos,Arial,sans-serif;font-size:22pt;font-weight:bold;margin:0;padding:3mm 1mm}
 section{border:1px solid #aaa;margin:0 0 5mm}
 h2{font-size:11pt;margin:0;background:#595959;color:white;padding:2mm 3mm;font-weight:bold}
 .sheet-row{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #aaa;min-height:8mm}
