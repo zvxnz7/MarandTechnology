@@ -59,6 +59,6 @@ function render(article,payload,lang,hasApproved,photoId,metadata={}){
     ${metric(labels.thickness,target.thickness,'mm')}
     </section><section><h2>${e(labels.extra)}</h2><div class="sheet-extra" contenteditable="true" role="textbox" aria-label="${e(labels.extra)}">${e(extra)}</div></section>
     ${Number.isSafeInteger(photoId)&&photoId>0?`<figure class="sheet-photo"><img src="/photos/${photoId}" alt="Zdjęcie artykułu"></figure>`:''}
-    ${metadata.author?`<footer class="sheet-generated">${en?'Generated':'Wygenerowano'} ${e(new Intl.DateTimeFormat(en?'en-GB':'pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(metadata.at||Date.now())))} · ${e(metadata.author)}</footer>`:''}</main></body></html>`;
+    ${metadata.author?`<footer class="sheet-generated">${en?'Generated':'Wygenerowano'} ${en?'with':'w'} MarandTech® · ${e(new Intl.DateTimeFormat(en?'en-GB':'pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(metadata.at||Date.now())))} · ${e(metadata.author)} · © Marand</footer>`:''}</main></body></html>`;
 }
 module.exports={render};
