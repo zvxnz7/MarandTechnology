@@ -85,6 +85,16 @@ async function handle(ctx) {
       audit(req.user,'Utworzono artykuł',null,`Artykuł ${aid}`,aid); return aid;
     });redirect(req,res,`/articles/${id}`);return true;
   }
+  const sheet=p.match(/^\/articles\/(\d+)\/technical-sheet$/);
+  if(sheet&&req.method==='GET'){
+    const id=Number(sheet[1]),article=getArticle(db,id,fail);
+    if(article.archived_at||article.purged_at)fail(409,'Artykuł jest zarchiwizowany.');
+    const approved=article.active_spec?db.prepare("SELECT * FROM records WHERE id=? AND article_id=? AND state='approved' AND kind='spec'").get(article.active_spec,id):null;
+    const spec=approved||db.prepare("SELECT * FROM records WHERE article_id=? AND kind='spec' AND archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 1").get(id);
+    let payload={};if(spec){try{payload=JSON.parse(spec.payload||'{}');}catch{fail(409,'Nie można odczytać specyfikacji artykułu.');}}
+    send(req,res,200,require('./technical-sheet').render(article,payload,url.searchParams.get('lang')==='en'?'en':'pl',Boolean(approved)));
+    return true;
+  }
   const articleComment=p.match(/^\/articles\/(\d+)\/comments$/);
   if(articleComment&&req.method==='POST'){
     edit();const id=Number(articleComment[1]),article=getArticle(db,id,fail),content=String(form.content||'').slice(0,3000),commentId=Number(form.comment_id||0);
@@ -333,7 +343,8 @@ async function handle(ctx) {
   }).join('');
   const recentFinishesView=`<details class="article-history-details"><summary><strong>Ostatnie wykończenia (${recentFinishes.length})</strong></summary><section class="panel padded article-recent-finishing-list">${recentFinishes.length?recentFinishingRows:'<p class="muted">Brak zarejestrowanych przyjęć z wykańczalni dla tego symbolu surowego.</p>'}</section></details>`;
   const articleArchiveNotice=a.purged_at?'<div class="notice warning"><strong>Artykuł usunięto z widocznej kartoteki.</strong> Historyczne specyfikacje, projekty i karty nadal są dostępne.</div>':a.archived_at?'<div class="notice warning"><strong>Artykuł jest w archiwum.</strong> Można go przywrócić przez 30 dni w zakładce Archiwum.</div>':'';
-  const activeActions=`${issueShortcut||productionNoteButton||copyArticleButton?`<div class="article-technology-actions">${issueShortcut}${productionNoteButton}${copyArticleButton}</div>`:''}${a.pending_production_notes?`<div class="notice production-note-saved"><strong>Polecenia specjalne do najbliższej produkcji:</strong><div class="preline">${e(a.pending_production_notes)}</div></div>`:''}${productionNoteDialog}`;
+  const sheetLinks=a.archived_at||a.purged_at?'':`<a class="button" href="/articles/${id}/technical-sheet?lang=pl" target="_blank" rel="noopener">Karta techniczna PL ↗</a><a class="button" href="/articles/${id}/technical-sheet?lang=en" target="_blank" rel="noopener">Technical data sheet EN ↗</a>`;
+  const activeActions=`${issueShortcut||productionNoteButton||copyArticleButton||sheetLinks?`<div class="article-technology-actions">${issueShortcut}${sheetLinks}${productionNoteButton}${copyArticleButton}</div>`:''}${a.pending_production_notes?`<div class="notice production-note-saved"><strong>Polecenia specjalne do najbliższej produkcji:</strong><div class="preline">${e(a.pending_production_notes)}</div></div>`:''}${productionNoteDialog}`;
   const descriptionMarkup=isWritable?`<p class="preline article-description-value" data-article-description-view role="button" tabindex="0" aria-label="Edytuj opis artykułu" title="Kliknij, aby edytować opis">${e(a.description)||'<span class="muted">Kliknij, aby dodać opis artykułu</span>'}</p>${descriptionEditor}`:`<p class="preline">${e(a.description)}</p>`;
   const minStockForm=isWritable?`<form method="post" action="/articles/${id}/minimum-stock" class="article-min-stock-form" data-article-min-stock-form>${csrf}<input type="hidden" name="updated_at" value="${e(a.updated_at)}"><label for="article-min-stock">Stan minimalny:</label><div><input id="article-min-stock" name="min_stock_kg" type="number" min="0" max="100000000" step="0.01" value="${a.min_stock_kg==null?'':e(a.min_stock_kg)}" placeholder="np. 500" aria-label="Ustalony stan minimalny w kilogramach"><span>kg</span></div><label class="article-standard-product"><input type="checkbox" name="standard_product" value="1"${Number(a.standard_product||0)?' checked':''}> Produkt standardowy</label><span class="autosave-status muted small" data-article-min-stock-status aria-live="polite"></span></form>`:'';
   const cardsView=`<details class="article-history-details"><summary><strong>Ostatnie wydane karty (${cards.length})</strong></summary><section class="panel padded">${cards.map(c=>`<p><a href="/cards/${c.id}" target="_blank" rel="noopener">Karta #${c.id} · ${e(c.machine)} · ${date(c.created_at)} · ${e(initials(c.author))} ↗</a></p>`).join('')||'<p class="muted">Brak wydanych kart.</p>'}</section></details>`;
