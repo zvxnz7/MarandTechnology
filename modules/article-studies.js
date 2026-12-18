@@ -58,14 +58,39 @@ function render(db,articleId,csrf,writable) {
     const table='<div class="study-table-wrap"><table class="listing study-table"><thead><tr><th>Parametr</th>'+[1,2,3,4,5].map(n=>'<th>'+n+'</th>').join('')+'<th>Średnia</th><th>Jednostka</th></tr></thead><tbody>'+
       rows.map(r=>'<tr><td>'+e(r.name)+'</td>'+Array.from({length:5},(_,i)=>'<td>'+e(r.values[i]||'—')+'</td>').join('')+'<td><strong>'+e(format(average(r.values)))+'</strong></td><td>'+e(r.unit||'—')+'</td></tr>').join('')+'</tbody></table></div>';
     return '<details class="study-entry"><summary>'+e(V.datepl(s.study_date))+' · '+e(s.order_number||'Bez numeru zlecenia')+'</summary>'+
-      table+(s.notes?'<p class="preline">'+e(s.notes)+'</p>':'')+(writable?'<details><summary>Edytuj badanie</summary>'+editor(articleId,csrf,{...s,rows})+'</details>':'')+'</details>';
+      table+(s.notes?'<p class="preline">'+e(s.notes)+'</p>':'')+(writable?'<details><summary>Edytuj badanie</summary>'+editor(articleId,csrf,{...s,rows})+'</details><p><a class="button danger" href="/articles/'+articleId+'/studies/'+s.id+'/delete">Usuń badanie</a></p>':'')+'</details>';
   }).join('');
-  return '<details class="article-current-spec-section"><summary>Badania ('+studies.length+')</summary><div class="article-current-spec-content">'+
+  return '<details id="article-studies" class="article-current-spec-section"><summary>Badania ('+studies.length+')</summary><div class="article-current-spec-content">'+
     (items||'<p class="muted">Brak zapisanych badań.</p>')+(writable?'<details class="study-entry"><summary>+ Dodaj badanie</summary>'+editor(articleId,csrf)+'</details>':'')+
     '</div></details><script defer src="/static/article-studies.js"></script><link rel="stylesheet" href="/static/article-studies.css">';
 }
 function handle(ctx) {
-  const {p,req,res,db,form,fail,role,transaction,now,audit,redirect}=ctx;
+  const {p,req,res,db,form,fail,role,transaction,now,audit,redirect,send,getFlashes}=ctx;
+  const deletion=p.match(/^\/articles\/(\d+)\/studies\/(\d+)\/delete$/);
+  if(deletion&&['GET','POST'].includes(req.method)){
+    role(req.user,'admin','approver','technologist');
+    const articleId=Number(deletion[1]),studyId=Number(deletion[2]);
+    const article=db.prepare('SELECT * FROM articles WHERE id=?').get(articleId);
+    if(!article||article.archived_at||article.purged_at)fail(409,'Artykuł jest niedostępny do edycji.');
+    const study=db.prepare('SELECT * FROM article_studies WHERE id=? AND article_id=?').get(studyId,articleId);
+    if(!study)fail(404,'Nie znaleziono badania.');
+    if(req.method==='GET'){
+      const body='<h1>Usuń badanie</h1><section class="panel padded"><p>Potwierdź usunięcie badania artykułu <strong>'+e(article.symbol)+'</strong>.</p>'+
+        '<p>'+e(V.datepl(study.study_date))+' · '+e(study.order_number||'Bez numeru zlecenia')+'</p>'+
+        '<form method="post" class="actions" action="'+e(p)+'"><input type="hidden" name="csrf" value="'+e(req.session.csrf)+'">'+
+        '<input type="hidden" name="confirm_delete" value="1"><a class="button" href="/articles/'+articleId+'#article-studies">Anuluj</a>'+
+        '<button class="danger">Potwierdź usunięcie badania</button></form></section>';
+      send(req,res,200,V.layout({title:'Usuń badanie',user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),body}));
+      return true;
+    }
+    if(form.confirm_delete!=='1')fail(400,'Potwierdź usunięcie badania.');
+    transaction(()=>{
+      db.prepare('DELETE FROM article_studies WHERE id=? AND article_id=?').run(studyId,articleId);
+      audit(req.user,'Usunięto badanie artykułu',null,JSON.stringify(study),articleId);
+    });
+    redirect(req,res,'/articles/'+articleId+'#article-studies','Badanie zostało usunięte.');
+    return true;
+  }
   const match=p.match(/^\/articles\/(\d+)\/studies$/);
   if(!match||req.method!=='POST')return false;
   role(req.user,'admin','approver','technologist');

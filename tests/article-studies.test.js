@@ -18,5 +18,14 @@ test('niezależne badania z tej samej daty zapisują się i można je edytować'
   ctx.form={...form,study_id:'1',value_0_0:'140'};studies.handle(ctx);
   const html=studies.render(db,1,'csrf',true);
   assert.match(html,/136/);assert.match(html,/Badania \(2\)/);
+  ctx.p='/articles/1/studies/1/delete';ctx.req.method='GET';ctx.req.session={csrf:'csrf'};
+  ctx.getFlashes=()=>[];let page='';ctx.send=(_req,_res,_status,body)=>{page=body;};
+  studies.handle(ctx);
+  assert.match(page,/Potwierdź usunięcie badania/);
+  assert.equal(db.prepare('SELECT count(*) n FROM article_studies').get().n,2);
+  ctx.req.method='POST';ctx.form={};
+  assert.throws(()=>studies.handle(ctx),/Potwierdź/);
+  ctx.form={confirm_delete:'1'};studies.handle(ctx);
+  assert.equal(db.prepare('SELECT count(*) n FROM article_studies').get().n,1);
   db.close();
 });
