@@ -213,10 +213,8 @@ async function handle(ctx) {
         if(String(form.updated_at)!==current.updated_at) fail(409,'Artykuł został zmieniony. Odśwież dane przed zapisem.');
         const symbol=String(form.symbol||'').trim();
         if(!symbol||symbol.length>150) fail(400,'Podaj symbol artykułu (do 150 znaków).');
-        const symbolKey=symbol.toUpperCase().replace(/\s/g,'');
-        if(db.prepare('SELECT id FROM articles WHERE symbol_key=? AND id<>? LIMIT 1').get(symbolKey,id)) fail(409,'Artykuł o takim symbolu już istnieje.');
         const stamp=now();
-        db.prepare('UPDATE articles SET symbol=?,symbol_key=?,updated_at=?,updated_by=? WHERE id=?').run(symbol,symbolKey,stamp,req.user.id,id);
+        require('./article-merge').renameWithAlias(db,current,symbol,stamp,req.user.id,fail);
         const linkedRecords=db.prepare('SELECT id,payload FROM records WHERE article_id=?').all(id);
         const updateRecord=db.prepare('UPDATE records SET symbol=?,payload=? WHERE id=?');
         for(const record of linkedRecords) {

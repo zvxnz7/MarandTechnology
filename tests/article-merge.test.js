@@ -10,6 +10,22 @@ const P=require('../modules/production');
 const W=require('../modules/warehouse');
 const Studies=require('../modules/article-studies');
 
+test('a merged target can take its source symbol while preserving the previous alias',()=>{
+  const db=new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys=ON');DB.migrate(db);P.initialize(db);W.initialize(db);Studies.init(db);
+  const add=db.prepare('INSERT INTO articles(symbol,symbol_key,created_at,updated_at) VALUES(?,?,?,?)');
+  const a=Number(add.run('BT 56-8','BT56-8','2026','2026').lastInsertRowid);
+  const b=Number(add.run('BT 56-8 PGT','BT56-8PGT','2026','2026').lastInsertRowid);
+  db.exec('BEGIN');M.merge(db,a,b,null,'2026-12-18');
+  M.renameWithAlias(db,db.prepare('SELECT * FROM articles WHERE id=?').get(b),'BT 56-8','2026-12-19',null,(_s,m)=>{throw Error(m);});
+  db.exec('COMMIT');
+  assert.equal(M.bySymbol(db,'BT 56-8').id,b);
+  assert.equal(M.bySymbol(db,'BT 56-8 PGT').id,b);
+  const c=Number(add.run('OTHER','OTHER','2026','2026').lastInsertRowid);
+  assert.throws(()=>M.renameWithAlias(db,db.prepare('SELECT * FROM articles WHERE id=?').get(b),'OTHER','2026-12-20',null,(_s,m)=>{throw Error(m);}),/już istnieje/);
+  assert.notEqual(c,b);db.close();
+});
+
 test('manual preview retains both choices on validation and accepts distinct IDs',async()=>{
   const db=new DatabaseSync(':memory:');
   DB.migrate(db);P.initialize(db);W.initialize(db);Studies.init(db);

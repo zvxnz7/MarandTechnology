@@ -5,6 +5,22 @@ const key=s=>String(s||'').toLocaleUpperCase('pl-PL').replace(/\s/g,'');
 function resolve(db,id){
   return db.prepare('SELECT target_id FROM article_merges WHERE source_id=?').get(id)?.target_id||id;
 }
+// Called inside the article edit transaction. Keep the former name as an alias.
+function renameWithAlias(db,current,symbol,stamp,userId,fail){
+  const symbolKey=key(symbol);
+  const matches=db.prepare('SELECT id FROM articles WHERE symbol_key=? AND id<>?').all(symbolKey,current.id);
+  if(matches.some(row=>resolve(db,row.id)!==current.id)||matches.length>1)
+    fail(409,'Artykuł o takim symbolu już istnieje.');
+  const alias=matches[0];
+  if(alias){
+    const oldKey=key(current.symbol);
+    if(db.prepare('SELECT 1 FROM articles WHERE symbol_key=? AND id NOT IN (?,?)').get(oldKey,current.id,alias.id))
+      fail(409,'Poprzedni symbol ma inne powiązania. Zmiana wymaga sprawdzenia kartoteki.');
+    db.prepare('UPDATE articles SET symbol_key=? WHERE id=?').run('__merge_alias_'+alias.id+'_'+stamp,alias.id);
+  }
+  db.prepare('UPDATE articles SET symbol=?,symbol_key=?,updated_at=?,updated_by=? WHERE id=?').run(symbol,symbolKey,stamp,userId,current.id);
+  if(alias)db.prepare('UPDATE articles SET symbol=?,symbol_key=? WHERE id=?').run(current.symbol,key(current.symbol),alias.id);
+}
 function bySymbol(db,symbol){
   const rows=db.prepare('SELECT * FROM articles WHERE symbol_key=? AND purged_at IS NULL').all(key(symbol));
   if(rows.length!==1)return null;
@@ -109,4 +125,4 @@ async function handle(ctx){
   redirect(req,res,'/admin/article-merge','Scalono '+ready.length+' artykułów. Kopia: '+backup);
   return true;
 }
-module.exports={resolve,bySymbol,inspect,merge,approved,handle};
+module.exports={resolve,renameWithAlias,bySymbol,inspect,merge,approved,handle};
