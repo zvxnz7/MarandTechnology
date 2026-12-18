@@ -4,19 +4,19 @@ const Yarn=require('./yarn');
 function render(article,payload,lang,hasApproved,photoId,metadata={}){
   const en=lang==='en',v=payload||{},tech=v.tech||{},target=v.targets||{};
   const labels=en?{
-    title:'TECHNICAL DATA SHEET',general:'General information',raw:'Greige Index',composition:'Composition',working:'Working width',
+    title:'TECHNICAL DATA SHEET',general:'General information',raw:'Greige Index',composition:'Composition',working:'Working width [cm]',
     density:'Knitting density',machine:'Machine type',gauge:'Gauge',finishing:'Finishing parameters',finished:'Finished fabric parameters',
-    weight:'Weight',width:'Width',pk:'Wale density',pr:'Course density',thickness:'Thickness / distance',extra:'Additional information'
+    weight:'Weight [g/m²]',width:'Width [cm]',pk:'Wale density [wales/cm]',pr:'Course density [courses/cm]',thickness:'Thickness / distance [mm]',extra:'Additional information'
   }:{
-    title:'KARTA TECHNICZNA DZIANINY',general:'Informacje ogólne',raw:'Symbol dzianiny surowej',composition:'Skład',working:'Szerokość robocza',
+    title:'KARTA TECHNICZNA DZIANINY',general:'Informacje ogólne',raw:'Symbol dzianiny surowej',composition:'Skład',working:'Szerokość robocza [cm]',
     density:'Ścisłość dziania',machine:'Typ maszyny',gauge:'Nr uiglenia',finishing:'Parametry wykończenia',finished:'Parametry dzianiny wykończonej',
-    weight:'Gramatura',width:'Szerokość',pk:'Gęstość kolumienkowa',pr:'Gęstość rządkowa',thickness:'Grubość / dystans',extra:'Informacje dodatkowe'
+    weight:'Gramatura [g/m²]',width:'Szerokość [cm]',pk:'Ścisłość kolumienkowa [kol/cm]',pr:'Ścisłość rządkowa [rz/cm]',thickness:'Grubość / dystans [mm]',extra:'Informacje dodatkowe'
   };
   const e=V.esc;
   const unit=(value,suffix)=>{
     const raw=String(value??'').trim();if(!raw)return '';
     // Imported values may already contain units on both sides of a tolerance.
-    const cleaned=raw.replace(/(?<![a-z])(?:g\s*\/\s*m(?:\^?2|²)|(?:courses|wales|stitches|ocz|rz[aą]dk[oó]w)\s*\/\s*cm|cm|mm|g)(?![a-z0-9²])/gi,'').replace(/\s+/g,' ').trim();
+    const cleaned=raw.replace(/(?<![a-z])(?:g\s*\/\s*m(?:\^?2|²)|(?:courses|wales|stitches|ocz|kol|rz|rz[aą]dk[oó]w)\s*\/\s*cm|cm|mm|g)(?![a-z0-9²])/gi,'').replace(/\s+/g,' ').trim();
     return cleaned ? cleaned+' '+suffix : '';
   };
   const field=(label,value)=>`<div class="sheet-row"><strong>${e(label)}</strong><div contenteditable="true" role="textbox" aria-label="${e(label)}" data-placeholder="—">${e(value||'')}</div></div>`;
@@ -26,7 +26,7 @@ function render(article,payload,lang,hasApproved,photoId,metadata={}){
     const match=body.match(/\s*\(?\s*(?:\+\/-|±|\+\s*\d+(?:[.,]\d+)?\s*\/\s*-)/);
     const base=match?body.slice(0,match.index).trim():body;
     const tolerance=match?body.slice(match.index).trim().replace(/^\(/,'').replace(/\)$/,'').trim():'';
-    const withUnit=s=>s?s+' '+suffix:'';
+    const withUnit=s=>s?(label.includes('[')?s:s+' '+suffix):'';
     return `<div class="sheet-metric"><strong>${e(label)}</strong><div contenteditable="true" role="textbox" aria-label="${e(label)}">${e(withUnit(base))}</div><div contenteditable="true" role="textbox" aria-label="${en?'Tolerance':'Tolerancja'}: ${e(label)}">${e(withUnit(tolerance))}</div></div>`;
   };
   const raw=v.raw||{};
@@ -41,13 +41,13 @@ function render(article,payload,lang,hasApproved,photoId,metadata={}){
     <section><h2>${e(labels.general)}</h2>
     ${field(labels.raw,article.symbol)}
     ${field(labels.composition,compositionText)}
-    ${field(labels.working,unit(v.raw?.width,'cm'))}
+    ${field(labels.working,unit(v.raw?.width,'cm').replace(/\s+cm$/,''))}
     ${field(labels.density,unit(tech.density,en?'courses/cm':'ocz/cm'))}
     ${field(labels.machine,tech.machine_type)}
     ${field(labels.gauge,tech.gauge)}
     </section><section><h2>${en?'Greige fabric parameters':'Parametry dzianiny surowej'}</h2>${metricHeader()}
     ${metric(labels.weight,raw.weight,'g/m²')}${metric(labels.width,raw.width,'cm')}
-    ${metric(en?'Width on roll':'Szerokość na tulei',raw.roll_width,'cm')}
+    ${metric(en?'Width on roll [cm]':'Szerokość na tulei [cm]',raw.roll_width,'cm')}
     ${metric(labels.pk,raw.pk,en?'wales/cm':'ocz/cm')}${metric(labels.pr,raw.pr,en?'courses/cm':'ocz/cm')}
     ${metric(labels.thickness,raw.thickness,'mm')}
     </section><section><h2>${e(labels.finishing)}</h2>${Array.from({length:5},()=>`<div class="sheet-blank" contenteditable="true" role="textbox" aria-label="${e(labels.finishing)}"></div>`).join('')}</section>
