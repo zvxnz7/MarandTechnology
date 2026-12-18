@@ -175,11 +175,13 @@ function csrfForm(csrf, action, content, classes = '', target = '') {
 }
 function layout({ title = 'Marand · Technologia', user, csrf, body, flashes = [] }) {
   const notices = flashes.map(f => `<div class="notice ${esc(f.category || 'success')}" role="status">${esc(f.message)}</div>`).join('');
-  const userBox = user ? `<div class="user">${esc(user.name)} <small>${esc(ROLE[user.role] || user.role)}</small>${csrfForm(csrf, '/logout', '<button class="link">Wyloguj</button>')}</div>` : '';
+  const userBox = user ? `<div class="user"><a href="/account">${esc(user.name)}</a>${csrfForm(csrf, '/logout', '<button class="link">Wyloguj</button>')}</div>` : '';
   const navItems = require('./modules/navigation');
   const finishingCounts = navItems.finishingCounts(navigationDb);
-  const navigation = navItems.filter(item=>!item.roles||item.roles.includes(user?.role)).map(item => item.children
-    ? `<details class="nav-group"><summary>${item.href?`<a class="nav-group-main-link" href="${item.href}" onclick="event.stopPropagation()">${esc(item.label)}</a>`:esc(item.label)}</summary><div class="nav-children">${item.children.filter(child=>!child.roles||child.roles.includes(user?.role)).map(child => {const count=child.badge==='pms'?finishingCounts.pms:child.badge==='lost'?finishingCounts.lost:0;return `<a class="nav-link nav-sublink" href="${child.href}">${esc(child.label)}${count?`<span class="${child.badge==='pms'?'finishing-pms-count':'finishing-lost-count'}" aria-label="${count} ${child.badge==='pms'?'potencjalnych PMS do rozliczenia':'nierozwiązanych braków'}">${count}</span>`:''}</a>`;}).join('')}</div></details>`
+  const access=require('./modules/access-policy');
+  const visible=item=>(!item.roles||item.roles.includes(user?.role))&&access.permits(user,access.required(item.href||''));
+  const navigation = navItems.filter(item=>item.children?item.children.some(visible):visible(item)).map(item => item.children
+    ? `<details class="nav-group"><summary>${item.href?`<a class="nav-group-main-link" href="${item.href}" onclick="event.stopPropagation()">${esc(item.label)}</a>`:esc(item.label)}</summary><div class="nav-children">${item.children.filter(visible).map(child => {const count=child.badge==='pms'?finishingCounts.pms:child.badge==='lost'?finishingCounts.lost:0;return `<a class="nav-link nav-sublink" href="${child.href}">${esc(child.label)}${count?`<span class="${child.badge==='pms'?'finishing-pms-count':'finishing-lost-count'}" aria-label="${count} ${child.badge==='pms'?'potencjalnych PMS do rozliczenia':'nierozwiązanych braków'}">${count}</span>`:''}</a>`;}).join('')}</div></details>`
     : `<a class="nav-link" href="${item.href}">${esc(item.label)}</a>`).join('');
   return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="icon" type="image/png" href="/static/favicon.png?v=${FAVICON_CACHE_VERSION}"><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/finishing-labels.css"><script defer src="/static/finishing-label-renderer.js"></script><script defer src="/static/app.js"></script></head><body>
 <aside class="sidebar"><a class="brand" href="/"><img src="/static/logo.jpg?v=${LOGO_CACHE_VERSION}" alt="Marand Technical textiles"></a><div class="brand-caption">TECHNOLOGIA I ROZWÓJ</div><nav>${navigation}</nav><div class="sidebar-bottom">Wersja ${esc(process.env.MARAND_VERSION || '0.3.0')}<br><small>Dokumentacja technologiczna</small></div></aside>
@@ -189,7 +191,10 @@ function errorPage({ error, returnTo = '/', ...base }) {
   return layout({ ...base, title: 'Operacja nie została wykonana', body: `<h1>Operacja nie została wykonana</h1><div class="notice warning">${esc(error)}</div><p>Jeżeli formularz zawiera Twoje zmiany, użyj przycisku „Wstecz” w przeglądarce i skopiuj je przed odświeżeniem.</p><a class="button" href="${esc(returnTo)}">Wróć do poprzedniej strony</a>` });
 }
 function loginPage(args) {
-  return layout({ ...args, title: 'Logowanie · Marand', body: `<div class="login"><span class="eyebrow">WSPÓLNA DOKUMENTACJA MARAND</span><h1>Wszystko o artykule.<br>W jednym miejscu.</h1><p class="muted">Zaloguj się, aby otworzyć próby, warunki dziania i karty na maszyny.</p>${csrfForm(args.csrf, '/login', `${field('Login', 'login', '', { required: 'required', autocomplete: 'username', autofocus: 'autofocus' })}${field('Hasło', 'password', '', { type: 'password', required: 'required', autocomplete: 'current-password' })}${button('Zaloguj się', 'primary')}`)}</div>` });
+  const loginField=Array.isArray(args.users)
+    ?'<label>Pracownik<select name="login" required autofocus><option value="">Wybierz pracownika</option>'+args.users.map(u=>'<option value="'+esc(u.login)+'">'+esc(u.name)+'</option>').join('')+'</select></label>'
+    :field('Login','login','',{required:'required',autocomplete:'username',autofocus:'autofocus'});
+  return layout({ ...args, title: 'Logowanie · Marand', body: `<div class="login"><span class="eyebrow">WSPÓLNA DOKUMENTACJA MARAND</span><h1>Wszystko o artykule.<br>W jednym miejscu.</h1><p class="muted">Zaloguj się, aby otworzyć program.</p>${csrfForm(args.csrf, '/login', `${loginField}${field('Hasło', 'password', '', { type: 'password', required: 'required', autocomplete: 'current-password' })}${button('Zaloguj się', 'primary')}`)}</div>` });
 }
 function homePage({ user, csrf, flashes, projects, total, page, q, state = '', status = '', sort = 'updated', dateFrom = '', dateTo = '', backupState }) {
   const canCreate = ['technologist', 'approver', 'admin'].includes(user.role);

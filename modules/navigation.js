@@ -33,6 +33,7 @@ const navigation = [
     ...finishingLinks,
   ] },
   { id: 'settings', label: 'USTAWIENIA', children: [
+    { id: 'users', label: 'Użytkownicy i dostęp', href: '/admin/users', roles: ['admin'] },
     { id: 'libraries', label: 'Biblioteki', href: '/settings/libraries', roles: ['admin','approver'] },
     { id: 'archive', label: 'Archiwum · 30 dni', href: '/archive' },
     { id: 'import', label: 'Import danych', href: '/admin/import', roles: ['admin'] },

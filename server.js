@@ -22,6 +22,8 @@ const Finishing = require('./modules/finishing');
 const FinishingCosting = require('./modules/finishing-costing');
 const MarandAI = require('./modules/marand-ai');
 const ArticleStudies = require('./modules/article-studies');
+const Access = require('./modules/access-policy');
+const Accounts = require('./modules/accounts');
 
 const ROOT = __dirname;
 const DATA = path.resolve(process.env.MARAND_DATA || path.join(ROOT, 'data'));
@@ -53,6 +55,7 @@ db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=15000;');
 require('./modules/database').migrate(db, DB_PATH);
 MarandAI.init(db);
 ArticleStudies.init(db);
+Access.init(db);
 V.setNavigationDb(db);
 migrateDraftThreadCounts();
 migrateDraftYarnStructures();
@@ -146,7 +149,7 @@ function blank() {
   return { symbol: '', number: '', date: '', client: '', description: '', tech: {}, gb: [], raw: {}, raw_comments: '', finished_comments: '', finished: [], comments: '', stages: '', targets: {}, knitter_notes: '', sources: [] };
 }
 function parsePayload(row) { return JSON.parse(row.payload); }
-function getUser(id) { return db.prepare('SELECT * FROM users WHERE id=? AND active=1').get(id); }
+function getUser(id) { return Access.decorate(db,db.prepare('SELECT id,login,name,role,active FROM users WHERE id=? AND active=1').get(id)); }
 function project(id) {
   const row = db.prepare('SELECT * FROM projects WHERE id=?').get(id);
   if (!row) fail(404, 'Nie znaleziono projektu.');
@@ -753,6 +756,7 @@ async function handle(req, res) {
   req.session = readCookie(req);
   if (!req.session.csrf) req.session.csrf = crypto.randomBytes(32).toString('base64url');
   req.user = req.session.uid ? getUser(req.session.uid) : null;
+  if(req.user && Number(req.session.authVersion||0)!==req.user.authVersion) req.user=null;
   let form = {};
   let recovery = null;
   try {
@@ -861,6 +865,15 @@ async function handle(req, res) {
 
     if (fs.existsSync(path.join(DATA, 'maintenance.json'))) return send(req, res, 503, 'Trwa aktualizacja programu. Wróć za kilka minut; dane pozostają zachowane.', 'text/plain; charset=utf-8');
     if (p !== '/login' && (!req.user || !req.user.active)) return redirect(req, res, '/login');
+    const recordAccess=p.match(/^\/records\/(\d+)(?:\/|$)/);
+    const cardAccess=p.match(/^\/cards\/(\d+)(?:\/|$)/);
+    const accessKeys=recordAccess?Access.recordKeys(db,Number(recordAccess[1])):cardAccess
+      ?Access.recordKeys(db,db.prepare('SELECT record_id FROM cards WHERE id=?').get(Number(cardAccess[1]))?.record_id||0)
+      :Access.required(p);
+    if(req.user && !Access.permits(req.user,accessKeys)){
+      if(p==='/')return redirect(req,res,Access.home(req.user));
+      fail(403,'Brak dostępu do tego modułu.');
+    }
 
     if (p === '/ai' && req.method === 'GET') {
       const selected = Number(url.searchParams.get('thread') || 0);
@@ -917,7 +930,7 @@ async function handle(req, res) {
       }
     }
 
-    if (p === '/login' && req.method === 'GET') return send(req, res, 200, V.loginPage({ csrf: req.session.csrf, flashes: getFlashes(req) }));
+    if (p === '/login' && req.method === 'GET') return send(req, res, 200, V.loginPage({ csrf: req.session.csrf, flashes: getFlashes(req), users:db.prepare('SELECT login,name FROM users WHERE active=1 ORDER BY name,id').all() }));
     if (p === '/login' && req.method === 'POST') {
       const login = formText(form, 'login').toLowerCase();
       const key = `${login}|${req.socket.remoteAddress || ''}`;
@@ -938,7 +951,7 @@ async function handle(req, res) {
         req.session.flashes = [{ category: 'error', message: 'Nieprawidłowy login lub hasło.' }];
         return redirect(req, res, '/login');
       }
-      req.session = { uid: result.id, csrf: crypto.randomBytes(32).toString('base64url') };
+      req.session = { uid: result.id, authVersion:Access.state(db,result.id).version, csrf: crypto.randomBytes(32).toString('base64url') };
       return redirect(req, res, '/');
     }
     if (p === '/logout' && req.method === 'POST') {
@@ -946,7 +959,8 @@ async function handle(req, res) {
       return redirect(req, res, '/login');
     }
 
-    const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,photos:Photos,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
+    const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
+    if(Accounts.handle(context)||res.writableEnded)return;
     if (p === '/archive' && req.method === 'GET') {
       const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
       const records = db.prepare(`SELECT r.id,r.kind,r.symbol,r.archived_at,p.name project_name,

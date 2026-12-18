@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {esc:e,datepl:date}=require('../views');
+const Access=require('./access-policy');
 // Reject malformed headers and images larger than the client resize limit.
 function validJpeg(bytes) {
  if(bytes.length<20||bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217)return false;
@@ -27,6 +28,7 @@ function validJpeg(bytes) {
 function create({db,DATA,fail,role,transaction,audit,now,send,redirect}) {
   const directory=path.join(DATA,'photos');
   const column=kind=>({article:'article_id',record:'record_id',project:'project_id'})[kind];
+  const allowed=(user,kind,id)=>Access.permits(user,kind==='record'?Access.recordKeys(db,id):[kind==='project'?'projects':'articles']);
   function panel(kind,id,req) {
     if(!column(kind))throw new Error('Nieprawidłowy typ zdjęcia.');
     const rows=db.prepare(`SELECT p.*,u.name author FROM photos p JOIN users u ON u.id=p.created_by WHERE ${column(kind)}=? ORDER BY p.id DESC LIMIT 100`).all(id);
@@ -37,7 +39,9 @@ function create({db,DATA,fail,role,transaction,audit,now,send,redirect}) {
   function handle({req,res,p,form}) {
     const m=p.match(/^\/photos\/(\d+)$/);
     if(m&&req.method==='GET') {
-      const row=db.prepare('SELECT file FROM photos WHERE id=?').get(Number(m[1]));if(!row) fail(404,'Nie znaleziono zdjęcia.');
+      const row=db.prepare('SELECT * FROM photos WHERE id=?').get(Number(m[1]));if(!row) fail(404,'Nie znaleziono zdjęcia.');
+      const kind=row.article_id?'article':row.project_id?'project':'record',id=row[column(kind)];
+      if(!allowed(req.user,kind,id))fail(403,'Brak dostępu do modułu zdjęcia.');
       const file=path.join(directory,path.basename(row.file));if(!fs.existsSync(file)) fail(404,'Brak pliku zdjęcia.');
       send(req,res,200,fs.readFileSync(file),'image/jpeg');return true;
     }
@@ -45,6 +49,7 @@ function create({db,DATA,fail,role,transaction,audit,now,send,redirect}) {
     role(req.user,'admin','approver','technologist');
     if(!['article','record','project'].includes(form.kind))fail(400,'Nieprawidłowe powiązanie zdjęcia.');
     const id=Number(form.id), table={article:'articles',record:'records',project:'projects'}[form.kind];
+    if(!allowed(req.user,form.kind,id))fail(403,'Brak dostępu do modułu zdjęcia.');
     if(!Number.isSafeInteger(id)||!db.prepare(`SELECT id FROM ${table} WHERE id=?`).get(id))fail(404,'Nie znaleziono wpisu.');
     if(form.kind==='record'&&db.prepare('SELECT archived_at FROM records WHERE id=?').get(id).archived_at)fail(409,'Nie można dodawać zdjęć do zarchiwizowanej próby lub specyfikacji.');
     if(form.kind==='project'&&db.prepare('SELECT archived_at FROM projects WHERE id=?').get(id).archived_at)fail(409,'Nie można dodawać zdjęć do zarchiwizowanej próby.');

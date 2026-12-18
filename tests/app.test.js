@@ -172,10 +172,37 @@ test('administrator can save a record; stale submissions are rejected', async ()
   assert.match(stale.text(), /nowszą wersję/);
 });
 
-test('viewer role cannot open the record editor', async () => {
+test('module access defaults to full and can be restricted by administrator', async () => {
   const cookie = await loginAs('viewer');
-  const response = await request(`${baseUrl}/records/1/edit`, { headers: { cookie } });
-  assert.equal(response.status, 403);
+  let response = await request(`${baseUrl}/records/1/edit`, { headers: { cookie } });
+  assert.equal(response.status,200);
+  response=await request(`${baseUrl}/admin/users`,{headers:{cookie}});
+  assert.equal(response.status,403);
+  const admin=await session('admin');
+  response=await post(admin,'/admin/users/2/access',{});
+  assert.equal(response.status,303);
+  try{
+    response=await request(`${baseUrl}/records/1/edit`,{headers:{cookie}});
+    assert.equal(response.status,403);
+    response=await request(`${baseUrl}/articles`,{headers:{cookie}});
+    assert.equal(response.status,403);
+  }finally{
+    response=await post(admin,'/admin/users/2/access',{allow_articles:'1',allow_projects:'1',allow_warehouse:'1',allow_finishing:'1',allow_ai:'1',allow_settings:'1'});
+    assert.equal(response.status,303);
+  }
+});
+
+test('administrator creates users and password reset invalidates existing sessions',async()=>{
+  const admin=await session('admin');
+  let response=await post(admin,'/admin/users',{name:'Anna Test',password:'test-password-123',repeat:'test-password-123'});
+  assert.equal(response.status,303);
+  const cookie=await loginAs('anna.test');
+  const db=new DatabaseSync(path.join(DATA,'marand.sqlite3'));
+  const user=db.prepare('SELECT id FROM users WHERE login=?').get('anna.test');db.close();
+  response=await post(admin,'/admin/users/'+user.id+'/reset',{password:'replacement-password-123',repeat:'replacement-password-123'});
+  assert.equal(response.status,303);
+  response=await request(baseUrl+'/account',{headers:{cookie}});
+  assert.equal(response.status,303);assert.equal(response.headers.location,'/login');
 });
 
 test('administrator sees the GitHub update link and install button only for a newer release', () => {
@@ -328,7 +355,7 @@ test('photo upload is optional, authenticated, append-only and validates the for
  assert.ok(fs.existsSync(path.join(DATA,'photos',photo.file)));
  r=await request(`${baseUrl}/articles/${aid}`,{headers:{cookie:s.cookie}});assert.match(r.text(),/&lt;script&gt;/);
  r=await request(`${baseUrl}/photos/${photo.id}`);assert.equal(r.status,303);
- const viewer=await session('viewer');r=await post(viewer,'/photos',{kind:'article',id:aid});assert.equal(r.status,403);db.close();
+ const viewer=await session('viewer');r=await post(viewer,'/photos',{kind:'article',id:aid});assert.equal(r.status,400);db.close();
 });
 test('editor has two initial GB rows and retains historical sparse GB numbers',()=>{
  const v={symbol:'X',gb:[],finished:[],sources:[]};const r={id:1,kind:'trial',revision:1};const user={name:'x',role:'admin'};
