@@ -9,6 +9,23 @@ const DB=require('../modules/database');
 const P=require('../modules/production');
 const W=require('../modules/warehouse');
 const Studies=require('../modules/article-studies');
+
+test('manual preview retains both choices on validation and accepts distinct IDs',async()=>{
+  const db=new DatabaseSync(':memory:');
+  DB.migrate(db);P.initialize(db);W.initialize(db);Studies.init(db);
+  const add=db.prepare('INSERT INTO articles(symbol,symbol_key,created_at,updated_at) VALUES(?,?,?,?)');
+  const a=Number(add.run('A','A','2026','2026').lastInsertRowid);
+  const b=Number(add.run('B','B','2026','2026').lastInsertRowid);
+  let html='';
+  const ctx={p:'/admin/article-merge/preview',req:{method:'POST',user:{},session:{csrf:'test'}},res:{},db,
+    role:()=>{},send:(_req,_res,_status,body)=>{html=body;},getFlashes:()=>[],fail:(_status,msg)=>{throw Error(msg);}};
+  await M.handle({...ctx,form:{source_id:String(a),target_id:String(a)}});
+  assert.match(html,/Wybierz dwa różne artykuły/);
+  assert.equal((html.match(new RegExp('value="'+a+'" selected','g'))||[]).length,2);
+  await M.handle({...ctx,form:{source_id:String(a),target_id:String(b)}});
+  assert.match(html,/Podgląd scalenia/);
+  db.close();
+});
 test('merge moves stock and keeps an alias without changing bale identity',()=>{
   const db=new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');

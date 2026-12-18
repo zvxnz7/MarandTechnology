@@ -12,7 +12,7 @@ function bySymbol(db,symbol){
 }
 function inspect(db,source,target){
   source=Number(source);target=Number(target);
-  if(!Number.isSafeInteger(source)||!Number.isSafeInteger(target)||source===target)throw Error('Wybierz dwa różne artykuły.');
+  if(!Number.isSafeInteger(source)||!Number.isSafeInteger(target)||source<=0||target<=0||source===target)throw Error('Wybierz dwa różne artykuły.');
   const a=db.prepare('SELECT * FROM articles WHERE id=?').get(source),b=db.prepare('SELECT * FROM articles WHERE id=?').get(target);
   if(!a||!b||a.archived_at||b.archived_at||a.purged_at||b.purged_at||resolve(db,source)!==source||resolve(db,target)!==target)throw Error('Artykuł jest niedostępny lub już scalony.');
   const count=(table,col='article_id')=>Number(db.prepare('SELECT count(*) n FROM "'+table+'" WHERE "'+col+'"=?').get(source).n);
@@ -67,25 +67,32 @@ async function handle(ctx){
   const e=V.esc,csrf='<input type="hidden" name="csrf" value="'+e(req.session.csrf)+'">';
   const page=body=>send(req,res,200,V.layout({title:'Scalanie artykułów',user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),body}));
   const rows=plans=>'<table class="listing"><thead><tr><th>Źródło</th><th>Docelowy</th><th>Sztuki / kg</th></tr></thead><tbody>'+plans.map(x=>'<tr><td>'+e(x.from)+'</td><td>'+e(x.to)+'</td><td>'+(x.skip?e(x.skip):x.pieces+' szt. · '+x.kg+' kg')+'</td></tr>').join('')+'</tbody></table>';
-  if(p==='/admin/article-merge'&&req.method==='GET'){
+  const manualForm=(source='',target='',error='')=>{
     const articles=db.prepare('SELECT id,symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL ORDER BY symbol_key,id').all();
-    const options='<option value="">Wybierz artykuł</option>'+articles.map(a=>'<option value="'+a.id+'">'+e(a.symbol)+' · #'+a.id+'</option>').join('');
+    const options=selected=>'<option value="">Wybierz artykuł</option>'+articles.map(a=>'<option value="'+a.id+'"'+(String(a.id)===String(selected)?' selected':'')+'>'+e(a.symbol)+' · #'+a.id+'</option>').join('');
+    return '<section class="panel padded"><h2>Scal ręcznie</h2>'+(error?'<p role="alert" class="alert">'+e(error)+'</p>':'')+'<form method="post" action="/admin/article-merge/preview">'+csrf+
+      '<label>Artykuł źródłowy<select name="source_id" required>'+options(source)+'</select></label><label>Artykuł docelowy<select name="target_id" required>'+options(target)+'</select></label><button class="primary">Pokaż podgląd</button></form></section>';
+  };
+  if(p==='/admin/article-merge'&&req.method==='GET'){
     page('<h1>Scalanie artykułów</h1><section class="panel padded"><h2>Zatwierdzone pary</h2>'+rows(approved(db))+
       '<form method="post" action="/admin/article-merge/preview">'+csrf+'<input type="hidden" name="mode" value="approved"><button class="primary">Podgląd scalenia zatwierdzonych par</button></form></section>'+
-      '<section class="panel padded"><h2>Scal ręcznie</h2><form method="post" action="/admin/article-merge/preview">'+csrf+
-      '<label>Artykuł źródłowy<select name="source" required>'+options+'</select></label><label>Artykuł docelowy<select name="target" required>'+options+'</select></label><button class="primary">Pokaż podgląd</button></form></section>');
+      manualForm());
     return true;
   }
   if(!['/admin/article-merge/preview','/admin/article-merge/apply'].includes(p)||req.method!=='POST')return false;
   const mode=form.mode==='approved'?'approved':'manual';
+  const source=form.source_id??form.source,target=form.target_id??form.target;
   let plans;
-  try{plans=mode==='approved'?approved(db):[inspect(db,form.source,form.target)];}
-  catch(error){fail(409,error.message);}
+  try{plans=mode==='approved'?approved(db):[inspect(db,source,target)];}
+  catch(error){
+    if(mode==='manual'&&p.endsWith('/preview')){page('<h1>Scalanie artykułów</h1>'+manualForm(source,target,error.message));return true;}
+    fail(409,error.message);
+  }
   const ready=plans.filter(x=>!x.skip);
   if(p.endsWith('/preview')){
     page('<h1>Podgląd scalenia</h1><section class="panel padded">'+rows(plans)+'<p>Źródło zostanie ukryte. Sztuki i powiązania przejdą do artykułu docelowego. Przed scaleniem powstanie kopia bazy.</p>'+
       '<form method="post" action="/admin/article-merge/apply">'+csrf+'<input type="hidden" name="mode" value="'+mode+'">'+
-      (mode==='manual'?'<input type="hidden" name="source" value="'+Number(form.source)+'"><input type="hidden" name="target" value="'+Number(form.target)+'">':'')+
+      (mode==='manual'?'<input type="hidden" name="source_id" value="'+Number(source)+'"><input type="hidden" name="target_id" value="'+Number(target)+'">':'')+
       '<div class="actions"><a class="button" href="/admin/article-merge">Wróć</a><button class="primary"'+(ready.length?'':' disabled')+'>Scal '+ready.length+' artykułów</button></div></form></section>');
     return true;
   }
