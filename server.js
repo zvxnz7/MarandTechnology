@@ -21,6 +21,7 @@ const Warehouse = require('./modules/warehouse');
 const Finishing = require('./modules/finishing');
 const FinishingCosting = require('./modules/finishing-costing');
 const MarandAI = require('./modules/marand-ai');
+const ArticleStudies = require('./modules/article-studies');
 
 const ROOT = __dirname;
 const DATA = path.resolve(process.env.MARAND_DATA || path.join(ROOT, 'data'));
@@ -51,6 +52,7 @@ const db = new DatabaseSync(DB_PATH, { timeout: 15000, enableForeignKeyConstrain
 db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=15000;');
 require('./modules/database').migrate(db, DB_PATH);
 MarandAI.init(db);
+ArticleStudies.init(db);
 V.setNavigationDb(db);
 migrateDraftThreadCounts();
 migrateDraftYarnStructures();
@@ -963,6 +965,7 @@ async function handle(req, res) {
     if (Warehouse.handle(context) || res.writableEnded) return;
     if (Finishing.handle(context) || res.writableEnded) return;
     if (await Production.handle(context) || res.writableEnded) return;
+    if (ArticleStudies.handle(context) || res.writableEnded) return;
     if (await Catalog.handle(context) || res.writableEnded) return;
 
     if (p === '/projects' && req.method === 'GET') {

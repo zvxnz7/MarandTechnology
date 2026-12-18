@@ -4,6 +4,7 @@ const Changes = require('./card-changes');
 const ArchiveCleanup = require('./archive-cleanup');
 const SourceImport = require('./source-import');
 const Warehouse = require('./warehouse');
+const ArticleStudies = require('./article-studies');
 const { esc: e, datepl: date } = V;
 const writable = u => ['admin','approver','technologist'].includes(u.role);
 const input = (name, label, required = false) => `<label>${label}<input name="${name}" ${required ? 'required' : ''} maxlength="150"></label>`;
@@ -321,7 +322,7 @@ async function handle(ctx) {
   const finishingVariantsTitle=`Możliwe warianty wykończenia (${finishingVariants.size})`;
   const finishingVariantsContent=`${finishingVariantRows||'<p class="muted">Brak aktywnych receptur z podaną gramaturą i szerokością.</p>'}${isWritable?`<p><a class="button" href="/finishing/recipes/new?raw_symbol=${encodeURIComponent(a.symbol)}">+ Dodaj recepturę wykończenia</a></p>`:''}`;
   const finishingRecipesView=current?'':`<section class="article-finishing-recipes"><details class="article-history-details"><summary><strong>${finishingVariantsTitle}</strong></summary><section class="panel padded">${finishingVariantsContent}</section></details></section>`;
-  const currentView=current?V.articleCurrentSpecView({r:current,v:currentPayload,actionButton:newSpecButton,finishingVariantsTitle,finishingVariantsContent}):'<section class="panel padded"><h2>Aktualna specyfikacja</h2><p class="muted">Brak zatwierdzonej technologii dla tego artykułu.</p></section>';
+  const currentView=current?V.articleCurrentSpecView({r:current,v:currentPayload,actionButton:newSpecButton,finishingVariantsTitle,finishingVariantsContent,studiesContent:ArticleStudies.render(db,id,req.session.csrf,isWritable)}):'<section class="panel padded"><h2>Aktualna specyfikacja</h2><p class="muted">Brak zatwierdzonej technologii dla tego artykułu.</p></section>';
   const articleSpecActions=!current&&newSpecButton?`<div class="article-technology-actions">${newSpecButton}</div>`:'';
   const recentFinishingRows=recentFinishes.map(item=>{
     const qty=value=>Number(value||0).toLocaleString('pl-PL',{maximumFractionDigits:2});

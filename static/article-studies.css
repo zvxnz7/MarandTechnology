@@ -1,0 +1,12 @@
+.study-entry{border:1px solid var(--line,#d5dbe0);border-radius:7px;margin:8px 0;padding:10px 12px}
+.study-entry summary{cursor:pointer;font-weight:600}
+.study-entry form{margin-top:12px}
+.study-meta{display:flex;gap:14px;flex-wrap:wrap}
+.study-meta label{flex:1;min-width:170px}
+.study-table-wrap{overflow-x:auto;margin:10px 0}
+.study-table{width:100%;min-width:640px}
+.study-table td,.study-table th{padding:5px}
+.study-table input{width:100%;min-width:0;box-sizing:border-box}
+.study-table th:first-child{width:24%}
+.study-table th:nth-child(n+2):nth-child(-n+6){width:9%}
+.study-table output{white-space:nowrap;font-weight:600}

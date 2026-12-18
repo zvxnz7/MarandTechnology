@@ -364,7 +364,7 @@ ${r.state === 'approved' ? `<div class="notice success"><strong>${r.active_spec 
 <section class="panel padded"><h2>Etapy prób i komentarze</h2><p class="preline">${esc(v.stages || '—')}</p><p class="preline">${esc(v.comments || '')}</p></section>${photoPanel}${copyActions}
 <details class="panel padded"><summary>Pliki źródłowe (${v.sources.length})</summary>${sources}</details><details class="panel padded"><summary>Historia zmian</summary>${audit}</details>` });
 }
-function articleCurrentSpecView({ r, v = {}, actionButton = '', finishingVariantsTitle = 'Możliwe warianty wykończenia (0)', finishingVariantsContent = '<p class="muted">Brak aktywnych receptur z podaną gramaturą i szerokością.</p>' }) {
+function articleCurrentSpecView({ r, v = {}, actionButton = '', studiesContent = '', finishingVariantsTitle = 'Możliwe warianty wykończenia (0)', finishingVariantsContent = '<p class="muted">Brak aktywnych receptur z podaną gramaturą i szerokością.</p>' }) {
   if (!r) return '<section class="panel padded"><h2>Aktualna specyfikacja</h2><p class="muted">Brak zatwierdzonej technologii dla tego artykułu.</p></section>';
   if (!v || typeof v !== 'object') v={};
   const rows=Array.isArray(v.gb)?v.gb:[],rawValues=v.raw||{},targetValues=v.targets||{},techValues=v.tech||{};
@@ -387,6 +387,7 @@ function articleCurrentSpecView({ r, v = {}, actionButton = '', finishingVariant
     section('Parametry dzianiny wykończonej',targetSection),
     section(finishingVariantsTitle,finishingVariantsContent),
     section('Etapy prób i komentarze',`<p class="preline">${esc(v.stages||'—')}</p><p class="preline">${esc(v.comments||'')}</p>`),
+    studiesContent,
     sourceSection,
   ].filter(Boolean).join('');
   const status=STATE[r.state]||r.state||'Specyfikacja';
