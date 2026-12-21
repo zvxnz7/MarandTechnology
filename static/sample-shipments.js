@@ -18,10 +18,19 @@ document.querySelector('[data-sample-import-file]')?.addEventListener('change',a
   try{target.value=await file.text();JSON.parse(target.value);target.setCustomValidity('');}
   catch{target.value='';target.setCustomValidity('Wybierz prawidłowy plik JSON.');target.reportValidity();}
 });
+document.querySelector('[data-sample-import-file]')?.form.addEventListener('submit',async event=>{
+  const form=event.currentTarget,file=form.querySelector('[data-sample-import-file]').files?.[0];
+  if(!file)return;
+  event.preventDefault();
+  try{
+    const content=await file.text();JSON.parse(content);form.elements.records.value=content;
+    form.submit();
+  }catch{form.elements.records.setCustomValidity('Wybierz prawidłowy plik JSON.');form.elements.records.reportValidity();}
+});
 document.querySelectorAll('[data-sample-form]').forEach(form=>{
   const status=form.querySelector('[data-sample-status]'),entry=form.closest('[data-sample-entry]');
   let timer,busy=false,pending=false;
-  const snapshot=()=>JSON.stringify([form.elements.shipment_date.value,form.elements.client.value,form.elements.content.value,form.elements.order_date.value,form.elements.requester.value,form.elements.status.value]);
+  const snapshot=()=>JSON.stringify([form.elements.shipment_date.value,form.elements.client.value,form.elements.content.value,form.elements.order_date.value,form.elements.status.value]);
   let saved=snapshot();
   async function save(){
     if(busy){pending=true;return;}
@@ -35,7 +44,6 @@ document.querySelectorAll('[data-sample-form]').forEach(form=>{
       entry.querySelector('[data-sample-client-label]').textContent=result.client||'Nowy klient';
       entry.querySelector('[data-sample-date-label]').textContent=result.dateLabel;
       entry.querySelector('[data-sample-status-label]').textContent=result.status==='sent'?'Wysłane':'Do wysłania';
-      entry.querySelector('[data-sample-requester-label]').textContent=result.requester||'—';
       entry.dataset.search=(result.client+' '+JSON.parse(current)[2]).toLocaleLowerCase('pl-PL');filter();
       status.textContent='Zapisano';
     }catch(error){status.textContent=error.message||'Błąd zapisu';status.classList.add('save-error');}
