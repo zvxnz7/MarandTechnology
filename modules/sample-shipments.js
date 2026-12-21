@@ -21,23 +21,33 @@ function page(ctx){
   const rows=db.prepare('SELECT s.*,u.name author_name FROM sample_shipments s LEFT JOIN users u ON u.id=s.created_by ORDER BY coalesce(nullif(s.shipment_date,\'\'),s.order_date) DESC,s.id DESC').all();
   const csrf=e(req.session.csrf);
   const items=rows.map(r=>`<details class="panel padded sample-entry" data-sample-entry data-search="${e((r.client+' '+r.content).toLocaleLowerCase('pl-PL'))}" ${r.id===selected?'open':''}>
-    <summary><strong data-sample-date-label>${e(V.datepl(r.shipment_date||r.order_date)||'Brak daty')}</strong> · <span data-sample-client-label>${e(r.client||'Nowy klient')}</span> · <span data-sample-status-label>${r.status==='sent'?'Wysłane':'Do wysłania'}</span> <small class="muted"> · Autor: ${e(r.author_name||'—')}</small></summary>
+    <summary><strong data-sample-date-label>${e(V.datepl(r.shipment_date||r.order_date)||'Brak daty')}</strong> · <span data-sample-client-label>${e(r.client||'Nowy klient')}</span> <span class="badge ${r.status==='sent'?'approved':'submitted'}" data-sample-status-label>${r.status==='sent'?'Wysłano':'Do wysłania'}</span> <small class="muted"> · Autor: ${e(r.author_name||'—')}</small></summary>
     <form action="/sample-shipments/${r.id}" method="post" data-sample-form>
       <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="version" value="${r.version}">
       <div class="sample-meta"><label>Data zlecenia<input name="order_date" type="date" value="${e(r.order_date)}"></label>
       <label>Data wysyłki<input name="shipment_date" type="date" value="${e(r.shipment_date)}"></label>
       <label>Klient<input name="client" maxlength="250" value="${e(r.client)}" placeholder="Nazwa klienta"></label>
-      <label>Status<select name="status"><option value="pending" ${r.status==='pending'?'selected':''}>Do wysłania</option><option value="sent" ${r.status==='sent'?'selected':''}>Wysłane</option></select></label></div>
+      <label>Status<select name="status"><option value="pending" ${r.status==='pending'?'selected':''}>Do wysłania</option><option value="sent" ${r.status==='sent'?'selected':''}>Wysłano</option></select></label></div>
       <label>Co wysłaliśmy / symbole próbek<textarea name="content" rows="4" maxlength="20000" placeholder="Wpisz symbole próbek i uwagi">${e(r.content)}</textarea></label>
       <span class="muted" data-sample-status role="status">Zapisano</span>
     </form>
-    <form action="/sample-shipments/${r.id}/delete" method="post" data-sample-delete>
-      <input type="hidden" name="csrf" value="${csrf}"><button type="submit" class="link">Usuń wpis</button>
-    </form></details>`).join('');
-  const body=`<div class="pagehead"><div><span class="eyebrow">NOTATNIK</span><h1>Wysyłki próbek</h1></div>
-    <form method="post" action="/sample-shipments"><input type="hidden" name="csrf" value="${csrf}"><button class="primary">+ Nowa wysyłka</button></form></div>
-    <section class="panel padded"><label>Szukaj klienta lub symbolu<input type="search" data-sample-search placeholder="Wpisz co najmniej 2 znaki" autocomplete="off"></label></section>
-    <style>.sample-entry{margin-top:12px}.sample-entry summary{cursor:pointer}.sample-meta{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px}.sample-meta label:last-child{flex:1;min-width:180px}.sample-entry textarea{width:100%}.sample-entry [data-sample-delete]{margin-top:8px}.sample-entry .save-error{color:#b42318}</style>
+    <details class="sample-delete"><summary>Usuń wpis</summary>
+      <form action="/sample-shipments/${r.id}/delete" method="post">
+        <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="confirm_delete" value="1">
+        <span>Potwierdź usunięcie wpisu.</span> <a class="button" href="/sample-shipments?open=${r.id}">Anuluj</a> <button class="danger">Potwierdź usunięcie</button>
+      </form>
+    </details></details>`).join('');
+  const body=`<div class="pagehead"><div><span class="eyebrow">NOTATNIK</span><h1>Wysyłki próbek</h1></div></div>
+    <section class="panel padded sample-search"><label>Szukaj klienta lub symbolu<input type="search" data-sample-search placeholder="Wpisz co najmniej 2 znaki" autocomplete="off"></label>
+    <form method="post" action="/sample-shipments" class="sample-add"><input type="hidden" name="csrf" value="${csrf}"><button class="primary" aria-label="Nowa wysyłka" title="Nowa wysyłka">+</button></form></section>
+    <style>.sample-entry{margin-top:12px}.sample-entry summary{cursor:pointer}
+    .sample-search{display:flex;align-items:flex-end;gap:10px}.sample-search>label{flex:1;min-width:0}.sample-add{margin:0}.sample-add button{min-width:42px;height:42px;font-size:22px;padding:0}
+    .sample-entry[hidden],[data-sample-empty][hidden]{display:none!important}
+    .sample-meta{display:grid;grid-template-columns:repeat(2,minmax(145px,1fr)) minmax(180px,2fr) minmax(140px,1fr);align-items:end;gap:14px;margin:12px 0 16px}
+    .sample-meta label{display:grid;gap:6px;min-width:0;margin:0}.sample-meta input,.sample-meta select{width:100%;height:42px;min-width:0;margin:0;padding:8px 10px}
+    .sample-entry textarea{width:100%}.sample-delete{margin-top:8px;text-align:right}.sample-delete>summary{display:inline-block;color:#a82025;font-size:13px;font-weight:600}
+    .sample-delete>form{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}.sample-entry .save-error{color:#b42318}
+    @media(max-width:1050px){.sample-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:550px){.sample-meta{grid-template-columns:1fr}}</style>
     <div data-sample-list>${items||'<p class="muted">Brak wysyłek. Dodaj pierwszy wpis.</p>'}</div><p data-sample-empty hidden>Brak wyników.</p>
     ${req.user.role==='admin'?'<details class="panel padded"><summary>Import wpisów</summary><form method="post" enctype="multipart/form-data" action="/sample-shipments/import"><input type="hidden" name="csrf" value="'+csrf+'"><label>Plik JSON<input type="file" name="records_file" accept=".json,application/json"></label><label>Dane JSON<textarea name="records" rows="5"></textarea></label><button>Importuj wpisy</button></form></details>':''}
     <script defer src="/static/sample-shipments.js"></script>`;

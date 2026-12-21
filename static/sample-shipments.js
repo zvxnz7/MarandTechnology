@@ -1,4 +1,5 @@
 'use strict';
+(()=>{
 const search=document.querySelector('[data-sample-search]');
 const entries=[...document.querySelectorAll('[data-sample-entry]')];
 const normalize=s=>s.toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
@@ -12,6 +13,7 @@ function filter(){
   document.querySelector('[data-sample-empty]').hidden=q.length<2||visible>0;
 }
 search?.addEventListener('input',filter);
+search?.addEventListener('search',filter);
 document.querySelector('[data-sample-import-file]')?.addEventListener('change',async event=>{
   const file=event.target.files?.[0];if(!file)return;
   const target=event.target.form.elements.records;
@@ -43,7 +45,9 @@ document.querySelectorAll('[data-sample-form]').forEach(form=>{
       form.elements.version.value=result.version;saved=current;
       entry.querySelector('[data-sample-client-label]').textContent=result.client||'Nowy klient';
       entry.querySelector('[data-sample-date-label]').textContent=result.dateLabel;
-      entry.querySelector('[data-sample-status-label]').textContent=result.status==='sent'?'Wysłane':'Do wysłania';
+      const badge=entry.querySelector('[data-sample-status-label]');
+      badge.textContent=result.status==='sent'?'Wysłano':'Do wysłania';
+      badge.className='badge '+(result.status==='sent'?'approved':'submitted');
       entry.dataset.search=(result.client+' '+JSON.parse(current)[2]).toLocaleLowerCase('pl-PL');filter();
       status.textContent='Zapisano';
     }catch(error){status.textContent=error.message||'Błąd zapisu';status.classList.add('save-error');}
@@ -59,3 +63,4 @@ document.querySelectorAll('[data-sample-delete]').forEach(form=>form.addEventLis
     const confirmation=document.createElement('input');confirmation.type='hidden';confirmation.name='confirm_delete';confirmation.value='1';form.append(confirmation);form.submit();
   }
 }));
+})();
