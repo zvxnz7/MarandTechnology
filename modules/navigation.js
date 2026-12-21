@@ -32,6 +32,7 @@ const navigation = [
   { id: 'finishing', label: 'WYKAŃCZANIE', href: '/finishing/orders', children: [
     ...finishingLinks,
   ] },
+  { id: 'sample-shipments', label: 'Wysyłki próbek', href: '/sample-shipments' },
   { id: 'settings', label: 'USTAWIENIA', children: [
     { id: 'users', label: 'Użytkownicy i dostęp', href: '/admin/users', roles: ['admin'] },
     { id: 'libraries', label: 'Biblioteki', href: '/settings/libraries', roles: ['admin','approver'] },

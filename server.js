@@ -22,6 +22,7 @@ const Finishing = require('./modules/finishing');
 const FinishingCosting = require('./modules/finishing-costing');
 const MarandAI = require('./modules/marand-ai');
 const ArticleStudies = require('./modules/article-studies');
+const SampleShipments = require('./modules/sample-shipments');
 const Access = require('./modules/access-policy');
 const Accounts = require('./modules/accounts');
 const ArticleMerge = require('./modules/article-merge');
@@ -56,6 +57,7 @@ db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=15000;');
 require('./modules/database').migrate(db, DB_PATH);
 MarandAI.init(db);
 ArticleStudies.init(db);
+SampleShipments.init(db);
 Access.init(db);
 V.setNavigationDb(db);
 migrateDraftThreadCounts();
@@ -961,6 +963,7 @@ async function handle(req, res) {
     }
 
     const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
+    if(SampleShipments.handle(context)||res.writableEnded)return;
     if(Accounts.handle(context)||res.writableEnded)return;
     if(await ArticleMerge.handle(context)||res.writableEnded)return;
     if (p === '/archive' && req.method === 'GET') {
