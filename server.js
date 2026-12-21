@@ -493,14 +493,29 @@ function canEdit(user) { return user && ['technologist', 'approver', 'admin'].in
 function getFlashes(req) { return consumeFlashes(req.session); }
 async function readBody(req) {
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-  if (type !== 'application/x-www-form-urlencoded') fail(400, 'Nieprawidłowy format formularza.');
+  if (type !== 'application/x-www-form-urlencoded' && type !== 'multipart/form-data') fail(400, 'Nieprawidłowy format formularza.');
   let length = 0; const chunks = [];
   for await (const chunk of req) {
     length += chunk.length;
     if (length > MAX_BODY) fail(413, 'Formularz jest zbyt duży.');
     chunks.push(chunk);
   }
-  return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
+  const body=Buffer.concat(chunks).toString('utf8');
+  if(type==='multipart/form-data'){
+    const boundary=String(req.headers['content-type']).match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+    const marker=boundary?.[1]||boundary?.[2];
+    if(!marker||marker.length>200)fail(400,'Nieprawidłowy formularz pliku.');
+    const fields={};
+    for(const part of body.split('--'+marker).slice(1)){
+      const separator=part.indexOf('\r\n\r\n');
+      if(separator<0)continue;
+      const header=part.slice(0,separator),name=header.match(/name="(csrf|records|records_file)"/)?.[1];
+      if(name)fields[name]=part.slice(separator+4).replace(/\r\n$/,'');
+    }
+    if(fields.records_file)fields.records=fields.records_file;
+    return fields;
+  }
+  return Object.fromEntries(new URLSearchParams(body));
 }
 async function readImportBody(req) {
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();

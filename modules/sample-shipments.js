@@ -39,7 +39,7 @@ function page(ctx){
     <section class="panel padded"><label>Szukaj klienta lub symbolu<input type="search" data-sample-search placeholder="Wpisz co najmniej 2 znaki" autocomplete="off"></label></section>
     <style>.sample-entry{margin-top:12px}.sample-entry summary{cursor:pointer}.sample-meta{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px}.sample-meta label:last-child{flex:1;min-width:180px}.sample-entry textarea{width:100%}.sample-entry [data-sample-delete]{margin-top:8px}.sample-entry .save-error{color:#b42318}</style>
     <div data-sample-list>${items||'<p class="muted">Brak wysyłek. Dodaj pierwszy wpis.</p>'}</div><p data-sample-empty hidden>Brak wyników.</p>
-    ${req.user.role==='admin'?'<details class="panel padded"><summary>Import wpisów</summary><form method="post" action="/sample-shipments/import"><input type="hidden" name="csrf" value="'+csrf+'"><label>Plik JSON<input type="file" accept=".json,application/json" data-sample-import-file></label><label>Dane JSON<textarea name="records" rows="5"></textarea></label><button>Importuj wpisy</button></form></details>':''}
+    ${req.user.role==='admin'?'<details class="panel padded"><summary>Import wpisów</summary><form method="post" enctype="multipart/form-data" action="/sample-shipments/import"><input type="hidden" name="csrf" value="'+csrf+'"><label>Plik JSON<input type="file" name="records_file" accept=".json,application/json"></label><label>Dane JSON<textarea name="records" rows="5"></textarea></label><button>Importuj wpisy</button></form></details>':''}
     <script defer src="/static/sample-shipments.js"></script>`;
   send(req,res,200,V.layout({title:'Wysyłki próbek · Marand',user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),body}));
 }
