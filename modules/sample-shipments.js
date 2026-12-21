@@ -50,7 +50,7 @@ function page(ctx){
     @media(max-width:1050px){.sample-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:550px){.sample-meta{grid-template-columns:1fr}}</style>
     <div data-sample-list>${items||'<p class="muted">Brak wysyłek. Dodaj pierwszy wpis.</p>'}</div><p data-sample-empty hidden>Brak wyników.</p>
     ${req.user.role==='admin'?'<details class="panel padded"><summary>Import wpisów</summary><form method="post" enctype="multipart/form-data" action="/sample-shipments/import"><input type="hidden" name="csrf" value="'+csrf+'"><label>Plik JSON<input type="file" name="records_file" accept=".json,application/json"></label><label>Dane JSON<textarea name="records" rows="5"></textarea></label><button>Importuj wpisy</button></form></details>':''}
-    <script defer src="/static/sample-shipments.js"></script>`;
+    `;
   send(req,res,200,V.layout({title:'Wysyłki próbek · Marand',user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),body}));
 }
 function handle(ctx){
