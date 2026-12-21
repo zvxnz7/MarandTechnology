@@ -38,10 +38,10 @@ function page(ctx){
       </form>
     </details></details>`).join('');
   const body=`<div class="pagehead"><div><span class="eyebrow">NOTATNIK</span><h1>Wysyłki próbek</h1></div></div>
-    <section class="panel padded sample-search"><label>Szukaj klienta lub symbolu<input type="search" data-sample-search placeholder="Wpisz co najmniej 2 znaki" autocomplete="off"></label>
-    <form method="post" action="/sample-shipments" class="sample-add"><input type="hidden" name="csrf" value="${csrf}"><button class="primary" aria-label="Nowa wysyłka" title="Nowa wysyłka">+</button></form></section>
+    <section class="panel padded sample-search"><label>Szukaj klienta lub symbolu<input type="search" data-sample-search placeholder="Wpisz co najmniej 2 znaki" autocomplete="off"></label></section>
+    <form method="post" action="/sample-shipments" class="sample-add"><input type="hidden" name="csrf" value="${csrf}"><button class="primary" aria-label="Nowa wysyłka" title="Nowa wysyłka">+</button></form>
     <style>.sample-entry{margin-top:12px}.sample-entry summary{cursor:pointer}
-    .sample-search{display:flex;align-items:flex-end;gap:10px}.sample-search>label{flex:1;min-width:0}.sample-add{margin:0}.sample-add button{min-width:42px;height:42px;font-size:22px;padding:0}
+    .sample-add{margin:10px 0 0}.sample-add button{min-width:36px;height:36px;font-size:20px;padding:0}
     .sample-entry[hidden],[data-sample-empty][hidden]{display:none!important}
     .sample-meta{display:grid;grid-template-columns:repeat(2,minmax(145px,1fr)) minmax(180px,2fr) minmax(140px,1fr);align-items:end;gap:14px;margin:12px 0 16px}
     .sample-meta label{display:grid;gap:6px;min-width:0;margin:0}.sample-meta input,.sample-meta select{width:100%;height:42px;min-width:0;margin:0;padding:8px 10px}
