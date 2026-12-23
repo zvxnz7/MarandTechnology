@@ -13,18 +13,10 @@ function save(db,id,value){
  return true;
 }
 function handle(ctx){
- const {p,req,res,db,form,send,redirect,getFlashes}=ctx;
- if(p!=='/settings/start-appearance')return false;
- if(req.method==='GET'){
-  const V=require('../views'),selected=get(db,req.user.id).id,esc=V.esc;
-  const options=themes.map(t=>`<label class="appearance-option"><input type="radio" name="theme" value="${t.id}" ${selected===t.id?'checked':''}><span class="appearance-preview start-hero--${t.id}"><img src="${t.image}" alt=""></span><strong>${esc(t.label)}</strong><small>${esc(t.description)}</small></label>`).join('');
-  const body=`<div class="pagehead"><div><span class="eyebrow">USTAWIENIA</span><h1>Wygląd strony startowej</h1><p class="muted">Wybierz kolorystykę centrum operacyjnego dla swojego konta.</p></div></div><form method="post" action="/settings/start-appearance"><input type="hidden" name="csrf" value="${esc(req.session.csrf)}"><div class="appearance-options">${options}</div><div class="actions"><button class="primary">Zapisz wygląd</button></div></form>`;
-  send(req,res,200,V.layout({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),title:'Wygląd strony startowej · Marand',body}));return true;
- }
- if(req.method==='POST'){
-  if(!save(db,req.user.id,form.theme))return redirect(req,res,p,'Wybierz prawidłową kolorystykę.','error'),true;
-  redirect(req,res,p,'Zapisano wygląd strony startowej.');return true;
- }
- return false;
+ const {p,req,res,db,form,redirect}=ctx;
+ if(p!=='/account/start-appearance'||req.method!=='POST')return false;
+ const destination=ctx.returnPath||'/';
+ if(!save(db,req.user.id,form.theme))return redirect(req,res,destination,'Wybierz prawidłową kolorystykę.','error'),true;
+ redirect(req,res,destination,'Zapisano wygląd strony startowej.');return true;
 }
 module.exports={themes,theme,init,get,save,handle};

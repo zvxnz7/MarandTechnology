@@ -117,10 +117,11 @@ test('po zalogowaniu otwiera się strona startowa z modułami',async()=>{
 
 test('wygląd strony startowej zapisuje się osobno dla użytkownika',async()=>{
   const cookie=await loginAs('admin');
-  const page=await request(`${baseUrl}/settings/start-appearance`,{headers:{cookie}});
+  const page=await request(`${baseUrl}/`,{headers:{cookie}});
   assert.equal(page.status,200);
+  assert.match(page.text(),/class="user-menu"/);
   assert.match(page.text(),/Grafit i czerwień/);
-  const saved=await request(`${baseUrl}/settings/start-appearance`,{method:'POST',headers:{cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:hidden(page.text(),'csrf'),theme:'graphite'})});
+  const saved=await request(`${baseUrl}/account/start-appearance`,{method:'POST',headers:{cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:hidden(page.text(),'csrf'),theme:'graphite'})});
   assert.equal(saved.status,303);
   const home=await request(`${baseUrl}/`,{headers:{cookie}});
   assert.match(home.text(),/start-hero--graphite/);

@@ -175,7 +175,10 @@ function csrfForm(csrf, action, content, classes = '', target = '') {
 }
 function layout({ title = 'Marand · Technologia', user, csrf, body, flashes = [] }) {
   const notices = flashes.map(f => `<div class="notice ${esc(f.category || 'success')}" role="status">${esc(f.message)}</div>`).join('');
-  const userBox = user ? `<div class="user"><a href="/account">${esc(user.name)}</a>${csrfForm(csrf, '/logout', '<button class="link">Wyloguj</button>')}</div>` : '';
+  const appearance=require('./modules/start-appearance');
+  const currentTheme=appearance.theme(user?.startAppearance?.id).id;
+  const choices=()=>appearance.themes.map(t=>`<form method="post" action="/account/start-appearance">${hidden('csrf',csrf)}${hidden('theme',t.id)}<button class="theme-choice${t.id===currentTheme?' selected':''}" ${t.id===currentTheme?'aria-current="true"':''}><span class="theme-swatch theme-swatch--${t.id}" aria-hidden="true"></span>${esc(t.label)}${t.id===currentTheme?'<span class="theme-check">✓</span>':''}</button></form>`).join('');
+  const userBox = user ? `<div class="user"><details class="user-menu"><summary>${esc(user.name)} <span aria-hidden="true">⌄</span></summary><div class="user-menu-panel"><a class="user-account-link" href="/account">Moje konto</a><div class="user-menu-heading">Wygląd strony startowej</div>${choices()}${csrfForm(csrf, '/logout', '<button class="user-logout">Wyloguj</button>')}</div></details></div>` : '';
   const navItems = require('./modules/navigation');
   const finishingCounts = navItems.finishingCounts(navigationDb);
   const access=require('./modules/access-policy');

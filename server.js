@@ -158,7 +158,7 @@ function blank() {
   return { symbol: '', number: '', date: '', client: '', description: '', tech: {}, gb: [], raw: {}, raw_comments: '', finished_comments: '', finished: [], comments: '', stages: '', targets: {}, knitter_notes: '', sources: [] };
 }
 function parsePayload(row) { return JSON.parse(row.payload); }
-function getUser(id) { return Access.decorate(db,db.prepare('SELECT id,login,name,role,active FROM users WHERE id=? AND active=1').get(id)); }
+function getUser(id) { const user=Access.decorate(db,db.prepare('SELECT id,login,name,role,active FROM users WHERE id=? AND active=1').get(id));return user?{...user,startAppearance:StartAppearance.get(db,id)}:null; }
 function project(id) {
   const row = db.prepare('SELECT * FROM projects WHERE id=?').get(id);
   if (!row) fail(404, 'Nie znaleziono projektu.');
@@ -991,7 +991,7 @@ async function handle(req, res) {
 
     if(p==='/'&&req.method==='GET')return send(req,res,200,V.startPage({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),appearance:StartAppearance.get(db,req.user.id)}));
 
-    const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
+    const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,returnPath:safeErrorReturnPath(req),photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
     if(StartAppearance.handle(context)||res.writableEnded)return;
     if(SalesQuotes.handle(context)||res.writableEnded)return;
     if(SampleShipments.handle(context)||res.writableEnded)return;

@@ -40,7 +40,6 @@ const navigation = [
     { id: 'sales-quotes', label: 'Oferty cenowe', href: '/sales/quotes' },
   ] },
   { id: 'settings', label: 'USTAWIENIA', children: [
-    { id: 'start-appearance', label: 'Wygląd strony startowej', href: '/settings/start-appearance' },
     { id: 'users', label: 'Użytkownicy i dostęp', href: '/admin/users', roles: ['admin'] },
     { id: 'libraries', label: 'Biblioteki', href: '/settings/libraries', roles: ['admin','approver'] },
     { id: 'archive', label: 'Archiwum · 30 dni', href: '/archive' },
