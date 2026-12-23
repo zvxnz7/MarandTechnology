@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');
 const V=require('../views');
 const nav=require('../modules/navigation');
 const access=require('../modules/access-policy');
+const fs=require('node:fs');
+const path=require('node:path');
 
 test('strona startowa pokazuje wyłącznie dostępne moduły',()=>{
  const user={name:'Test',role:'approver',moduleAccess:['projects']};
@@ -22,4 +24,10 @@ test('zakładki produkcji zachowują wybór i uprawnienia',()=>{
  assert.match(tabs,/href="\/projects" class="selected"/);
  assert.match(tabs,/href="\/articles"/);
  assert.doesNotMatch(nav.productionTabs('/projects',{role:'approver',moduleAccess:['projects']}),/href="\/articles"/);
+});
+
+test('grafika strony startowej jest uwzględniona w paczce aktualizacji',()=>{
+ const builder=fs.readFileSync(path.join(__dirname,'../tools/build-release.js'),'utf8');
+ assert.match(builder,/'static\/knit-structure\.svg'/);
+ assert.ok(fs.existsSync(path.join(__dirname,'../static/knit-structure.svg')));
 });
