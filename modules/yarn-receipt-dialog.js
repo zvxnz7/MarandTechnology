@@ -3,7 +3,13 @@ const {randomUUID}=require('node:crypto');
 const Orders=require('./yarn-order-support');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(db,base,csrf,orders,today,initial={}){
- const open=orders.filter(o=>['open','partial'].includes(o.status)).map(o=>({id:o.id,number:o.number,yarn:o.yarn,supplier:o.supplier,price_value:o.price_value??String(o.price||'').match(/\d+(?:[.,]\d+)?/)?.[0]??'',currency:o.currency||String(o.price||'').match(/EUR|PLN|USD|GBP/i)?.[0]?.toUpperCase()||'EUR',schedule:o.schedule||[],orderedKg:o.orderedKg,receivedQty:Orders.receivedQty(db,o.id),receivedKg:Orders.receivedKg(db,o.id)}));
+ const ownerOptions=[];
+ const ownerKeys=new Set();
+ for(const value of ['Marand','Baltex',...(initial.owners||[])]){
+  const label=String(value||'').trim(),key=label.toLocaleLowerCase('pl');
+  if(label&&!ownerKeys.has(key)){ownerKeys.add(key);ownerOptions.push(label);}
+ }
+ const open=orders.filter(o=>['open','partial'].includes(o.status)).map(o=>({id:o.id,number:o.number,yarn:o.yarn,supplier:o.supplier,owner:o.owner||o.buyerCompany||'',price_value:o.price_value??String(o.price||'').match(/\d+(?:[.,]\d+)?/)?.[0]??'',currency:o.currency||String(o.price||'').match(/EUR|PLN|USD|GBP/i)?.[0]?.toUpperCase()||'EUR',schedule:o.schedule||[],orderedKg:o.orderedKg,receivedQty:Orders.receivedQty(db,o.id),receivedKg:Orders.receivedKg(db,o.id)}));
  const field=(label,name,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
  const select=(label,name,options)=>'<label>'+esc(label)+'<select name="'+name+'">'+options.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('')+'</select></label>';
  return '<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-receipt.js"></script>'+
@@ -12,7 +18,7 @@ function render(db,base,csrf,orders,today,initial={}){
  '<form method="post" action="'+base+'/receive" data-receipt-form><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="submission_token" value="'+randomUUID()+'">'+
  '<textarea hidden data-receipt-orders>'+esc(JSON.stringify(open))+'</textarea>'+
  '<div class="yw-receipt-fields">'+select('Zamówienie','order_id',[['','Bez zamówienia'],...open.map(o=>[o.id,o.number+' · '+o.supplier+' · '+o.yarn])])+field('Właściciel','owner','Marand','text','list="yw-receipt-owners" required')+
- '<datalist id="yw-receipt-owners"><option value="Marand"></option><option value="Baltex"></option>'+(initial.owners||[]).map(o=>'<option value="'+esc(o)+'"></option>').join('')+'</datalist></div>'+
+ '<datalist id="yw-receipt-owners">'+ownerOptions.map(o=>'<option value="'+esc(o)+'"></option>').join('')+'</datalist></div>'+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th data-ordered-head>Zamówiono</th><th>Przyjęto</th></tr></thead><tbody>'+
  '<tr><th>Dostawca</th><td data-ordered="supplier">—</td><td>'+field('Dostawca','supplier')+'</td></tr>'+
  '<tr><th>Przędza</th><td data-ordered="yarn">—</td><td>'+field('Przędza','yarn','','text','required')+'</td></tr>'+

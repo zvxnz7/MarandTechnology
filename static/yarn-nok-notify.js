@@ -9,6 +9,7 @@ async function refresh(){
   const {count}=await response.json();
   if(!Number.isInteger(count)||count<0)return;
   badge.textContent='NOK przędzy · '+count;badge.hidden=count===0;
+  document.querySelectorAll('[data-yarn-nok-bubble]').forEach(b=>{b.textContent=String(count);b.setAttribute('aria-label',count+' otwartych zgłoszeń NOK');});
  }catch{}
 }
 setInterval(refresh,30000);

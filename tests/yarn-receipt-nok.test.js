@@ -5,6 +5,20 @@ const {DatabaseSync}=require('node:sqlite');
 const Y=require('../modules/yarn-warehouse');
 const Nok=require('../modules/yarn-receipt-nok');
 const Orders=require('../modules/yarn-order-support');
+test('przyjęcie z zamówienia otrzymuje właściciela z danych zamawiającego',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);
+  const Dialog=require('../modules/yarn-receipt-dialog');
+  const html=Dialog.render(db,'/magazyn-przedzy','test',[{id:1,status:'open',number:'1/2026',buyerCompany:'Baltex'}],'2026-12-23');
+  assert.match(html,/&quot;owner&quot;:&quot;Baltex&quot;/);
+ }finally{db.close();}
+});
+test('lista właścicieli nie powiela nazw domyślnych ani różniących się wielkością liter',()=>{
+ const Dialog=require('../modules/yarn-receipt-dialog');
+ const html=Dialog.render(null,'/magazyn-przedzy','test',[],'2026-12-23',{owners:['Marand','Baltex',' marand ','BALTEX','Klient','klient']});
+ const options=html.match(/<datalist id="yw-receipt-owners">([\s\S]*?)<\/datalist>/)[1];
+ assert.deepEqual([...options.matchAll(/<option value="([^"]*)"/g)].map(m=>m[1]),['Marand','Baltex','Klient']);
+});
 test('różnica ceny tworzy jedno NOK dla zamawiającego, bez blokowania stanu',()=>{
  const db=new DatabaseSync(':memory:');try{
   db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT); INSERT INTO users VALUES(1,'Zamawiający'),(2,'Magazyn'),(3,'Inny')");

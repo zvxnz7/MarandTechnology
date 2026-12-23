@@ -20,6 +20,7 @@ function setNok(open){
 function cell(name,value){dialog.querySelector('[data-ordered="'+name+'"]').textContent=value??'—';}
 function fillOrder(){
  const o=order(),s=o?.schedule?.[0],kind=packageKind(s?.kind)||'beam';
+ el('owner').value=o?.owner||((dialog.dataset.initialOwner!=='all'&&dialog.dataset.initialOwner)||'Marand');
  for(const name of ['supplier','yarn','price_value'])el(name).value=o?.[name]??'';
  el('currency').value=o?.currency||'EUR';el('kind').value=kind;
  el('size').value=s?.size||'';el('threads').value='';el('meters').value='';
