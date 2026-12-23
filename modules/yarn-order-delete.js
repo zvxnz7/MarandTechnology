@@ -40,7 +40,7 @@ function confirmation(order,base,csrf){
  <p><label><input type="checkbox" name="confirm" value="1" required> Potwierdzam trwałe usunięcie zamówienia.</label></p>
  <div class="actions"><a class="button" href="${base}?tab=orders">Wróć</a><button class="primary">Usuń zamówienie</button></div></form></section>`;
 }
-function remove(db,id,user,storage,audit){
+function remove(db,id,user,storage,audit,pdfRoot=path.join(storage,'zamowienia-przedzy')){
  const originals=[];
  db.exec('BEGIN IMMEDIATE');
  try{
@@ -50,11 +50,11 @@ function remove(db,id,user,storage,audit){
   const [n,year]=o.number.split('/');
   if(/^\d+$/.test(n)&&/^\d{4}$/.test(year||'')){
    const free=released(db,year);free.add(Number(n));saveReleased(db,year,free);
-   const dir=path.join(storage,'zamowienia-przedzy',year),prefix=n+'-'+year;
+   const dir=path.join(pdfRoot,year),prefix=n+'-'+year;
    if(fs.existsSync(dir)){
     const files=fs.readdirSync(dir).filter(f=>f===prefix+'.pdf'||(f.startsWith(prefix+'-korekta-')&&/^\d+\.pdf$/.test(f.slice((prefix+'-korekta-').length))));
     if(files.length){
-     const archive=path.join(storage,'zamowienia-przedzy','usuniete',year,id+'-'+Date.now());
+     const archive=path.join(pdfRoot,'usuniete',year,id+'-'+Date.now());
      fs.mkdirSync(archive,{recursive:true});
      for(const f of files){const original=path.join(dir,f);fs.copyFileSync(original,path.join(archive,f));originals.push(original);}
     }

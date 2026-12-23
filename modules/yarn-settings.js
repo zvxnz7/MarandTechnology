@@ -1,5 +1,6 @@
 'use strict';
 const O=require('./yarn-order-support');
+const PdfStorage=require('./yarn-pdf-storage');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const field=(label,key,value='',type='text')=>
  `<label>${esc(label)}<input type="${type}" name="${key}" value="${esc(value)}"></label>`;
@@ -14,8 +15,9 @@ function sources(db){
  const hidden=new Set(db.prepare('SELECT key FROM yw_hidden_yarn_sources').all().map(r=>r.key));
  return [...names.entries()].filter(([key])=>!hidden.has(key)).map(([,label])=>label).sort((a,b)=>a.localeCompare(b,'pl'));
 }
-function render(db,base,csrf,section){
+function render(db,base,csrf,section,admin=false,pdfRoot=''){
  const tabs=[['suppliers','Dostawcy'],['delivery','Dane zamawiającego i dostawy'],['yarns','Przędze wzorcowe']];
+ if(admin)tabs.push(['pdf','Folder PDF']);
  const nav=`<nav class="module-tabs">${tabs.map(([k,l])=>`<a class="${section===k?'selected':''}" href="${base}?tab=settings&amp;section=${k}">${l}</a>`).join('')}</nav>`;
  const form=(action,body,label)=>`<form class="yw-form" method="post" action="${base}/settings">`+
   `<input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="action" value="${action}">${body}<button class="primary">${label}</button></form>`;
@@ -26,6 +28,9 @@ function render(db,base,csrf,section){
   body=`<section class="panel padded"><h2>Dodaj dostawcę</h2>${form('supplier',supplierFields({}),'Dodaj')}</section>`
    +db.prepare('SELECT * FROM yw_suppliers WHERE active=1 ORDER BY name').all().map(s=>`<details class="panel padded"><summary>${esc(s.name)}</summary>${form('supplier',`<input type="hidden" name="id" value="${s.id}">`+supplierFields(s),'Zapisz')}<details><summary>Usuń dostawcę</summary><p>Dostawca zniknie z listy wyboru. Wcześniejsze zamówienia pozostaną bez zmian.</p>${supplierAction(s,'remove-supplier','Potwierdź usunięcie')}</details></details>`).join('')
    +`<details class="panel padded"><summary>Usunięci dostawcy</summary>${db.prepare('SELECT * FROM yw_suppliers WHERE active=0 ORDER BY name').all().map(s=>`<div><strong>${esc(s.name)}</strong>${supplierAction(s,'restore-supplier','Przywróć')}</div>`).join('')||'<p>Brak usuniętych dostawców.</p>'}</details>`;
+ }else if(section==='pdf'&&admin){
+  const current=PdfStorage.configured(db);
+  body=`<section class="panel padded"><h2>Folder zamówień PDF</h2><p>Obecny folder na serwerze: <strong>${esc(pdfRoot)}</strong></p><p>Program tworzy podfoldery według roku. Folder musi być dostępny dla konta uruchamiającego aplikację.</p>${form('pdf-folder',field('Ścieżka folderu na serwerze','folder',current),'Sprawdź i zapisz')}</section>`;
  }else if(section==='delivery'){
   const d=O.profile(db);
   body=`<section class="panel padded"><h2>Domyślne dane na zamówieniu</h2>${form('profile',

@@ -5,8 +5,9 @@ const PDF=require('./yarn-order-pdf');
 const Orders=require('./yarn-order-support');
 const Settings=require('./yarn-settings');
 const Delete=require('./yarn-order-delete');
+const PdfStorage=require('./yarn-pdf-storage');
 const storage=new WeakMap();
-function savePdf(db,o){const year=String(o.number).split('/')[1],dir=path.join(storage.get(db),'zamowienia-przedzy',/^\d{4}$/.test(year||'')?year:'archiwum');fs.mkdirSync(dir,{recursive:true});const name=String(o.number).replace(/[^0-9]/g,'-')+'.pdf';const file=path.join(dir,name);fs.writeFileSync(file,PDF.create({...Orders.profile(db),...o}));return file;}
+function savePdf(db,o){const year=String(o.number).split('/')[1],dir=path.join(PdfStorage.root(db,storage.get(db)),/^\d{4}$/.test(year||'')?year:'archiwum');fs.mkdirSync(dir,{recursive:true});const name=String(o.number).replace(/[^0-9]/g,'-')+'.pdf';const file=path.join(dir,name);fs.writeFileSync(file,PDF.create({...Orders.profile(db),...o}));return file;}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date());
 const error=m=>{throw Object.assign(new Error(m),{status:400});};
@@ -99,10 +100,15 @@ function handle(ctx){
   if(p===base+'/delete-order'){
    if(req.user.role!=='admin')fail(403,'Usuwanie zamówień jest dostępne tylko dla administratora.');
    if(form.confirm!=='1')error('Potwierdź usunięcie zamówienia.');
-   Delete.remove(db,Number(form.id),user,storage.get(db),audit);
+   Delete.remove(db,Number(form.id),user,storage.get(db),audit,PdfStorage.root(db,storage.get(db)));
    return redirect(req,res,base+'?tab=orders','Usunięto zamówienie. Numer zwolniono.'),true;
   }
   if(p===base+'/settings'){
+   if(form.action==='pdf-folder'){
+    if(req.user.role!=='admin')fail(403,'Zmiana folderu jest dostępna tylko dla administratora.');
+    PdfStorage.save(db,form.folder);
+    return redirect(req,res,base+'?tab=settings&section=pdf','Zapisano folder PDF.'),true;
+   }
    const section=Settings.save(db,form);
    return redirect(req,res,base+'?tab=settings&section='+section,'Zapisano ustawienia.'),true;
   }
@@ -231,7 +237,7 @@ function handle(ctx){
   content=`<p>Nowe dostawy dodaj przez przyjęcie w stanach.</p><a class="button" href="${base}?tab=stock">Stany / przyjęcie</a>`+table(['Data','Dostawca','Przędza','LOT','Szt.','Kg','WZ','Status',''],db.prepare("SELECT * FROM yw_deliveries ORDER BY coalesce(json_extract(data,'$.date'),'') DESC,id DESC").all().map(d=>{const a=JSON.parse(d.data);return `<tr>${[a.date,a.supplier,a.yarn,a.lot,a.qty||a.quantity,a.kg?fmt(a.kg):'',a.wz,d.review+(a.differences?.length?' · '+a.differences.join('; '):'')].map(v=>`<td>${esc(v)}</td>`).join('')}<td>${d.review==='Do sprawdzenia'?post('review',`<input type="hidden" name="id" value="${d.id}">`,'Potwierdź'):''}</td></tr>`;}));
  }else if(tab==='settings'){
   const section=url.searchParams.get('section')||'suppliers';
-  content=Settings.render(db,base,csrf,['suppliers','delivery','yarns','links'].includes(section)?section:'suppliers');
+  content=Settings.render(db,base,csrf,['suppliers','delivery','yarns','links'].includes(section)||section==='pdf'&&req.user.role==='admin'?section:'suppliers',req.user.role==='admin',PdfStorage.root(db,storage.get(db)));
  }else if(tab==='history'){
   const section=url.searchParams.get('section')||'Snucie';
   content=`<div class="yw-tabs">${['Snucie','Osnowy','Kopia arkusza Poliamid','Kopia arkusza Poliester','Arkusz3','Powtórzone numery zamówień'].map(s=>`<a class="button" href="${base}?tab=history&amp;section=${encodeURIComponent(s)}">${esc(s)}</a>`).join('')}</div>`
