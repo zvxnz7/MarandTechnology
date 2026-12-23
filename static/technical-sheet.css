@@ -50,3 +50,4 @@ h2{font-size:11pt;margin:0;background:#595959;color:white;padding:2mm 3mm;font-w
  .sheet-row strong,.sheet-row div,.sheet-metric>*,.sheet-extra,.sheet-blank{padding:1mm 2mm}
  section{margin-bottom:3mm}
 }
+.sheet-custom-entry{display:block;position:relative}.sheet-custom-remove{position:absolute;right:-27px;top:0;bottom:0;padding:0 6px;border:0;border-radius:4px}
