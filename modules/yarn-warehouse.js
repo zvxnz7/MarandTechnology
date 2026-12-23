@@ -3,6 +3,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const PDF=require('./yarn-order-pdf');
 const Orders=require('./yarn-order-support');
+const Settings=require('./yarn-settings');
+const Delete=require('./yarn-order-delete');
 const storage=new WeakMap();
 function savePdf(db,o){const year=String(o.number).split('/')[1],dir=path.join(storage.get(db),'zamowienia-przedzy',/^\d{4}$/.test(year||'')?year:'archiwum');fs.mkdirSync(dir,{recursive:true});const name=String(o.number).replace(/[^0-9]/g,'-')+(o.correction?'-korekta-'+Number(o.correction):'')+'.pdf';const file=path.join(dir,name);fs.writeFileSync(file,PDF.create({...Orders.profile(db),...o}));return file;}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -42,7 +44,7 @@ function importSeed(db,seed){
 function stocks(db){
  return db.prepare(`SELECT s.*,s.qty+coalesce(sum(CASE WHEN m.cancelled=0 THEN CASE WHEN m.type='wydanie' THEN -m.qty ELSE m.qty END ELSE 0 END),0) available_qty,
  s.kg+coalesce(sum(CASE WHEN m.cancelled=0 THEN CASE WHEN m.type='wydanie' THEN -m.kg ELSE m.kg END ELSE 0 END),0) available_kg
- FROM yw_stock s LEFT JOIN yw_moves m ON m.stock_id=s.id GROUP BY s.id ORDER BY s.id`).all().map(s=>{const d=JSON.parse(s.data);return {...d,...s,yarn:Orders.yarnLabel(d.yarn)};});
+ FROM yw_stock s LEFT JOIN yw_moves m ON m.stock_id=s.id GROUP BY s.id ORDER BY s.id`).all().map(s=>{const d=JSON.parse(s.data);return {...d,...s,yarn_source:d.yarn,yarn:Orders.findYarn(db,d.yarn)?.label||Orders.yarnLabel(d.yarn)};});
 }
 function audit(db,entity,id,action,previous,user){
  db.prepare('INSERT INTO yw_audit(entity,entity_id,action,previous,user_id,at) VALUES(?,?,?,?,?,?)').run(entity,id,action,JSON.stringify(previous||{}),user||null,new Date().toISOString());
@@ -95,6 +97,16 @@ function handle(ctx){
  const base='/magazyn-przedzy',csrf=req.session.csrf,user=req.user.id;
  const post=(action,body,label)=>`<form method="post" action="${base}/${action}" class="yw-form"><input type="hidden" name="csrf" value="${esc(csrf)}">${body}<button class="button">${esc(label)}</button></form>`;
  if(req.method==='POST'){
+  if(p===base+'/delete-order'){
+   if(req.user.role!=='admin')fail(403,'Usuwanie zamówień jest dostępne tylko dla administratora.');
+   if(form.confirm!=='1')error('Potwierdź usunięcie zamówienia.');
+   Delete.remove(db,Number(form.id),user,storage.get(db),audit);
+   return redirect(req,res,base+'?tab=orders','Usunięto zamówienie. Numer wrócił do puli.'),true;
+  }
+  if(p===base+'/settings'){
+   const section=Settings.save(db,form);
+   return redirect(req,res,base+'?tab=settings&section='+section,'Zapisano ustawienia.'),true;
+  }
   if(p===base+'/yarn'){
    if(!String(form.yarn||'').trim())error('Podaj nazwę przędzy.');
    const yarn=Orders.addYarn(db,form.yarn);send(req,res,200,JSON.stringify(yarn),'application/json; charset=utf-8');return true;
@@ -112,9 +124,7 @@ function handle(ctx){
      const status=old.status==='received'||Orders.complete(db,id,next)?'received':'open';
      db.prepare('UPDATE yw_orders SET data=?,status=? WHERE id=?').run(JSON.stringify(next),status,id);saved={...next,number:old.number};
     }else{
-     const year=today().slice(0,4);let n=1;
-     for(const row of db.prepare('SELECT number FROM yw_orders').all()){const m=row.number.match(/^(\d+)\/(\d{4})$/);if(m&&m[2]===year)n=Math.max(n,Number(m[1])+1);}
-     const num=n+'/'+year;data.date=today();db.prepare("INSERT INTO yw_orders(number,data,status) VALUES(?,?,'open')").run(num,JSON.stringify(data));saved={...data,number:num};
+     const num=Delete.nextNumber(db,today().slice(0,4));data.date=today();db.prepare("INSERT INTO yw_orders(id,number,data,status) VALUES(?,?,?,'open')").run(Delete.nextId(db),num,JSON.stringify(data));saved={...data,number:num};
     }
     Orders.addSupplier(db,data);
     if(form.save_profile==='1'){Orders.saveProfile(db,data);Orders.saveBuyer(db,user,data);}
@@ -184,7 +194,7 @@ function handle(ctx){
   const file=savePdf(db,{...o,generatedBy:require('./attribution').initials(req.user.name)});
   send(req,res,200,fs.readFileSync(file),'application/pdf',{'Content-Disposition':'inline; filename="'+path.basename(file)+'"'});return true;
  }
- const tabs=[['stock','Stany'],['orders','Zamówienia'],['deliveries','Dostawy'],['moves','Snucie / Osnowy'],['history','Archiwum']];
+ const tabs=[['stock','Stany'],['orders','Zamówienia'],['deliveries','Dostawy'],['moves','Snucie / Osnowy'],['history','Archiwum'],['settings','Ustawienia']];
  const nav=`<nav class="module-tabs" aria-label="Magazyn przędzy">${tabs.map(([k,l])=>`<a class="${tab===k?'selected':''}" ${tab===k?'aria-current="page"':''} href="${base}?tab=${k}">${l}</a>`).join('')}</nav>`;
  const table=(headers,rows)=>`<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}">Brak wpisów</td></tr>`}</tbody></table></div>`;
  const tr=values=>`<tr>${values.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
@@ -204,7 +214,12 @@ function handle(ctx){
   +table(['Przędza','Dostawca','Właściciel','LOT','Szt.','Rodzaj','Kg / szt.','Kg razem','Nici / rozmiar / metry','Data','Miejsce','Uwagi'],available.map(s=>`<tr data-yw-row data-owner="${esc(s.owner)}" data-family="${esc(familyOf(s.yarn))}" data-yarn="${esc(s.yarn)}" data-search="${esc([s.yarn,s.supplier,s.lot,s.location,s.note].join(' '))}" data-kind="${esc(s.kind)}" data-qty="${s.available_qty}" data-kg="${s.available_kg}" ${filtered.includes(s)?'':'hidden'}>${[s.yarn,s.supplier,s.owner,s.lot,s.available_qty,s.kind,fmt(s.available_kg/s.available_qty),fmt(s.available_kg),[s.threads,s.size,s.meters].filter(Boolean).join(' / '),s.date,s.location,s.note].map(v=>`<td>${esc(v)}</td>`).join('')}<td><details><summary>Popraw przyjęcie</summary><p>Korekta pierwotnego przyjęcia.</p>${post('edit-stock',`<input type="hidden" name="id" value="${s.id}">`+field('Przędza','yarn',s.yarn)+field('Dostawca','supplier',s.supplier)+field('Właściciel','owner',s.owner)+field('LOT','lot',s.lot)+field('Rodzaj','kind',s.kind)+field('Pierwotna liczba sztuk','qty',s.qty,'number')+field('Pierwotne kg','kg',s.kg,'number','step="any"')+field('Data','date',s.date,'date')+field('Miejsce','location',s.location)+field('Nici','threads',s.threads)+field('Rozmiar','size',s.size)+field('Metry','meters',s.meters)+field('Uwagi','note',s.note),'Zapisz')}</details></td></tr>`))
 
  }else if(tab==='orders'){
-  content=Orders.render(db,orders,base,csrf,req.user);
+  const deleting=url.searchParams.get('delete-order');
+  if(deleting!==null){
+   if(req.user.role!=='admin')fail(403,'Usuwanie zamówień jest dostępne tylko dla administratora.');
+   const order=orders.find(o=>o.id===Number(deleting));if(!order)error('Nie znaleziono zamówienia.');
+   content=Delete.confirmation(order,base,csrf);
+  }else content=Orders.render(db,orders,base,csrf,req.user);
  }else if(tab==='moves'){
   const moves=db.prepare('SELECT m.*,s.data FROM yw_moves m JOIN yw_stock s ON s.id=m.stock_id ORDER BY m.date DESC,m.id DESC').all();
   content=`<details class="panel padded"><summary>Wydanie do snucia / na maszynę</summary>${post('move','<input type="hidden" name="type" value="wydanie">'+select('Właściciel','owner_filter',[['Marand','Marand'],['Baltex','Baltex']])+ `<label>Partia / dostawca<select name="stock_id" data-yw-parties>${available.map(s=>`<option value="${s.id}" data-owner="${esc(s.owner)}" data-kind="${esc(s.kind)}" data-qty="${s.available_qty}" data-kg="${s.available_kg}" ${s.owner==='Marand'?'':'hidden disabled'}>${esc([s.supplier,s.yarn,s.lot,s.size,s.meters?s.meters+' m':'',s.available_qty+' szt.',s.location].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>`+field('Sztuki','qty','','number','min="1"')+field('Rzeczywiste kg','kg','','number','step="any" min="0"')+field('Data','date',today(),'date')+select('Rodzaj wydania','purpose',[['Snucie','Snucie'],['Osnowy','Osnowy na maszynę']])+field('Przeznaczenie','destination')+field('Uwagi','note'),'Wydaj')}</details>
@@ -213,11 +228,14 @@ function handle(ctx){
   content+=`<details class="panel padded"><summary>Wydanie tarczówek na maszynę</summary><p>Wybierz partię w formularzu wydania i wpisz przeznaczenie ręcznie.</p></details>`;
  }else if(tab==='deliveries'){
   content=`<p>Nowe dostawy dodaj przez przyjęcie w stanach.</p><a class="button" href="${base}?tab=stock">Stany / przyjęcie</a>`+table(['Data','Dostawca','Przędza','LOT','Szt.','Kg','WZ','Status',''],db.prepare("SELECT * FROM yw_deliveries ORDER BY coalesce(json_extract(data,'$.date'),'') DESC,id DESC").all().map(d=>{const a=JSON.parse(d.data);return `<tr>${[a.date,a.supplier,a.yarn,a.lot,a.qty||a.quantity,a.kg?fmt(a.kg):'',a.wz,d.review+(a.differences?.length?' · '+a.differences.join('; '):'')].map(v=>`<td>${esc(v)}</td>`).join('')}<td>${d.review==='Do sprawdzenia'?post('review',`<input type="hidden" name="id" value="${d.id}">`,'Potwierdź'):''}</td></tr>`;}));
+ }else if(tab==='settings'){
+  const section=url.searchParams.get('section')||'suppliers';
+  content=Settings.render(db,base,csrf,['suppliers','delivery','yarns','links'].includes(section)?section:'suppliers');
  }else if(tab==='history'){
   const section=url.searchParams.get('section')||'Snucie';
   content=`<div class="yw-tabs">${['Snucie','Osnowy','Kopia arkusza Poliamid','Kopia arkusza Poliester','Arkusz3','Powtórzone numery zamówień'].map(s=>`<a class="button" href="${base}?tab=history&amp;section=${encodeURIComponent(s)}">${esc(s)}</a>`).join('')}</div>`
   +table(['Wiersz źródłowy / dane'],db.prepare('SELECT data FROM yw_history WHERE section=? ORDER BY id DESC').all(section).map(h=>tr([Object.values(JSON.parse(h.data)).join(' · ')])));
  }
- send(req,res,200,V.layout({title:'Magazyn przędzy',user:req.user,csrf,flashes:ctx.getFlashes(req),body:`<script defer src="/static/yarn-import.js"></script><style>[data-yw-row][hidden]{display:none!important}.yw-module .yw-list{width:100%;border-collapse:collapse;text-align:left}.yw-module .yw-list th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#747a80;background:#fafbfc;font-weight:600;padding:12px;border:0;border-bottom:1px solid var(--line)}.yw-module .yw-list td{padding:12px;font-size:13px;vertical-align:top;border:0;border-bottom:1px solid #eee;max-width:260px;overflow-wrap:anywhere}.yw-module .yw-list tr:last-child td{border-bottom:0}.yw-tabs,.yw-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}.yw-form label{display:flex;flex-direction:column;gap:4px}.yw-form input,.yw-form select{max-width:260px;padding:8px}.yw-tabs .button{margin:0}details.panel{margin:14px 0}details summary{cursor:pointer}</style><div class="yw-module">${nav}<div class="pagehead"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h1>${esc(({stock:"Stany przędzy",orders:"Zamówienia przędzy",deliveries:"Dostawy przędzy",moves:"Snucie / Osnowy",history:"Archiwum"})[tab]||"Stany przędzy")}</h1></div></div>${req.user.role==='admin'&&!all.length&&!orders.length?`<details class="panel padded"><summary>Import danych początkowych</summary><p>Wybierz przygotowany plik JSON magazynu przędzy.</p><form method="post" action="${base}/import" class="yw-form"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="file" accept=".json,application/json" data-yarn-import><textarea name="seed" hidden required></textarea><button class="button">Importuj</button></form></details>`:''}${content}</div>`}));return true;
+ send(req,res,200,V.layout({title:'Magazyn przędzy',user:req.user,csrf,flashes:ctx.getFlashes(req),body:`<script defer src="/static/yarn-import.js"></script><style>[data-yw-row][hidden]{display:none!important}.yw-module .yw-list{width:100%;border-collapse:collapse;text-align:left}.yw-module .yw-list th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#747a80;background:#fafbfc;font-weight:600;padding:12px;border:0;border-bottom:1px solid var(--line)}.yw-module .yw-list td{padding:12px;font-size:13px;vertical-align:top;border:0;border-bottom:1px solid #eee;max-width:260px;overflow-wrap:anywhere}.yw-module .yw-list tr:last-child td{border-bottom:0}.yw-tabs,.yw-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}.yw-form label{display:flex;flex-direction:column;gap:4px}.yw-form input,.yw-form select{max-width:260px;padding:8px}.yw-tabs .button{margin:0}details.panel{margin:14px 0}details summary{cursor:pointer}</style><div class="yw-module">${nav}<div class="pagehead"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h1>${esc(({stock:"Stany przędzy",orders:"Zamówienia przędzy",deliveries:"Dostawy przędzy",moves:"Snucie / Osnowy",history:"Archiwum",settings:"Ustawienia magazynu przędzy"})[tab]||"Stany przędzy")}</h1></div></div>${req.user.role==='admin'&&!all.length&&!orders.length?`<details class="panel padded"><summary>Import danych początkowych</summary><p>Wybierz przygotowany plik JSON magazynu przędzy.</p><form method="post" action="${base}/import" class="yw-form"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="file" accept=".json,application/json" data-yarn-import><textarea name="seed" hidden required></textarea><button class="button">Importuj</button></form></details>`:''}${content}</div>`}));return true;
 }
 module.exports={init,importSeed,handle,stocks,move,receive};

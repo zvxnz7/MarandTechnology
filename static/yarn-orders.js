@@ -41,16 +41,6 @@ form.elements.namedItem('supplier').addEventListener('input',()=>{
  if(supplier)for(const k of ['contact','address','phone','email','tax'])form.elements.namedItem(k).value=supplier[k]||'';
 });
 form.elements.namedItem('yarn').addEventListener('input',e=>e.target.setCustomValidity(''));
-dialog.querySelector('[data-yw-profile-file]').addEventListener('change',async e=>{
- const input=e.target,message=dialog.querySelector('[data-yw-profile-message]');if(!input.files[0])return;
- try{
-  const data=JSON.parse(await input.files[0].text());
-  const keys=['buyerCompany','buyerAddress','buyerPhone','buyerEmail','buyerTax','deliveryName','deliveryAddress','deliveryContact','deliveryHours'];
-  for(const key of keys)if(typeof data[key]==='string')form.elements.namedItem(key).value=data[key];
-  form.elements.namedItem('save_profile').checked=true;message.textContent='Wczytano dane. Zostaną zapamiętane po zapisaniu zamówienia.';
- }catch{message.textContent='Nieprawidłowy plik danych JSON.';}
- input.value='';
-});
 form.addEventListener('submit',e=>{
  const yarn=form.elements.namedItem('yarn'),list=document.getElementById('yw-yarns');
  if(![...list.options].some(o=>yarnKey(o.value)===yarnKey(yarn.value))){e.preventDefault();yarn.setCustomValidity('Dodaj tę przędzę do kartoteki przyciskiem „+ Nowa przędza”.');yarn.reportValidity();return;}
