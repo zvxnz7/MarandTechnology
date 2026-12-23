@@ -108,7 +108,7 @@ test('po zalogowaniu otwiera się strona startowa z modułami',async()=>{
   const cookie=await loginAs('admin');
   const response=await request(`${baseUrl}/`,{headers:{cookie}});
   assert.equal(response.status,200);
-  assert.match(response.text(),/Centrum operacyjne/);
+  assert.match(response.text(),/Platforma MarandTech/);
   assert.match(response.text(),/start-grid/);
   const production=await request(`${baseUrl}/articles`,{headers:{cookie}});
   assert.equal(production.status,200);
