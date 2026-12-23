@@ -8,6 +8,32 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('kg i tekstowe ETA są opcjonalne w zamówieniu',()=>{
+ const base={supplier:'KSO',yarn:'PA 22f1',price_value:'3,20',currency:'EUR'};
+ const schedule=[{kind:'tarczówki',packages:10,kg:'',eta:'w połowie stycznia'},{kind:'tarczówki',packages:2,kg:'',eta:''}];
+ const order=O.parseOrder({...base,schedule:JSON.stringify(schedule)});
+ assert.equal(order.orderedKg,null);
+ assert.equal(order.schedule[0].eta,'w połowie stycznia');
+ assert.equal(order.schedule[1].eta,'');
+ assert.doesNotMatch(order.quantity,/null|0 kg/);
+ assert.ok(require('../modules/yarn-order-pdf').create({...order,number:'1/2026',date:'2026-12-01'}).length);
+ assert.throws(()=>O.parseOrder({...base,schedule:JSON.stringify([{...schedule[0],kg:'abc'}])}),/wagę/);
+});
+test('lista zamówień pokazuje najnowsze niezależnie od statusu i udostępnia filtry',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);O.addYarn(db,'PA 22f1');
+  const orders=[
+   {id:3,number:'3/2026',date:'01.12.2026',status:'open',yarn:'PA 22f1',supplier:'KSO'},
+   {id:1,number:'1/2026',date:'2026-12-20',status:'received',yarn:'PA 22f1',supplier:'KSO'},
+   {id:2,number:'2/2026',date:'2026-12-20',status:'partial',yarn:'PA 22f1',supplier:'KSO'}
+  ];
+  const html=O.render(db,orders,'/magazyn-przedzy','x',{id:1,name:'Test'});
+  assert.ok(html.indexOf('<strong>2/2026</strong>')<html.indexOf('<strong>1/2026</strong>'));
+  assert.ok(html.indexOf('<strong>1/2026</strong>')<html.indexOf('<strong>3/2026</strong>'));
+  for(const key of ['yarn','status','supplier'])assert.ok(html.includes('data-yw-order-filter="'+key+'"'));
+  assert.ok(html.includes('data-yw-no-results'));
+ }finally{db.close();}
+});
 test('kartoteka wzorcowa łączy nazwy bez zmiany danych źródłowych',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);

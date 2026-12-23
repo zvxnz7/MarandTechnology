@@ -1,5 +1,23 @@
 (()=>{
 'use strict';
+const filters=[...document.querySelectorAll('[data-yw-order-filter]')];
+if(filters.length){
+ const rows=[...document.querySelectorAll('[data-yw-order-row]')];
+ const empty=document.querySelector('[data-yw-no-results]');
+ function applyFilters(){
+  let visible=0;
+  for(const row of rows){
+   const show=filters.every(f=>!f.value||row.dataset[f.dataset.ywOrderFilter]===f.value);
+   row.hidden=!show;if(show)visible++;
+  }
+  if(empty)empty.hidden=visible>0;
+ }
+ filters.forEach(f=>f.addEventListener('change',applyFilters));
+ document.querySelector('[data-yw-clear-filters]')?.addEventListener('click',()=>{
+  filters.forEach(f=>{f.value='';});applyFilters();
+ });
+ applyFilters();
+}
 const dialog=document.querySelector('[data-yw-order-dialog]');if(!dialog)return;
 const form=dialog.querySelector('[data-yw-order-form]'),defaults=JSON.parse(dialog.querySelector('[data-yw-defaults]').value),suppliers=JSON.parse(dialog.querySelector('[data-yw-supplier-data]').value);
 const yarnDialog=document.querySelector('[data-yw-yarn-dialog]'),yarnForm=yarnDialog.querySelector('form'),schedule=dialog.querySelector('[data-yw-schedule]');
@@ -8,12 +26,13 @@ const yarnKey=v=>{const s=String(v||'').trim().replace(/\s+/g,' '),m=s.match(/^(
 const number=v=>Number(String(v||'').replace(',','.'))||0;
 function total(){
  const rows=[...schedule.children],kg=rows.reduce((n,r)=>n+number(r.querySelector('[data-kg]').value),0);
- dialog.querySelector('[data-yw-total]').textContent='Łącznie: '+kg.toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg · Pozycje dostaw: '+rows.length;
+ const known=rows.every(r=>r.querySelector('[data-kg]').value.trim()!=='');
+ dialog.querySelector('[data-yw-total]').textContent=(known?'Łącznie: '+kg.toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg':'Waga do uzupełnienia')+' · Pozycje dostaw: '+rows.length;
 }
 function row(data={}){
  const el=document.createElement('div');el.className='yw-schedule-row';
- el.innerHTML='<select data-kind aria-label="Rodzaj opakowania"><option>tarczówki</option><option>kontenery</option><option>kopsy</option></select><input data-packages type="number" min="1" step="1" required aria-label="Liczba opakowań"><input data-size aria-label="Rozmiar"><input data-kg inputmode="decimal" required aria-label="Kilogramy"><input data-eta type="date" required aria-label="ETA"><input data-info aria-label="Informacje"><button type="button" class="yw-icon-button" data-remove aria-label="Usuń termin">×</button>';
- for(const key of ['kind','packages','size','kg','eta','info'])if(data[key]!==undefined)el.querySelector('[data-'+key+']').value=data[key];
+ el.innerHTML='<select data-kind aria-label="Rodzaj opakowania"><option>tarczówki</option><option>kontenery</option><option>kopsy</option></select><input data-packages type="number" min="1" step="1" required aria-label="Liczba opakowań"><input data-size aria-label="Rozmiar"><input data-kg inputmode="decimal" aria-label="Kilogramy (opcjonalnie)"><input data-eta type="text" maxlength="100" placeholder="np. styczeń" aria-label="ETA"><input data-info aria-label="Informacje"><button type="button" class="yw-icon-button" data-remove aria-label="Usuń termin">×</button>';
+ for(const key of ['kind','packages','size','kg','eta','info'])if(data[key]!==undefined)el.querySelector('[data-'+key+']').value=data[key]??'';
  el.querySelector('[data-remove]').addEventListener('click',()=>{if(schedule.children.length>1){el.remove();total();}});
  el.addEventListener('input',total);schedule.append(el);total();
 }
@@ -28,7 +47,7 @@ function open(order){
  form.elements.namedItem('price_value').value=price??'';
  const cur=order?.currency||(/PLN|zł/i.test(order?.price||'')?'PLN':/USD|\$/i.test(order?.price||'')?'USD':/GBP|£/i.test(order?.price||'')?'GBP':'EUR');
  form.elements.namedItem('currency').value=cur;
- const rows=order?.schedule?.length?order.schedule:[{kind:'tarczówki',eta:/^\d{4}-\d\d-\d\d$/.test(order?.eta||'')?order.eta:'',info:order?.quantity||''}];
+ const rows=order?.schedule?.length?order.schedule:[{kind:'tarczówki',eta:order?.eta||'',info:order?.quantity||''}];
  rows.forEach(row);dialog.querySelector('[data-yw-dialog-title]').textContent=order?'Popraw zamówienie '+order.number:'Nowe zamówienie';
  dialog.showModal();form.elements.namedItem('supplier').focus();
 }

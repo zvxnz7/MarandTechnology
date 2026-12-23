@@ -81,8 +81,7 @@ function receive(db,f,user){
    if(Number(ordered.orderedKg)>0&&Orders.receivedKg(db,order.id)+kg>Number(ordered.orderedKg)+0.001)differences.push('Masa przekracza planowaną ilość kg.');
    const d={...data,qty,kg,wz:f.wz||'',stock_id:Number(result.lastInsertRowid),price:f.price||'',differences};
    db.prepare('INSERT INTO yw_deliveries(data,order_id) VALUES(?,?)').run(JSON.stringify(d),order.id);
-   const target=Number(ordered.orderedKg)||0;
-   if(target>0?Orders.complete(db,order.id,ordered):f.complete==='1')db.prepare("UPDATE yw_orders SET status='received' WHERE id=?").run(order.id);
+   if(Orders.complete(db,order.id,ordered)||f.complete==='1')db.prepare("UPDATE yw_orders SET status='received' WHERE id=?").run(order.id);
   }else db.prepare('INSERT INTO yw_deliveries(data) VALUES(?)').run(JSON.stringify({...data,qty,kg,wz:f.wz||'',stock_id:Number(result.lastInsertRowid)}));
  Orders.addYarn(db,data.yarn);Orders.addSupplier(db,data);
   audit(db,'stock',Number(result.lastInsertRowid),'przyjęto',{},user);db.exec('COMMIT');
