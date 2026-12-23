@@ -29,6 +29,7 @@ const navigation = [
     { id: 'catalog', label: 'Wykaz sztuk', href: '/warehouse' },
     { id: 'shipments', label: 'Wysyłka', href: '/shipments' },
   ] },
+  { id: 'yarn-warehouse', label: 'Magazyn przędzy', href: '/magazyn-przedzy' },
   { id: 'finishing', label: 'WYKAŃCZANIE', href: '/finishing/orders', children: [
     ...finishingLinks,
   ] },

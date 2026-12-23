@@ -1,7 +1,7 @@
 'use strict';
 const MODULES=[
   ['articles','Artykuły'],['projects','Projekty / próby'],['warehouse','Magazyn surowej'],
-  ['finishing','Wykańczanie'],['sample_shipments','Wysyłki próbek'],['ai','MARANDTECH AI'],['settings','Biblioteki i archiwum'],
+  ['yarn_warehouse','Magazyn przędzy'],['finishing','Wykańczanie'],['sample_shipments','Wysyłki próbek'],['ai','MARANDTECH AI'],['settings','Biblioteki i archiwum'],
   ['local_connection','Połączenie z panelem lokalnym']
 ];
 function init(db){
@@ -35,6 +35,7 @@ function required(path){
   if(/^\/projects(\/|$)/.test(path))return ['projects'];
   if(/^\/(records|cards)(\/|$)/.test(path))return ['articles','projects'];
   if(/^\/(production|warehouse|shipments)(\/|$)/.test(path))return ['warehouse'];
+  if(/^\/magazyn-przedzy(\/|$)/.test(path))return ['yarn_warehouse'];
   if(/^\/finishing(\/|$)/.test(path))return ['finishing'];
   if(/^\/sample-shipments(\/|$)/.test(path))return ['sample_shipments'];
   if(/^\/ai(\/|$)/.test(path))return ['ai'];
@@ -51,7 +52,7 @@ function recordKeys(db,id){
   return keys.length?keys:['articles'];
 }
 function home(user){
-  const paths={articles:'/articles',projects:'/projects',warehouse:'/warehouse',finishing:'/finishing/orders',sample_shipments:'/sample-shipments',ai:'/ai',settings:'/settings/libraries',local_connection:'/production/connection'};
+  const paths={yarn_warehouse:'/magazyn-przedzy',articles:'/articles',projects:'/projects',warehouse:'/warehouse',finishing:'/finishing/orders',sample_shipments:'/sample-shipments',ai:'/ai',settings:'/settings/libraries',local_connection:'/production/connection'};
   return paths[user?.moduleAccess?.[0]]||'/account';
 }
 function navKey(href){return required(href||'')?.[0]||null;}

@@ -1,0 +1,30 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const Y=require('../modules/yarn-warehouse');
+const PDF=require('../modules/yarn-order-pdf');
+function fixture(db){Y.init(db);Y.importSeed(db,{stock:[{yarn:'PA test',supplier:'Test',owner:'Marand',kind:'tarczówki',qty:10,kg:1052.5}],orders:[],history:[],deliveries:[]});}
+test('magazyn przędzy: import jest jednorazowy i wydanie zachowuje resztę',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  fixture(db);const first=Y.stocks(db)[0];Y.init(db);
+  assert.throws(()=>Y.importSeed(db,{stock:[],orders:[],history:[],deliveries:[]}));
+  Y.move(db,{stock_id:first.id,type:'wydanie',qty:8,kg:842,destination:'S1'},1);
+  let row=Y.stocks(db)[0];assert.equal(row.available_qty,2);assert.equal(row.available_kg,210.5);
+  assert.throws(()=>Y.move(db,{stock_id:first.id,type:'wydanie',qty:3,kg:300},1));
+  Y.receive(db,{yarn:'PES test',owner:'Baltex',kind:'kopsy',qty:2,kg:8,lot:'',location:'K3 i K4'},1);
+  row=Y.stocks(db).at(-1);assert.equal(row.owner,'Baltex');assert.equal(row.available_kg,8);assert.equal(row.lot,'');
+ }finally{db.close();}
+});
+test('PDF zamówienia ma poprawną strukturę',()=>{
+ const pdf=PDF.create({number:'1/2026',yarn:'Przędza',supplier:'Test'});
+ assert.equal(pdf.subarray(0,8).toString(),'%PDF-1.4');assert.match(pdf.toString(),/startxref/);
+});
+test('widoki modułu renderują się',()=>{
+ const db=new DatabaseSync(':memory:');try{fixture(db);
+ for(const tab of ['stock','orders','deliveries','moves','history']){
+  let html='';const handled=Y.handle({db,req:{method:'GET',session:{csrf:'test'},user:{id:1,role:'admin'}},res:{},p:'/magazyn-przedzy',url:new URL('http://localhost/magazyn-przedzy?tab='+tab),send:(a,b,c,body)=>{html=body;},getFlashes:()=>[]});
+  assert.equal(handled,true);assert.match(html,/Magazyn przędzy/);
+ }
+ }finally{db.close();}
+});

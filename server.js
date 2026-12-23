@@ -18,6 +18,7 @@ const StockImport = require('./modules/stock-import');
 const DatabaseSnapshot = require('./modules/database-snapshot');
 const Production = require('./modules/production');
 const Warehouse = require('./modules/warehouse');
+const YarnWarehouse = require('./modules/yarn-warehouse');
 const Finishing = require('./modules/finishing');
 const FinishingCosting = require('./modules/finishing-costing');
 const MarandAI = require('./modules/marand-ai');
@@ -127,6 +128,7 @@ db.function('search_text', { deterministic: true }, normalize);
 const Photos = require('./modules/photos').create({db,DATA,fail,role,transaction,audit,now,send,redirect});
 Production.initialize(db);
 Warehouse.initialize(db);
+YarnWarehouse.init(db, DATA);
 
 
 class HttpError extends Error {
@@ -996,6 +998,7 @@ async function handle(req, res) {
       return send(req,res,200,V.archivePage({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),records,projects,articles}));
     }
     if (Photos.handle(context) || res.writableEnded) return;
+    if (YarnWarehouse.handle(context) || res.writableEnded) return;
     if (Warehouse.handle(context) || res.writableEnded) return;
     if (Finishing.handle(context) || res.writableEnded) return;
     if (await Production.handle(context) || res.writableEnded) return;
