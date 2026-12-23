@@ -94,7 +94,7 @@ test('kartoteka wzorcowa łączy nazwy bez zmiany danych źródłowych',()=>{
   assert.equal(O.profile(db).deliveryAddress,'Nowy adres');
  }finally{db.close();}
 });
-test('usunięcie wymaga administratora i potwierdzenia, zachowuje numer i przyjęcia',()=>{
+test('usunięcie wymaga administratora i potwierdzenia, zwalnia numer i zachowuje przyjęcia',()=>{
  const db=new DatabaseSync(':memory:'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'yw-delete-'));
  try{
   Y.init(db,dir);O.addYarn(db,'PA 22f1');
@@ -109,9 +109,19 @@ test('usunięcie wymaga administratora i potwierdzenia, zachowuje numer i przyj�
   assert.equal(db.prepare('SELECT count(*) n FROM yw_orders').get().n,0);
   assert.equal(db.prepare('SELECT order_id FROM yw_deliveries').get().order_id,null);
   const N=require('../modules/yarn-order-delete');
+  assert.equal(N.nextNumber(db,'2026'),'1/2026');
   assert.equal(N.nextNumber(db,'2026'),'2/2026');
-  assert.equal(N.nextNumber(db,'2026'),'3/2026');
   assert.equal(N.nextNumber(db,'2027'),'1/2027');
   assert.ok(db.prepare("SELECT 1 FROM yw_audit WHERE action='usunięto'").get());
  }finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('anulowanie zachowuje numer zamówienia',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);
+  db.prepare("INSERT INTO yw_orders(number,data,status) VALUES('7/2026','{}','open')").run();
+  const id=db.prepare('SELECT id FROM yw_orders').get().id;
+  Y.handle({db,p:'/magazyn-przedzy/order-action',req:{method:'POST',session:{csrf:'x'},user:{id:1,role:'admin'}},res:{},form:{id,action:'cancelled'},redirect:()=>{}});
+  assert.equal(db.prepare('SELECT status FROM yw_orders').get().status,'cancelled');
+  assert.equal(require('../modules/yarn-order-delete').nextNumber(db,'2026'),'8/2026');
+ }finally{db.close();}
 });

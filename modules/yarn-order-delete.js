@@ -2,6 +2,14 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function released(db,year){
+ const row=db.prepare('SELECT value FROM yw_meta WHERE key=?').get('order-released-'+year);
+ try{return new Set(JSON.parse(row?.value||'[]'));}catch{return new Set();}
+}
+function saveReleased(db,year,numbers){
+ db.prepare('INSERT INTO yw_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+  .run('order-released-'+year,JSON.stringify([...numbers]));
+}
 function nextNumber(db,year){
  const key='order-sequence-'+year;
  let last=Number(db.prepare('SELECT value FROM yw_meta WHERE key=?').get(key)?.value)||0;
@@ -9,12 +17,17 @@ function nextNumber(db,year){
   const m=String(value||'').trim().match(/^(\d+)\/(\d{4})$/);
   if(m&&m[2]===year)last=Math.max(last,Number(m[1]));
  };
- for(const r of db.prepare('SELECT number FROM yw_orders').all())consider(r.number);
+ const used=new Set();
+ for(const r of db.prepare('SELECT number FROM yw_orders').all()){consider(r.number);used.add(r.number);}
  for(const r of db.prepare("SELECT previous FROM yw_audit WHERE entity='order' AND action='usunięto'").all()){
   try{consider(JSON.parse(r.previous).order?.number);}catch{}
  }
- const next=last+1;
- db.prepare('INSERT INTO yw_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,String(next));
+ const free=released(db,year);
+ const available=[...free].filter(n=>Number.isSafeInteger(n)&&n>0&&!used.has(n+'/'+year)).sort((a,b)=>a-b);
+ const next=available.length?available[0]:last+1;
+ if(available.length)free.delete(next);
+ saveReleased(db,year,free);
+ db.prepare('INSERT INTO yw_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,String(Math.max(last,next)));
  return next+'/'+year;
 }
 function nextId(db){
@@ -22,7 +35,7 @@ function nextId(db){
 }
 function confirmation(order,base,csrf){
  return `<section class="panel padded"><h2>Usuń zamówienie ${esc(order.number)}</h2>
- <p>Numer pozostanie wykorzystany. Powiązane przyjęcia pozostaną w magazynie bez przypisania do zamówienia.</p>
+ <p>Numer zostanie zwolniony do ponownego użycia. Powiązane przyjęcia pozostaną w magazynie bez przypisania do zamówienia.</p>
  <form method="post" action="${base}/delete-order"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="${order.id}">
  <p><label><input type="checkbox" name="confirm" value="1" required> Potwierdzam trwałe usunięcie zamówienia.</label></p>
  <div class="actions"><a class="button" href="${base}?tab=orders">Wróć</a><button class="primary">Usuń zamówienie</button></div></form></section>`;
@@ -36,6 +49,7 @@ function remove(db,id,user,storage,audit){
   const deliveries=db.prepare('SELECT * FROM yw_deliveries WHERE order_id=?').all(id);
   const [n,year]=o.number.split('/');
   if(/^\d+$/.test(n)&&/^\d{4}$/.test(year||'')){
+   const free=released(db,year);free.add(Number(n));saveReleased(db,year,free);
    const dir=path.join(storage,'zamowienia-przedzy',year),prefix=n+'-'+year;
    if(fs.existsSync(dir)){
     const files=fs.readdirSync(dir).filter(f=>f===prefix+'.pdf'||(f.startsWith(prefix+'-korekta-')&&/^\d+\.pdf$/.test(f.slice((prefix+'-korekta-').length))));

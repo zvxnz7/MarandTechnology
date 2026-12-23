@@ -100,7 +100,7 @@ function handle(ctx){
    if(req.user.role!=='admin')fail(403,'Usuwanie zamówień jest dostępne tylko dla administratora.');
    if(form.confirm!=='1')error('Potwierdź usunięcie zamówienia.');
    Delete.remove(db,Number(form.id),user,storage.get(db),audit);
-   return redirect(req,res,base+'?tab=orders','Usunięto zamówienie. Numer pozostaje wykorzystany.'),true;
+   return redirect(req,res,base+'?tab=orders','Usunięto zamówienie. Numer zwolniono.'),true;
   }
   if(p===base+'/settings'){
    const section=Settings.save(db,form);
