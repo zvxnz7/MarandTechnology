@@ -127,7 +127,7 @@ test('wygląd strony startowej zapisuje się osobno dla użytkownika',async()=>{
   assert.match(home.text(),/start-hero--graphite/);
   const viewer=await loginAs('viewer');
   const other=await request(`${baseUrl}/`,{headers:{cookie:viewer}});
-  assert.match(other.text(),/start-hero--ocean/);
+  assert.match(other.text(),/start-hero--steel/);
   const image=await request(`${baseUrl}/static/knit-structure-graphite.svg`);
   assert.equal(image.status,200);
   assert.match(image.headers['content-type'],/image\/svg\+xml/);

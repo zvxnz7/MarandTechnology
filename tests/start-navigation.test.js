@@ -35,3 +35,17 @@ test('grafika strony startowej jest uwzględniona w paczce aktualizacji',()=>{
   assert.ok(fs.existsSync(path.join(__dirname,'..',file)));
  }
 });
+
+test('Jasna stal jest ustawiana wszystkim raz, a późniejszy wybór pozostaje osobisty',()=>{
+ const {DatabaseSync}=require('node:sqlite');
+ const appearance=require('../modules/start-appearance');
+ const db=new DatabaseSync(':memory:');try{
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO users VALUES(1),(2); CREATE TABLE start_appearance(user_id INTEGER PRIMARY KEY,theme TEXT NOT NULL); INSERT INTO start_appearance VALUES(1,\'ocean\');');
+  appearance.init(db);
+  assert.equal(appearance.get(db,1).id,'steel');
+  assert.equal(appearance.get(db,2).id,'steel');
+  appearance.save(db,1,'graphite');
+  appearance.init(db);
+  assert.equal(appearance.get(db,1).id,'graphite');
+ }finally{db.close();}
+});
