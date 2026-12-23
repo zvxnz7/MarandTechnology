@@ -36,8 +36,15 @@ function total(){
 }
 function row(data={}){
  const el=document.createElement('div');el.className='yw-schedule-row';
- el.innerHTML='<select data-kind aria-label="Rodzaj opakowania"><option>tarczówki</option><option>kontenery</option><option>kopsy</option></select><input data-packages type="number" min="1" step="1" required aria-label="Liczba opakowań"><input data-size aria-label="Rozmiar"><input data-kg inputmode="decimal" aria-label="Kilogramy (opcjonalnie)"><input data-eta type="text" maxlength="100" placeholder="np. styczeń" aria-label="ETA"><input data-info aria-label="Informacje"><button type="button" class="yw-icon-button" data-remove aria-label="Usuń termin">×</button>';
+ el.innerHTML='<select data-kind aria-label="Rodzaj opakowania"><option value="tarczówki">beam</option><option value="kontenery">container</option><option value="kopsy">cone</option></select><input data-packages type="number" min="1" step="1" required aria-label="Liczba opakowań"><input data-size aria-label="Rozmiar"><input data-kg inputmode="decimal" aria-label="Kilogramy (opcjonalnie)"><input data-eta type="text" maxlength="100" placeholder="np. styczeń" aria-label="ETA"><input data-info aria-label="Informacje"><button type="button" class="yw-icon-button" data-remove aria-label="Usuń termin">×</button>';
  for(const key of ['kind','packages','size','kg','eta','info'])if(data[key]!==undefined)el.querySelector('[data-'+key+']').value=data[key]??'';
+ function updateKindLabels(){
+  const plural=Number(el.querySelector('[data-packages]').value)>1;
+  const names={'tarczówki':['beam','beams'],'kontenery':['container','containers'],'kopsy':['cone','cones']};
+  for(const option of el.querySelector('[data-kind]').options)option.textContent=names[option.value][plural?1:0];
+ }
+ updateKindLabels();
+ el.querySelector('[data-packages]').addEventListener('input',updateKindLabels);
  el.querySelector('[data-remove]').addEventListener('click',()=>{if(schedule.children.length>1){el.remove();total();}});
  el.addEventListener('input',total);schedule.append(el);total();
 }
