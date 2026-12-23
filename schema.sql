@@ -284,3 +284,4 @@ CREATE TABLE IF NOT EXISTS finishing_settlement_history(
   changed_by INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS finishing_settlement_history_settlement ON finishing_settlement_history(settlement_id,version DESC,id DESC);
+CREATE TABLE IF NOT EXISTS article_recent_open(article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,opened_at INTEGER NOT NULL);

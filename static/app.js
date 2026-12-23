@@ -1046,6 +1046,16 @@ document.querySelectorAll('[data-photo]').forEach(form=>form.addEventListener('s
 
 // Search and sort controls update the current result page as soon as a value changes.
 document.querySelectorAll('form[data-live-search]').forEach(liveSearch=>{
+ const recentSuggestions=document.querySelector('[data-article-recent]');
+ const recentInput=liveSearch.querySelector('input[name="q"]');
+ if(recentSuggestions&&recentInput){
+  const updateRecent=()=>{recentSuggestions.hidden=Boolean(recentInput.value.trim());};
+  recentInput.addEventListener('focus',updateRecent);
+  recentInput.addEventListener('input',updateRecent);
+  recentInput.addEventListener('keydown',event=>{if(event.key==='Escape')recentSuggestions.hidden=true;});
+  recentSuggestions.addEventListener('focusout',()=>setTimeout(()=>{if(!recentSuggestions.contains(document.activeElement)&&document.activeElement!==recentInput)recentSuggestions.hidden=true;},0));
+  liveSearch.addEventListener('focusout',()=>setTimeout(()=>{if(!recentSuggestions.contains(document.activeElement)&&document.activeElement!==recentInput)recentSuggestions.hidden=true;},0));
+ }
  let searchTimer=null,searchSequence=0;
  const results=liveSearch.parentElement.querySelector('[data-live-results]')||document.querySelector('[data-live-results]'),count=liveSearch.querySelector('[data-live-count]')||document.querySelector('[data-live-count]'),searchInput=liveSearch.querySelector('input[name="q"]');let activeRow=-1;
  const resultRows=()=>results?[...results.querySelectorAll('tbody tr')].filter(row=>row.querySelector('a[href]')):[];

@@ -1087,3 +1087,5 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 @media(max-width:850px){.article-current-spec-details>summary{padding-right:18px}.article-current-spec-action{position:static;display:flex;justify-content:flex-end;padding:0 12px 12px}}
 form[data-range-selection] tbody [data-range-row]{cursor:pointer}
 form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
+
+.article-recent-suggestions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin:0 0 12px;background:#f1f3f5;border:1px solid #d5dce2;border-radius:6px}.article-recent-suggestions[hidden]{display:none!important}.article-recent-suggestions strong{font-size:12px;color:#59636d}.article-recent-suggestions a{padding:5px 9px;background:#fff;border:1px solid #d5dce2;border-radius:5px;font-size:13px;font-weight:600}
