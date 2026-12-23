@@ -36,7 +36,7 @@ function render(article,payload,lang,hasApproved,photoId,metadata={}){
   const compositionText=composition==='—'?(yarnDetails||''):[composition,yarnDetails].filter(Boolean).join(' · ');
   const notice=hasApproved?'':`<p class="sheet-warning">${en?'No approved specification. Check and complete the data.':'Brak zatwierdzonej specyfikacji. Sprawdź i uzupełnij dane.'}</p>`;
   return `<!doctype html><html lang="${en?'en':'pl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(labels.title)} · ${e(article.symbol)}</title><link rel="icon" href="/static/favicon.png"><link rel="stylesheet" href="/static/technical-sheet.css"><script src="/static/technical-sheet.js" defer></script></head><body>
-    <nav class="sheet-tools"><button type="button" data-sheet-print>Zapisz do PDF / Drukuj</button><span>Edytuj pola bezpośrednio na karcie. Zmiany dotyczą tylko tego wydruku.</span></nav>
+    <nav class="sheet-tools"><button type="button" data-sheet-print>Zapisz do PDF / Drukuj</button><button type="button" data-sheet-add>${en?'Add parameter':'Dodaj parametr'}</button><label><input type="checkbox" data-sheet-show-empty> ${en?'Print empty fields too':'Drukuj również puste pola'}</label><span>Edytuj pola bezpośrednio na karcie. Zmiany dotyczą tylko tego wydruku.</span></nav>
     <main class="sheet">${notice}<header><div class="sheet-logo"><img src="/static/technical-sheet-logo.jpeg" alt="Marand"></div><div class="sheet-heading"><h1>${e(labels.title)}</h1><p contenteditable="true" role="textbox" aria-label="Index / symbol">${e(article.symbol)}</p></div></header>
     <section><h2>${e(labels.general)}</h2>
     ${field(labels.raw,article.symbol)}
@@ -57,7 +57,8 @@ function render(article,payload,lang,hasApproved,photoId,metadata={}){
     ${metric(labels.pk,target.pk,en?'wales/cm':'ocz/cm')}
     ${metric(labels.pr,target.pr,en?'courses/cm':'ocz/cm')}
     ${metric(labels.thickness,target.thickness,'mm')}
-    </section><section><h2>${e(labels.extra)}</h2><div class="sheet-extra" contenteditable="true" role="textbox" aria-label="${e(labels.extra)}">${e(extra)}</div></section>
+    </section><section data-sheet-custom hidden><h2>${en?'Additional parameters':'Dodatkowe parametry'}</h2><div class="sheet-metric sheet-metric-head"><strong>${en?'Parameter':'Parametr'}</strong><strong>${en?'Value':'Wartość'}</strong><strong>${en?'Tolerance':'Tolerancja'}</strong></div><div data-sheet-custom-rows></div></section>
+    <section><h2>${e(labels.extra)}</h2><div class="sheet-extra" contenteditable="true" role="textbox" aria-label="${e(labels.extra)}">${e(extra)}</div></section>
     ${Number.isSafeInteger(photoId)&&photoId>0?`<figure class="sheet-photo"><img src="/photos/${photoId}" alt="Zdjęcie artykułu"></figure>`:''}
     ${metadata.author?`<footer class="sheet-generated">${en?'Generated':'Wygenerowano'} ${en?'with':'w'} MarandTech® · ${e(new Intl.DateTimeFormat(en?'en-GB':'pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(metadata.at||Date.now())))} · ${e(metadata.author)} · © Marand</footer>`:''}</main></body></html>`;
 }

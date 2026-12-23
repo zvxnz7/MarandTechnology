@@ -10,6 +10,8 @@ test('technical sheets use article parameters and escape editable data in both l
   assert.match(pl,/Gramatura \[g\/m²\]/);assert.match(pl,/>25</);assert.match(pl,/\+\/- 3/);assert.match(pl,/&lt;test&gt;/);
   assert.match(en,/TECHNICAL DATA SHEET/);assert.match(en,/Greige Index/);
   assert.match(en,/No approved specification/);assert.match(en,/contenteditable="true"/);
+  assert.match(pl,/Dodaj parametr/);assert.match(pl,/Drukuj również puste pola/);
+  assert.match(en,/Add parameter/);assert.match(en,/Print empty fields too/);
 });
 test('units follow the complete value and tolerance',()=>{
   const spec={tech:{density:'22 courses/cm'},targets:{weight:'25g/m² +/- 3g',width:'160cm +/- 3cm',pk:'12',pr:'21'}};
