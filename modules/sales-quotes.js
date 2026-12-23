@@ -22,13 +22,13 @@ function validate(raw){
 }
 function page(ctx){
  const {db,req,res,send,url}=ctx;
- const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,number:r.number}));
+ const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY date DESC,id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,number:r.number}));
  const edit=rows.find(r=>r.id===Number(url.searchParams.get('edit')));
  const clients=[...new Map([...rows].reverse().map(r=>[r.company,{company:r.company,contact:r.contact,address:r.address,phone:r.phone,email:r.email}])).values()];
  const initial=edit||{language:'pl',date:ctx.todayWarsaw(),author:req.user.name,params:[],rows:[]};
  const body=`<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Oferty cenowe</h1></div>
  <button class="primary" type="button" data-quote-new>+ Dodaj ofertę</button></div>
- <section class="panel padded"><label>Szukaj oferty<input type="search" data-quote-search placeholder="Numer, firma, artykuł"></label></section>
+ <section class="panel padded"><label>Szukaj oferty<input type="search" data-quote-search autocomplete="off" placeholder="Numer, firma, artykuł"></label></section>
  <div class="panel scroll"><table class="listing compact"><thead><tr><th>Numer</th><th>Data</th><th>Firma</th><th>Język</th><th>Artykuły</th><th>Akcje</th></tr></thead><tbody>
  ${rows.map(r=>`<tr data-quote-row data-search="${e([r.number,r.company,...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td><a class="button" href="/sales/quotes/pdf/${r.id}" target="_blank" rel="noopener">PDF</a> <a class="button" href="/sales/quotes?edit=${r.id}">Edytuj</a></td></tr>`).join('')||'<tr><td colspan="6">Brak ofert cenowych.</td></tr>'}
  </tbody></table></div>
@@ -50,7 +50,7 @@ function page(ctx){
  <label>Uwagi<textarea name="notes" rows="3"></textarea></label>
  <div class="actions"><button class="primary" type="submit">Zapisz ofertę</button><button type="button" data-quote-close>Anuluj</button></div>
  </form></dialog>
- <style>.quote-dialog{width:min(1100px,96vw);max-width:96vw;max-height:92vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:10px}.quote-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.quote-param{display:flex;gap:8px;align-items:center;margin-bottom:8px}.quote-dialog td input,.quote-dialog td select{min-width:85px}.quote-dialog .dialog-head{display:flex;justify-content:space-between;align-items:center}.quote-dialog h3{margin-top:22px}</style>
+ <style>[data-quote-row][hidden]{display:none!important}.quote-dialog{width:min(1100px,96vw);max-width:96vw;max-height:92vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:10px}.quote-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.quote-param{display:flex;gap:8px;align-items:center;margin-bottom:8px}.quote-dialog td input,.quote-dialog td select{min-width:85px}.quote-dialog .dialog-head{display:flex;justify-content:space-between;align-items:center}.quote-dialog h3{margin-top:22px}</style>
  <script defer src="/static/sales-quotes.js"></script>`;
  send(req,res,200,V.layout({title:'Oferty cenowe',user:req.user,csrf:req.session.csrf,flashes:ctx.getFlashes(req),body}));
 }
