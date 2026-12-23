@@ -28,7 +28,7 @@ test('widoki modułu renderują się',()=>{
  const db=new DatabaseSync(':memory:');try{fixture(db);
  for(const tab of ['stock','orders','deliveries','moves','history']){
   let html='';const handled=Y.handle({db,req:{method:'GET',session:{csrf:'test'},user:{id:1,role:'admin'}},res:{},p:'/magazyn-przedzy',url:new URL('http://localhost/magazyn-przedzy?tab='+tab),send:(a,b,c,body)=>{html=body;},getFlashes:()=>[]});
-  assert.equal(handled,true);assert.match(html,/Magazyn przędzy/);
+  assert.equal(handled,true);assert.match(html,/class="eyebrow">MAGAZYN PRZĘDZY/);if(tab==="orders")assert.match(html,/<h1>Zamówienia przędzy<\/h1>/);
  }
  }finally{db.close();}
 });
