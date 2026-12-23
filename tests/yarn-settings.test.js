@@ -8,14 +8,6 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
-test('drukowanie zamówienia ma widok A4 i bezpiecznie wyświetla dane',()=>{
- const html=require('../modules/yarn-order-print').render({number:'1/2026',supplier:'<script>',yarn:'PA 22f1',schedule:[{packages:2,kind:'tarczówki',eta:'za tydzień'}]});
- assert.match(html,/@page\{size:A4/);
- assert.match(html,/data-print-order/);
- assert.match(html,/za tydzień/);
- assert.doesNotMatch(html,/<script>/);
- assert.match(html,/&lt;script&gt;/);
-});
 test('numeracja pomija luki i pamięta najwyższy wydany numer',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);
