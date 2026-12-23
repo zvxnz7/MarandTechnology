@@ -423,9 +423,10 @@ select.stock-state.stock-state-in_production{background-color:#e5f4e9!important;
 .warehouse-bale-edit-form>.actions{justify-content:flex-end;margin:0}
 @media(max-width:650px){.warehouse-bale-detail dl{grid-template-columns:1fr;gap:0}.warehouse-bale-detail dd{padding-top:0;border-bottom:0}.warehouse-bale-detail dt{padding-bottom:2px}}
 @media(max-width:650px){.warehouse-bale-edit-form .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.finishing-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 20px;padding:5px;border:1px solid var(--line);border-radius:9px;background:#f7f8fa}
-.finishing-tabs a{display:inline-flex;padding:8px 12px;border-radius:6px;color:#445260;text-decoration:none;font-size:12px;font-weight:650}
-.finishing-tabs a:hover{background:#eaf0f5}.finishing-tabs a.selected{background:#29445d;color:#fff}
+/* Shared module navigation tabs */
+.module-tabs,.finishing-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 20px;padding:5px;border:1px solid var(--line);border-radius:9px;background:#f7f8fa}
+.module-tabs a,.finishing-tabs a{display:inline-flex;padding:8px 12px;border-radius:6px;color:#445260;text-decoration:none;font-size:12px;font-weight:650}
+.module-tabs a:hover,.finishing-tabs a:hover{background:#eaf0f5}.module-tabs a.selected,.finishing-tabs a.selected{background:#29445d;color:#fff}
 .finishing-lost-tab{gap:7px;align-items:center}.finishing-lost-count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#c62828;color:#fff;font-size:11px;font-weight:750;line-height:1}
 .finishing-pms-count{display:inline-grid;place-items:center;min-width:19px;height:19px;margin-left:6px;padding:0 5px;border-radius:999px;background:#27834b;color:#fff;font-size:11px;font-weight:750;line-height:1}
 .finishing-form,.finishing-recipe-form{display:grid;gap:20px;width:100%;max-width:none}

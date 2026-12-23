@@ -519,7 +519,7 @@ function header({user,csrf,flashes,title,body}) { return V.layout({user,csrf,fla
 function navTabs(active,db) {
   const navigation=require('./navigation'),counts=navigation.finishingCounts(db);
   const activeById={orders:'finishing-orders',receipts:'finishing-receipts',lost:'finishing-lost',recipes:'finishing-recipes',labels:'finishing-labels'}[active];
-  return `<nav class="finishing-tabs" aria-label="Wykańczanie">${navigation.finishingLinks.map(item=>{const count=item.badge==='pms'?counts.pms:item.badge==='lost'?counts.lost:0;return `<a class="${item.id===activeById?'selected':''}${item.badge==='lost'?' finishing-lost-tab':''}" href="${item.href}">${V.esc(item.label)}${count?`<span class="${item.badge==='pms'?'finishing-pms-count':'finishing-lost-count'}" aria-label="${count} ${item.badge==='pms'?'potencjalnych PMS do rozliczenia':'nierozwiązanych braków'}">${count}</span>`:''}</a>`;}).join('')}</nav>`;
+  return `<nav class="module-tabs" aria-label="Wykańczanie">${navigation.finishingLinks.map(item=>{const count=item.badge==='pms'?counts.pms:item.badge==='lost'?counts.lost:0;return `<a class="${item.id===activeById?'selected':''}${item.badge==='lost'?' finishing-lost-tab':''}" href="${item.href}">${V.esc(item.label)}${count?`<span class="${item.badge==='pms'?'finishing-pms-count':'finishing-lost-count'}" aria-label="${count} ${item.badge==='pms'?'potencjalnych PMS do rozliczenia':'nierozwiązanych braków'}">${count}</span>`:''}</a>`;}).join('')}</nav>`;
 }
 function shipmentOptions(db,selectedId=0) {
   const rows=db.prepare(`SELECT sa.id,sa.sequence article_sequence,s.shipment_year,s.sequence shipment_sequence,s.shipment_date,
