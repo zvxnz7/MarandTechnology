@@ -8,6 +8,11 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('korekta nie zmienia oznaczenia numeru na PDF',()=>{
+ const PDF=require('../modules/yarn-order-pdf');
+ const order={number:'40/2026',date:'2026-12-17',yarn:'PES 22f1 dtex',quantity:'9 tarczówek'};
+ assert.deepEqual(PDF.create({...order,correction:1}),PDF.create(order));
+});
 test('numeracja pomija luki i pamięta najwyższy wydany numer',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);

@@ -6,7 +6,7 @@ const Orders=require('./yarn-order-support');
 const Settings=require('./yarn-settings');
 const Delete=require('./yarn-order-delete');
 const storage=new WeakMap();
-function savePdf(db,o){const year=String(o.number).split('/')[1],dir=path.join(storage.get(db),'zamowienia-przedzy',/^\d{4}$/.test(year||'')?year:'archiwum');fs.mkdirSync(dir,{recursive:true});const name=String(o.number).replace(/[^0-9]/g,'-')+(o.correction?'-korekta-'+Number(o.correction):'')+'.pdf';const file=path.join(dir,name);fs.writeFileSync(file,PDF.create({...Orders.profile(db),...o}));return file;}
+function savePdf(db,o){const year=String(o.number).split('/')[1],dir=path.join(storage.get(db),'zamowienia-przedzy',/^\d{4}$/.test(year||'')?year:'archiwum');fs.mkdirSync(dir,{recursive:true});const name=String(o.number).replace(/[^0-9]/g,'-')+'.pdf';const file=path.join(dir,name);fs.writeFileSync(file,PDF.create({...Orders.profile(db),...o}));return file;}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date());
 const error=m=>{throw Object.assign(new Error(m),{status:400});};

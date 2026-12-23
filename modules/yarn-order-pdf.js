@@ -15,17 +15,22 @@ function create(o){
  function wrap(v,w,size=9){const lines=[];for(const paragraph of String(v||'').split(/\r?\n/)){let line='';for(let word of paragraph.split(/\s+/)){while(fonts[0].measure(word,size)>w&&word.length>1){let n=1;while(n<word.length&&fonts[0].measure(word.slice(0,n+1),size)<=w)n++;if(line){lines.push(line);line='';}lines.push(word.slice(0,n));word=word.slice(n);}const next=line?line+' '+word:word;if(line&&fonts[0].measure(next,size)>w){lines.push(line);line=word;}else line=next;}lines.push(line);}return lines;}
  const header=()=>{
   ops='0.5 w 0 G 0 g\n';const lw=260,lh=lw*ih/iw;ops+=`q ${lw} 0 0 ${lh} 64 ${842-28-lh} cm /Logo Do Q\n`;
-  rect(64,130,486,26,true);txt(68,132,'Zamówienie nr:',10,true);txt(68,144,'Purchase no:',9);center(205,136,140,o.number+(o.correction?' · K'+o.correction:''),10,true);txt(475,132,'Data: '+date(o.date),8,true);txt(475,144,'Date:',8);
+  rect(64,130,486,26,true);txt(68,132,'Zamówienie nr:',10,true);txt(68,144,'Purchase no:',9);center(205,136,140,o.number,10,true);center(430,136,120,'Data / Date: '+date(o.date),8,true);
   const boxes=[[64,'Zamawiający / Buyer',o.buyerCompany||'MARAND',[['Adres',o.buyerAddress],['Tel',o.buyerPhone],['E-mail',o.buyerEmail],['NIP',o.buyerTax]]],
    [318,'Dostawca / Supplier',o.contact||o.supplier,[['Adres',o.address||o.supplier],['Tel',o.phone],['E-mail',o.email],['NIP',o.tax]]]];
   for(const [x,title,name,lines] of boxes){rect(x,168,232,13,true);center(x,168,232,title,9,true);rect(x,181,232,13);center(x,182,232,name||'',9);rect(x,194,232,49);
    lines.forEach(([label,value],i)=>{txt(x+5,195+i*11,label+':',7.4);txt(x+47,195+i*11,String(value||'').slice(0,51),7.4);});
   }
-  rect(64,268,486,50);rect(64,268,486,13,true);center(64,269,486,'Adres dostawy   /   Delivery address',9,true);center(64,282,486,o.deliveryName||'MARAND Produkcja',9);
+  rect(64,268,486,o.deliveryHours?64:50);rect(64,268,486,13,true);center(64,269,486,'Adres dostawy   /   Delivery address',9,true);center(64,282,486,o.deliveryName||'MARAND Produkcja',9);
   txt(68,294,'Adres / Address:',8,true);txt(147,294,o.deliveryAddress||'',8.5);txt(68,305,'Kontakt / Contact:',8,true);txt(147,305,o.deliveryContact||'',8.5);
   if(o.deliveryHours)txt(147,320,'Warehouse working hours: '+o.deliveryHours,8.5,true);
  };
  const head=y=>{let x=64;for(const [w,label] of [[23,'Lp'],[137,'Artykuł / Article'],[91,'Ilość / Quantity'],[65,'Cena / Price'],[170,'Info']]){rect(x,y,w,16,true);center(x,y+3,w,label,9,true);x+=w;}return y+16;};
+ const grid=(top,bottom)=>{
+  ops+='0.35 w\n';
+  for(const x of [64,87,224,315,380,550])ops+=`${x} ${842-top} m ${x} ${842-bottom} l S\n`;
+  ops+=`64 ${842-top} m 550 ${842-top} l S\n64 ${842-bottom} m 550 ${842-bottom} l S\n0.5 w\n`;
+ };
  const schedule=Array.isArray(o.schedule)&&o.schedule.length?o.schedule:[{info:'',legacy:o.quantity||'',eta:o.eta}];
  let index=0;
  while(index<schedule.length){
@@ -39,6 +44,7 @@ function create(o){
   }
   if(index===schedule.length){
    for(let j=index-start;j<5&&y+24<700;j++){ops+=`64 ${842-y-24} m 550 ${842-y-24} l S\n`;center(64,y+4,23,String(j+1),8.5);y+=24;}
+   grid(345,y);
    if(y>630){pages.push(ops);header();y=350;}
    y+=18;txt(66,y,'TERMIN DOSTAWY / REQUESTED DELIVERY TIME:',9,true);y+=14;
    const dates=[...new Set(schedule.map(s=>date(s.eta)).filter(Boolean))].join(' · ')||date(o.eta);
@@ -46,7 +52,7 @@ function create(o){
    for(const line of wrap(o.note||'',470,9)){if(y>770){pages.push(ops);header();y=350;txt(66,y,'Uwagi / Additional information (cd.)',9);y+=14;}txt(66,y,line,9);y+=11;}
    y=Math.max(y+20,650);if(y>748){pages.push(ops);header();y=365;}
    center(330,y,180,'Zamawiający / Buyer',8);center(330,y+13,180,o.buyerName||'',9,true);if(o.buyerPhonePersonal)center(330,y+25,180,'Tel: '+o.buyerPhonePersonal,8);if(o.buyerEmailPersonal)center(330,y+36,180,'E-mail: '+o.buyerEmailPersonal,8);
-  }
+  }else grid(345,y);
   pages.push(ops);
  }
  const stamp=new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
