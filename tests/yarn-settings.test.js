@@ -16,6 +16,13 @@ test('PDF używa angielskich nazw opakowań w odpowiedniej liczbie',()=>{
  }
  assert.equal(P.legacyQuantity('1 tarczówka, 9 kopsów, 2 kontenery'),'1 beam, 9 cones, 2 containers');
 });
+test('lista zamówień pokazuje angielskie nazwy opakowań',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);
+  const html=O.render(db,[{id:1,number:'1/2026',status:'open',quantity:'1 tarczówka · 9 kopsów · 2 kontenery'}],'/magazyn-przedzy','x',{id:1});
+  assert.match(html,/<td>1 beam · 9 cones · 2 containers<\/td>/);
+ }finally{db.close();}
+});
 test('korekta nie zmienia oznaczenia numeru na PDF',()=>{
  const PDF=require('../modules/yarn-order-pdf');
  const order={number:'40/2026',date:'2026-12-17',yarn:'PES 22f1 dtex',quantity:'9 tarczówek'};

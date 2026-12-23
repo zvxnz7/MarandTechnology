@@ -2,19 +2,10 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {loadFont}=require('./pdf-truetype');
+const {packageLabel,legacyQuantity}=require('./yarn-packaging');
 let fontPair;
 function jpegSize(b){for(let i=2;i<b.length-9;){if(b[i++]!==255)continue;const m=b[i++],len=b.readUInt16BE(i);if([0xc0,0xc1,0xc2,0xc3].includes(m))return [b.readUInt16BE(i+5),b.readUInt16BE(i+3)];i+=len;}throw Error('Nieprawidłowe logo JPEG.');}
 const date=v=>/^\d{4}-\d\d-\d\d$/.test(v||'')?v.split('-').reverse().join('.'):v||'';
-const packageNames={'tarczówki':['beam','beams'],'kopsy':['cone','cones'],'kontenery':['container','containers']};
-function packageLabel(count,kind){
- const names=packageNames[kind];return [count,names?names[Number(count)===1?0:1]:kind].filter(v=>v!==undefined&&v!==null&&v!=='').join(' ');
-}
-function legacyQuantity(value){
- return String(value||'').replace(/(\d+)\s+(tarczówk(?:a|i|ę|ek)|kops(?:y|ów)?|kontener(?:y|ów)?)(?![\p{L}])/giu,(match,n,word)=>{
-  const w=word.toLocaleLowerCase('pl'),kind=w.startsWith('tarcz')?'tarczówki':w.startsWith('kops')?'kopsy':'kontenery';
-  return packageLabel(n,kind);
- });
-}
 function create(o){
  const fonts=fontPair||=( [loadFont(false),loadFont(true)] );
  const logo=fs.readFileSync(path.join(__dirname,'../static/technical-sheet-logo.jpeg')),[iw,ih]=jpegSize(logo);
