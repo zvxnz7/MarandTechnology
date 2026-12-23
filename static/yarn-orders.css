@@ -7,3 +7,6 @@
 .yw-order-filters select,.yw-order-filters input{padding:8px 10px;max-width:100%}
 .yw-order-filters input[type=search]{min-width:220px}
 [data-yw-order-row][hidden],[data-yw-no-results][hidden]{display:none!important}
+[data-yw-receipt-dialog] [hidden]{display:none!important}
+[data-yw-receipt-dialog] [data-confirm-differences] input,[data-yw-receipt-dialog] [data-complete-order] input{width:auto;margin-right:6px}
+.yw-receipt-warning{color:#922b25;font-weight:650}
