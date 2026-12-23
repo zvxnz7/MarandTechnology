@@ -1,6 +1,7 @@
 'use strict';
 const V=require('../views');
 const PDF=require('./sales-quote-pdf');
+const {initials}=require('./attribution');
 const e=V.esc;
 function init(db){
  db.exec(`CREATE TABLE IF NOT EXISTS sales_quotes(
@@ -81,7 +82,7 @@ function handle(ctx){
  const pdf=p.match(/^\/sales\/quotes\/pdf\/(\d+)$/);
  if(pdf&&req.method==='GET'){
   const row=db.prepare('SELECT * FROM sales_quotes WHERE id=?').get(Number(pdf[1]));if(!row)fail(404,'Nie znaleziono oferty.');
-  const bytes=PDF.create({...JSON.parse(row.data),number:row.number});
+  const bytes=PDF.create({...JSON.parse(row.data),number:row.number,generatedBy:initials(req.user.name),generatedAt:new Date().toISOString()});
   send(req,res,200,bytes,'application/pdf',{'Content-Disposition':'inline; filename="oferta-'+row.id+'.pdf"'});return true;
  }
  return false;

@@ -1,11 +1,8 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const glyphs={'ą':'aogonek','ć':'cacute','ę':'eogonek','ł':'lslash','ń':'nacute','ó':'oacute','ś':'sacute','ź':'zacute','ż':'zdotaccent','Ą':'Aogonek','Ć':'Cacute','Ę':'Eogonek','Ł':'Lslash','Ń':'Nacute','Ó':'Oacute','Ś':'Sacute','Ź':'Zacute','Ż':'Zdotaccent','€':'Euro','–':'endash','—':'emdash','·':'periodcentered','²':'twosuperior','³':'threesuperior','×':'multiply','°':'degree'};
-const chars=Object.keys(glyphs);
-function hex(value){
- return Buffer.from([...String(value??'')].map(c=>c.charCodeAt(0)>=32&&c.charCodeAt(0)<127?c.charCodeAt(0):chars.includes(c)?128+chars.indexOf(c):32)).toString('hex');
-}
+const {loadFont}=require('./pdf-truetype');
+let fontPair;
 function jpegSize(b){
  for(let i=2;i<b.length-9;){
   if(b[i++]!==255)continue;
@@ -16,19 +13,21 @@ function jpegSize(b){
  throw Error('Nieprawidłowe logo JPEG.');
 }
 function create(q){
+ const fonts=fontPair||=( [loadFont(false),loadFont(true)] );
  const en=q.language==='en',l=en?{
-  offer:'Offer No.',date:'Date',sender:'Company',customer:'Customer',company:'Company',address:'Address',phone:'Tel.',email:'E-mail',tax:'Tax number',product:'Product',price:'Net price',currency:'Currency',unit:'Unit',notes:'Additional information',prepared:'Prepared by'
- }:{offer:'Oferta nr',date:'Data sporządzenia',sender:'Oferent',customer:'Adresat oferty',company:'Firma',address:'Adres',phone:'Tel.',email:'E-mail',tax:'NIP',product:'Nazwa',price:'Cena netto',currency:'Waluta',unit:'J.m.',notes:'Uwagi',prepared:'Ofertę przygotował(a)'};
+  offer:'Offer No.',date:'Date',sender:'Marand',customer:'Client',company:'Company',address:'Address',phone:'Tel.',email:'E-mail',tax:'Tax number',product:'Product',price:'Net price',currency:'Currency',unit:'Unit',notes:'Additional information',prepared:'Prepared by'
+ }:{offer:'Oferta nr',date:'Data sporządzenia',sender:'Marand',customer:'Klient',company:'Firma',address:'Adres',phone:'Tel.',email:'E-mail',tax:'NIP',product:'Nazwa',price:'Cena netto',currency:'Waluta',unit:'J.m.',notes:'Uwagi',prepared:'Przygotował(a)'};
  const logo=fs.readFileSync(path.join(__dirname,'../static/technical-sheet-logo.jpeg')),[iw,ih]=jpegSize(logo);
  const pages=[];let ops='',y=0;
  const rect=(x,t,w,h,fill=false)=>{ops+=`${fill?'0.85 g ':''} ${x} ${842-t-h} ${w} ${h} re ${fill?'f 0 g ':''}S\n`;};
- const txt=(x,t,v,size=10,bold=false)=>{ops+=`BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${x} ${842-t-size} Tm <${hex(v)}> Tj ET\n`;};
+ const txt=(x,t,v,size=10,bold=false)=>{ops+=`BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${x} ${842-t-size} Tm <${fonts[bold?1:0].encode(v)}> Tj ET\n`;};
  const image=(x,t,w,h)=>{ops+=`q ${w} 0 0 ${h} ${x} ${842-t-h} cm /Logo Do Q\n`;};
  const wrap=(v,width,size)=>{const max=Math.max(2,Math.floor(width/(size*.53)));const out=[];for(const line of String(v??'').split(/\r?\n/)){let cur='';for(let word of line.split(/\s+/)){while(word.length>max){if(cur){out.push(cur);cur='';}out.push(word.slice(0,max));word=word.slice(max);}if(cur&&cur.length+word.length+1>max){out.push(cur);cur='';}cur+=(cur?' ':'')+word;}out.push(cur);}return out;};
  const date=String(q.date||'').split('-').reverse().join('.');
  const header=()=>{
   ops='0.5 w 0 G 0 g\n';image(57,45,245,245*ih/iw);
-  rect(57,119,481,22,true);txt(62,123,l.offer+':  '+q.number,12,true);txt(427,125,l.date+': '+date,8);
+  const dateLabel=l.date+': '+date;
+  rect(57,119,481,22,true);txt(62,123,l.offer+':  '+q.number,12,true);txt(533-fonts[0].measure(dateLabel,8),125,dateLabel,8);
   for(const [x,title,lines] of [
    [57,l.sender,['MARAND',l.address+': 93-478 Łódź, ul. Burtowa 10',l.phone+': +48426800200',l.email+': biuro@marand.pl',l.tax+': 729-000-65-39']],
    [305,l.customer,[q.contact||'',l.company+': '+q.company,l.address+': '+(q.address||''),l.phone+': '+(q.phone||''),l.email+': '+(q.email||'')]]
@@ -67,15 +66,18 @@ function create(q){
  if(y>660){pages.push(ops);header();}
  y+=18;txt(57,y,l.notes+':',10,true);y+=17;
  for(const line of wrap(q.notes||'',475,9)){if(y>780){pages.push(ops);header();}txt(57,y,line,9);y+=12;}
- y+=24;if(y>745){pages.push(ops);header();y+=20;}
+ y+=24;if(y>730){pages.push(ops);header();y+=20;}
  txt(345,y,l.prepared+':',9);txt(345,y+15,q.author||'',10,true);txt(345,y+30,q.authorPhone||'',9);txt(345,y+43,q.authorEmail||'',9);
  pages.push(ops);
+ const stamp=new Intl.DateTimeFormat(en?'en-GB':'pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(q.generatedAt||Date.now()));
+ const footer=`${en?'Generated in':'Wygenerowano w'} MarandTech® · ${stamp} · ${q.generatedBy||'—'} · © Marand`;
+ for(let i=0;i<pages.length;i++){
+  ops=pages[i]+'0.33 g\n';txt(Math.max(57,538-fonts[0].measure(footer,8)),811,footer,8);ops+='0 g\n';pages[i]=ops;
+ }
  const objects=[null,null,null];
  const add=v=>{objects.push(Buffer.isBuffer(v)?v:Buffer.from(v,'binary'));return objects.length-1;};
- const enc=`/Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 ${chars.map(c=>'/'+glyphs[c]).join(' ')}] >>`;
- const regular=add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica ${enc} >>`);
- const bold=add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold ${enc} >>`);
  const stream=(dict,b)=>Buffer.concat([Buffer.from(`<< ${dict} /Length ${b.length} >>\nstream\n`),b,Buffer.from('\nendstream')]);
+ const regular=fonts[0].embed(add,stream),bold=fonts[1].embed(add,stream);
  const img=add(stream(`/Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`,logo));
  const ids=[];
  for(const page of pages){

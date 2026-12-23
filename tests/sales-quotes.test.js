@@ -19,6 +19,14 @@ test('oferta: wiele parametrów przechodzi na kolejne strony',()=>{
  const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-23',company:'Test',params,rows:[{product:'A',values:{},price:'1',currency:'EUR',unit:'kg'}]});
  assert.match(pdf.toString('latin1'),/\/Count 3\b/);
 });
+
+test('oferta: osadzone czcionki Unicode i stopka generowania',()=>{
+ const pdf=PDF.create({number:'1/ŁÓDŹ/2026',date:'2026-12-23',company:'Łódź',author:'Wojtek Mantusz',generatedBy:'WM',generatedAt:'2026-12-23T12:00:00Z',rows:[{product:'Przędza'}]});
+ const text=pdf.toString('latin1');
+ assert.equal((text.match(/\/Subtype \/Type0\b/g)||[]).length,2);
+ assert.equal((text.match(/\/FontFile2\b/g)||[]).length,2);
+ assert.equal((text.match(/\/ToUnicode\b/g)||[]).length,2);
+});
 test('oferty: inicjalizacja i pusty widok',()=>{
  const db=new DatabaseSync(':memory:');try{
   Quotes.init(db);Quotes.init(db);let html='';
