@@ -5,6 +5,18 @@ const {DatabaseSync}=require('node:sqlite');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('cofnięcie przywraca poprzedni wzorzec lub odłącza starsze powiązanie',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);const a=O.addYarn(db,'Wzorzec A'),b=O.addYarn(db,'Wzorzec B');
+  O.linkMany(db,a.id,['Nazwa źródłowa']);O.linkMany(db,b.id,['Nazwa źródłowa']);
+  O.undoLink(db,'Nazwa źródłowa',b.id);assert.equal(O.findYarn(db,'Nazwa źródłowa').id,a.id);
+  assert.throws(()=>O.undoLink(db,'Nazwa źródłowa',b.id),/już się zmieniło/);
+  O.undoLink(db,'Nazwa źródłowa',a.id);assert.equal(O.findYarn(db,'Nazwa źródłowa'),undefined);
+  db.prepare('INSERT INTO yw_yarn_aliases VALUES(?,?,?)').run(O.norm('Stare powiązanie'),'Stare powiązanie',b.id);
+  O.undoLink(db,'Stare powiązanie',b.id);assert.equal(O.findYarn(db,'Stare powiązanie'),undefined);
+  assert.match(S.render(db,'/magazyn-przedzy','x','yarns'),/Powiązane nazwy/);
+ }finally{db.close();}
+});
 test('edycja wzorca zachowuje powiązania, a przypisana nazwa znika z listy',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);

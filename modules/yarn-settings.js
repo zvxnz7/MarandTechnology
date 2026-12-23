@@ -39,10 +39,13 @@ function render(db,base,csrf,section,admin=false,pdfRoot=''){
   const catalog=O.yarnCatalog(db);
   const allNames=sources(db),assigned=new Map(allNames.map(label=>[label,O.findYarn(db,label)]));
   const used=allNames.filter(label=>!assigned.get(label)?.is_standard);
+  const links=db.prepare(`SELECT a.label,a.yarn_id,y.label standard FROM yw_yarn_aliases a JOIN yw_yarns y ON y.id=a.yarn_id
+   WHERE y.is_standard=1 ORDER BY coalesce((SELECT max(h.id) FROM yw_yarn_link_history h WHERE h.alias_key=a.alias_key AND h.new_id=a.yarn_id AND h.undone=0),0) DESC,a.label`).all();
+  const linkRows=links.map(l=>`<tr><td>${esc(l.label)}</td><td>${esc(l.standard)}</td><td>${form('undo-link',`<input type="hidden" name="label" value="${esc(l.label)}"><input type="hidden" name="yarn_id" value="${l.yarn_id}">`,'Cofnij przypisanie')}</td></tr>`).join('');
   const standards=catalog.map(y=>{
    const id=`<input type="hidden" name="id" value="${y.id}">`;
    const linked=allNames.filter(label=>assigned.get(label)?.id===y.id);
-   const linkedList=linked.map(label=>`<div>${esc(label)} ${O.norm(label)!==y.key?form('link',`<input type="hidden" name="label" value="${esc(label)}">`,'Odłącz'):''}</div>`).join('');
+   const linkedList=linked.map(label=>`<div>${esc(label)}</div>`).join('');
    return `<tr><td>${esc(y.label)}<details><summary>Powiązane nazwy (${linked.length})</summary>${linkedList||'<p>Brak powiązań.</p>'}</details></td><td><button type="button" class="button" data-choose-yarns="${y.id}" data-standard-name="${esc(y.label)}">Powiąż używane nazwy</button>
     <details><summary>Edytuj wzorzec</summary>${form('rename-standard',id+field('Nazwa wzorca','yarn',y.label),'Zapisz nazwę')}</details>
     <details><summary>Usuń wzorzec</summary><p>Powiązane nazwy stracą przypisanie. Stany i historia pozostaną bez zmian.</p>${form('remove-standard',id,'Potwierdź usunięcie')}</details></td></tr>`;
@@ -57,7 +60,8 @@ function render(db,base,csrf,section,admin=false,pdfRoot=''){
    return `<label class="warehouse-article-option" data-yarn-choice data-label="${esc(label)}" data-assigned="${y?.is_standard?y.id:''}"><input type="checkbox" value="${esc(label)}"><span><strong>${esc(label)}</strong><small>${y?.is_standard?'Przypisano: '+esc(y.label):'Bez przypisania'}</small></span></label>`;
   }).join('');
   const hidden=db.prepare('SELECT label FROM yw_hidden_yarn_sources ORDER BY label').all();
-  body=`<section class="panel padded"><h2>Nowa przędza wzorcowa</h2>${form('yarn',field('Pełna, standardowa nazwa','yarn'),'Dodaj wzorzec')}</section>
+  body=`<section class="panel padded"><h2>Powiązane nazwy</h2><p>Najnowsze przypisania są na górze. Cofnięcie przywraca poprzednie powiązanie lub odłącza nazwę.</p><div class="scroll"><table class="listing compact yw-list"><thead><tr><th>Nazwa używana</th><th>Wzorzec</th><th>Akcje</th></tr></thead><tbody>${linkRows||'<tr><td colspan="3">Brak powiązań.</td></tr>'}</tbody></table></div></section>
+  <section class="panel padded"><h2>Nowa przędza wzorcowa</h2>${form('yarn',field('Pełna, standardowa nazwa','yarn'),'Dodaj wzorzec')}</section>
   <section class="panel padded"><h2>Przędze wzorcowe</h2><table class="listing compact yw-list"><thead><tr><th>Wzorzec</th><th>Akcje</th></tr></thead><tbody>${standards||'<tr><td colspan="2">Brak wzorców.</td></tr>'}</tbody></table></section>
   <section class="panel padded"><h2>Używane nazwy bez przypisania</h2><p>Przypisane nazwy pojawiają się przy wzorcu. Odłączenie przywraca je do tej listy.</p><div class="scroll"><table class="listing compact yw-list"><thead><tr><th>Nazwa używana</th><th>Przędza wzorcowa</th><th>Akcje</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="3">Brak nieprzypisanych nazw.</td></tr>'}</tbody></table></div></section>
   <link rel="stylesheet" href="/static/yarn-settings.css"><dialog class="form-dialog" id="yw-link-dialog"><div class="dialog-head"><h2>Powiąż używane nazwy</h2></div><div class="dialog-body">
@@ -82,6 +86,7 @@ function save(db,f){
   case 'hide-source':O.hideSource(db,f.label,true);return 'yarns';
   case 'restore-source':O.hideSource(db,f.label,false);return 'yarns';
   case 'link':O.linkYarn(db,f.label,f.yarn_id);return 'yarns';
+  case 'undo-link':O.undoLink(db,f.label,f.yarn_id);return 'yarns';
   case 'link-many':{
    let labels;try{labels=JSON.parse(f.labels||'[]');}catch{throw Object.assign(Error('Nieprawidłowa lista nazw.'),{status:400});}
    O.linkMany(db,f.yarn_id,labels);return 'yarns';

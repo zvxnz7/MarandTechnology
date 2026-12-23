@@ -18,6 +18,7 @@ function init(db){
  CREATE TABLE IF NOT EXISTS yw_hidden_yarn_sources(key TEXT PRIMARY KEY, label TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS yw_yarn_source_names(key TEXT PRIMARY KEY, label TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS yw_yarn_previous_links(alias_key TEXT PRIMARY KEY, label TEXT NOT NULL, yarn_id INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS yw_yarn_link_history(id INTEGER PRIMARY KEY,alias_key TEXT NOT NULL,label TEXT NOT NULL,previous_id INTEGER,previous_label TEXT,new_id INTEGER NOT NULL,created_at TEXT NOT NULL,undone INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS yw_buyer_profiles(user_id INTEGER PRIMARY KEY, phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '');`);
  if(!db.prepare('PRAGMA table_info(yw_suppliers)').all().some(c=>c.name==='tax'))db.exec("ALTER TABLE yw_suppliers ADD COLUMN tax TEXT NOT NULL DEFAULT ''");
  if(!db.prepare('PRAGMA table_info(yw_suppliers)').all().some(c=>c.name==='active'))db.exec('ALTER TABLE yw_suppliers ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
@@ -111,7 +112,26 @@ function linkYarn(db,label,id){
  const source=db.prepare('SELECT * FROM yw_yarns WHERE key=?').get(norm(yarnLabel(label)));
  if(source?.id===target.id&&key===target.key){db.prepare('DELETE FROM yw_yarn_aliases WHERE alias_key=?').run(key);return;}
  if(source&&source.id!==target.id&&db.prepare('SELECT 1 FROM yw_yarn_aliases WHERE yarn_id=? AND alias_key<>? LIMIT 1').get(source.id,key))throw Object.assign(Error('Ta przędza ma już przypisane nazwy. Najpierw przenieś jej powiązania.'),{status:400});
+ const previous=db.prepare('SELECT * FROM yw_yarn_aliases WHERE alias_key=?').get(key);
+ if(previous?.yarn_id===target.id)return;
  db.prepare('INSERT INTO yw_yarn_aliases(alias_key,label,yarn_id) VALUES(?,?,?) ON CONFLICT(alias_key) DO UPDATE SET label=excluded.label,yarn_id=excluded.yarn_id').run(key,label,target.id);
+ db.prepare('INSERT INTO yw_yarn_link_history(alias_key,label,previous_id,previous_label,new_id,created_at) VALUES(?,?,?,?,?,?)')
+  .run(key,label,previous?.yarn_id??null,previous?.label??null,target.id,new Date().toISOString());
+}
+function undoLink(db,label,expectedId){
+ const key=norm(label);
+ db.exec('BEGIN IMMEDIATE');
+ try{
+  const current=db.prepare('SELECT * FROM yw_yarn_aliases WHERE alias_key=?').get(key);
+  if(!current||current.yarn_id!==Number(expectedId))throw Object.assign(Error('Powiązanie już się zmieniło. Odśwież listę.'),{status:400});
+  db.prepare('INSERT OR IGNORE INTO yw_yarn_source_names(key,label) VALUES(?,?)').run(key,current.label);
+  const change=db.prepare('SELECT * FROM yw_yarn_link_history WHERE alias_key=? AND new_id=? AND undone=0 ORDER BY id DESC LIMIT 1').get(key,current.yarn_id);
+  const previous=change?.previous_id&&db.prepare('SELECT id FROM yw_yarns WHERE id=? AND is_standard=1').get(change.previous_id);
+  if(previous)db.prepare('UPDATE yw_yarn_aliases SET yarn_id=?,label=? WHERE alias_key=?').run(previous.id,change.previous_label||label,key);
+  else db.prepare('DELETE FROM yw_yarn_aliases WHERE alias_key=?').run(key);
+  if(change)db.prepare('UPDATE yw_yarn_link_history SET undone=1 WHERE id=?').run(change.id);
+  db.exec('COMMIT');
+ }catch(e){db.exec('ROLLBACK');throw e;}
 }
 function saveSupplier(db,d){
  const name=clean(d.supplier),key=norm(name),id=Number(d.id||0);
@@ -242,4 +262,4 @@ function render(db,orders,base,csrf,user){
  });
  return `<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-orders.js"></script><div class="yw-order-toolbar"><button class="primary" type="button" data-yw-new>+ Nowe zamówienie</button></div>${filters}<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${['Numer','Data','Dostawca','Przędza','Ilość','Cena','ETA','Status','Akcje'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||'<tr><td colspan="9">Brak zamówień.</td></tr>'}<tr data-yw-no-results hidden><td colspan="9">Brak zamówień dla wybranych filtrów.</td></tr></tbody></table></div>${form}`;
 }
-module.exports={newestFirst,init,addYarn,findYarn,yarnCatalog,linkYarn,linkMany,removeStandard,renameStandard,hideSource,saveSupplier,setSupplierActive,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};
+module.exports={newestFirst,init,addYarn,findYarn,yarnCatalog,linkYarn,linkMany,undoLink,removeStandard,renameStandard,hideSource,saveSupplier,setSupplierActive,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};
