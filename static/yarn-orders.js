@@ -58,12 +58,24 @@ function row(data={}){
  el.querySelector('[data-remove]').addEventListener('click',()=>{if(schedule.children.length>1){el.remove();total();}});
  el.addEventListener('input',total);schedule.append(el);total();
 }
+function legacyRows(order){
+ const quantity=String(order?.quantity||'').trim();
+ const matches=[...quantity.matchAll(/(\d+)\s*(tarczów(?:ka|ki|kę|ek)|kops(?:y|ów)?|kontener(?:y|ów)?|beams?|cones?|containers?)(?![\p{L}])/giu)];
+ if(!matches.length)return [{kind:'tarczówki',packages:/^\d+$/.test(quantity)?quantity:'',eta:order?.eta||'',info:quantity}];
+ return matches.map((m,i)=>{
+  const word=m[2].toLocaleLowerCase('pl'),segment=quantity.slice(m.index+m[0].length,matches[i+1]?.index??quantity.length).trim();
+  const size=segment.match(/\d+\s*[x×]\s*\d+/i)?.[0]||'';
+  const kg=segment.match(/(\d+(?:[.,]\d+)?)\s*kg\b/i)?.[1]||'';
+  const info=(size?segment.replace(size,''):segment).replace(/\d+(?:[.,]\d+)?\s*kg\b/i,'').replace(/^[\s·,;/-]+|[\s·,;/-]+$/g,'');
+  return {kind:/^(tarcz|beam)/.test(word)?'tarczówki':/^(kontener|container)/.test(word)?'kontenery':'kopsy',packages:m[1],size,kg,eta:i===0?order?.eta||'':'',info};
+ });
+}
 function open(order){
  form.reset();resetSubmission();newToken();schedule.replaceChildren();
  const yarnList=document.getElementById('yw-yarns');
  yarnList.querySelectorAll('[data-legacy-yarn]').forEach(o=>o.remove());
  if(order?.yarn&&![...yarnList.options].some(o=>yarnKey(o.value)===yarnKey(order.yarn))){
-  const option=new Option(order.yarn,order.yarn);option.dataset.legacyYarn='1';yarnList.add(option);
+  const option=new Option(order.yarn,order.yarn);option.dataset.legacyYarn='1';yarnList.append(option);
  }
  const data={...defaults,...(order||{})};
  for(const [key,value] of Object.entries(data)){
@@ -74,7 +86,7 @@ function open(order){
  form.elements.namedItem('price_value').value=price??'';
  const cur=order?.currency||(/PLN|zł/i.test(order?.price||'')?'PLN':/USD|\$/i.test(order?.price||'')?'USD':/GBP|£/i.test(order?.price||'')?'GBP':'EUR');
  form.elements.namedItem('currency').value=cur;
- const rows=order?.schedule?.length?order.schedule:[{kind:'tarczówki',eta:order?.eta||'',info:order?.quantity||''}];
+ const rows=order?.schedule?.length?order.schedule:order?legacyRows(order):[{kind:'tarczówki'}];
  rows.forEach(row);dialog.querySelector('[data-yw-dialog-title]').textContent=order?'Popraw zamówienie '+order.number:'Nowe zamówienie';
  dialog.showModal();form.elements.namedItem('supplier').focus();
 }
@@ -104,7 +116,7 @@ yarnForm.addEventListener('submit',async e=>{
  try{
   const res=await fetch('/magazyn-przedzy/yarn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(new FormData(yarnForm))});
   if(!res.ok)throw Error('Nie udało się dodać przędzy.');const item=await res.json();
-  const list=document.getElementById('yw-yarns');if(![...list.options].some(o=>norm(o.value)===norm(item.label)))list.add(new Option(item.label,item.label));
+  const list=document.getElementById('yw-yarns');if(![...list.options].some(o=>norm(o.value)===norm(item.label)))list.append(new Option(item.label,item.label));
   form.elements.namedItem('yarn').value=item.label;form.elements.namedItem('yarn').setCustomValidity('');yarnDialog.close();
  }catch(err){message.textContent=err.message;}
 });
