@@ -44,6 +44,16 @@ document.querySelectorAll('[data-yw-parties]').forEach(parties=>{
   const first=[...parties.options].find(option=>!option.disabled);
   parties.value=first?first.value:'';
  }
- owner.addEventListener('change',refresh);refresh();
+ const form=parties.form,qty=form.elements.qty,kg=form.elements.kg;
+ function calculateWeight(){
+  const option=parties.selectedOptions[0];
+  if(!option||option.dataset.kind!=='kopsy'){kg.value='';return;}
+  const count=Number(qty.value),available=Number(option.dataset.qty),weight=Number(option.dataset.kg);
+  kg.value=count>0&&available>0?String(Math.round(count*weight/available*1000)/1000):'';
+ }
+ owner.addEventListener('change',()=>{refresh();calculateWeight();});
+ parties.addEventListener('change',calculateWeight);
+ qty.addEventListener('input',calculateWeight);
+ refresh();
 });
 })();
