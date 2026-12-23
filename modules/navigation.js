@@ -31,7 +31,12 @@ const navigation = [
     { id: 'catalog', label: 'Wykaz sztuk', href: '/warehouse' },
     { id: 'shipments', label: 'Wysyłka', href: '/shipments' },
   ] },
-  { id: 'yarn-warehouse', label: 'MAGAZYN PRZĘDZY', href: '/magazyn-przedzy' },
+  { id: 'yarn-warehouse', label: 'MAGAZYN PRZĘDZY', href: '/magazyn-przedzy?tab=stock', children: [
+    { id: 'yarn-stock', label: 'Stany', href: '/magazyn-przedzy?tab=stock' },
+    { id: 'yarn-orders', label: 'Zamówienia', href: '/magazyn-przedzy?tab=orders' },
+    { id: 'yarn-deliveries', label: 'Dostawy', href: '/magazyn-przedzy?tab=deliveries' },
+    { id: 'yarn-moves', label: 'Wydania', href: '/magazyn-przedzy?tab=moves' },
+  ] },
   { id: 'finishing', label: 'WYKAŃCZANIE', href: '/finishing/orders', children: [
     ...finishingLinks,
   ] },

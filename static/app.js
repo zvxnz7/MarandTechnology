@@ -285,7 +285,16 @@ document.querySelectorAll('[data-update-refresh]').forEach(marker=>{
 });
 document.querySelectorAll('form[data-dirty]').forEach(f=>{f.addEventListener('input',()=>dirty=true);f.addEventListener('submit',()=>{submitting=true;});});
 document.querySelectorAll('select[data-auto-submit]').forEach(select=>select.addEventListener('change',()=>select.form?.requestSubmit()));
-document.querySelectorAll('.nav-group').forEach(group=>{const active=[...group.querySelectorAll('.nav-link')].find(link=>location.pathname===link.pathname||link.pathname!=='/'&&location.pathname.startsWith(`${link.pathname}/`));if(active){active.classList.add('nav-current');group.open=true;}});
+document.querySelectorAll('.nav-group').forEach(group=>{
+ const links=[...group.querySelectorAll('.nav-link')];
+ const samePath=link=>location.pathname===link.pathname||link.pathname!=='/'&&location.pathname.startsWith(`${link.pathname}/`);
+ const matchesQuery=link=>{const params=new URL(link.href).searchParams;return [...params].every(([k,v])=>new URLSearchParams(location.search).get(k)===v);};
+ const active=links.find(link=>samePath(link)&&link.search&&matchesQuery(link))
+  ||links.find(link=>samePath(link)&&!link.search)
+  ||(!new URLSearchParams(location.search).has('tab')?links.find(link=>samePath(link)&&new URL(link.href).searchParams.get('tab')==='stock'):null);
+ if(active){active.classList.add('nav-current');active.setAttribute('aria-current','page');}
+ if(active||links.some(samePath))group.open=true;
+});
 document.querySelectorAll('.shipment-article-actions a').forEach(link=>link.addEventListener('click',event=>event.stopPropagation()));
 document.querySelectorAll('[data-range-selection]').forEach(form=>{
  const boxes=[...form.querySelectorAll('[data-range-select]')],hidden=form.querySelector('[data-range-values]'),all=form.querySelector('[data-range-all]'),pickedRows=form.querySelector('[data-range-picked-rows]'),selectedCount=form.querySelector('[data-range-selected-count]');let last=null;

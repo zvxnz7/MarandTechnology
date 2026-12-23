@@ -17,7 +17,7 @@ function sources(db){
 }
 function render(db,base,csrf,section,admin=false,pdfRoot=''){
  const tabs=[['suppliers','Dostawcy'],['delivery','Dane zamawiającego i dostawy'],['yarns','Przędze wzorcowe']];
- if(admin)tabs.push(['pdf','Folder PDF']);
+ if(admin)tabs.push(['pdf','Folder do zapisywania zamówień']);
  const nav=`<nav class="module-tabs">${tabs.map(([k,l])=>`<a class="${section===k?'selected':''}" href="${base}?tab=settings&amp;section=${k}">${l}</a>`).join('')}</nav>`;
  const form=(action,body,label)=>`<form class="yw-form" method="post" action="${base}/settings">`+
   `<input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="action" value="${action}">${body}<button class="primary">${label}</button></form>`;
@@ -30,7 +30,7 @@ function render(db,base,csrf,section,admin=false,pdfRoot=''){
    +`<details class="panel padded"><summary>Usunięci dostawcy</summary>${db.prepare('SELECT * FROM yw_suppliers WHERE active=0 ORDER BY name').all().map(s=>`<div><strong>${esc(s.name)}</strong>${supplierAction(s,'restore-supplier','Przywróć')}</div>`).join('')||'<p>Brak usuniętych dostawców.</p>'}</details>`;
  }else if(section==='pdf'&&admin){
   const current=PdfStorage.configured(db);
-  body=`<section class="panel padded"><h2>Folder zamówień PDF</h2><p>Obecny folder na serwerze: <strong>${esc(pdfRoot)}</strong></p><p>Program tworzy podfoldery według roku. Folder musi być dostępny dla konta uruchamiającego aplikację.</p>${form('pdf-folder',field('Ścieżka folderu na serwerze','folder',current),'Sprawdź i zapisz')}</section>`;
+  body=`<section class="panel padded"><h2>Folder do zapisywania zamówień</h2><p>Obecny folder na serwerze: <strong>${esc(pdfRoot)}</strong></p><p>Program zapisuje PDF w podfolderach według roku. Folder musi być dostępny dla konta uruchamiającego aplikację.</p>${form('pdf-folder',field('Ścieżka folderu na serwerze','folder',current),'Sprawdź i zapisz')}</section>`;
  }else if(section==='delivery'){
   const d=O.profile(db);
   body=`<section class="panel padded"><h2>Domyślne dane na zamówieniu</h2>${form('profile',

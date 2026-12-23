@@ -12,8 +12,8 @@ test('folder PDF jest ustawieniem administratora i zachowuje domyślną ścieżk
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);assert.equal(P.root(db,'data'),path.join('data','zamowienia-przedzy'));
   assert.throws(()=>P.save(db,'relative'),/pełną ścieżkę/);
-  assert.doesNotMatch(S.render(db,'/magazyn-przedzy','x','suppliers'),/Folder PDF/);
-  assert.match(S.render(db,'/magazyn-przedzy','x','pdf',true,'data'),/Folder PDF/);
+  assert.doesNotMatch(S.render(db,'/magazyn-przedzy','x','suppliers'),/Folder do zapisywania zamówień/);
+  assert.match(S.render(db,'/magazyn-przedzy','x','pdf',true,'data'),/Folder do zapisywania zamówień/);
  }finally{db.close();}
 });
 test('folder PDF jest sprawdzany przed zapisaniem',{skip:process.platform!=='win32'},()=>{

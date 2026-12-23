@@ -29,6 +29,7 @@ function revoke(db,id){
   db.prepare('INSERT INTO user_access(user_id,denied,auth_version) VALUES(?,\'[]\',1) ON CONFLICT(user_id) DO UPDATE SET auth_version=auth_version+1').run(id);
 }
 function required(path){
+ path=String(path||'').split(/[?#]/,1)[0];
   if(path==='/')return null;
   if(/^\/production\/(connection|token)(\/|$)/.test(path))return ['local_connection'];
   if(/^\/(articles|sources)(\/|$)/.test(path))return ['articles'];
