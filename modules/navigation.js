@@ -24,7 +24,7 @@ const navigation = [
   { id: 'marand-ai', label: 'MARANDTECH AI', href: '/ai' },
   { id: 'articles', label: 'Artykuły', href: '/articles' },
   { id: 'projects', label: 'Projekty / próby', href: '/projects' },
-  { id: 'warehouse', label: 'MAGAZYN SUROWEJ', children: [
+  { id: 'warehouse', label: 'MAGAZYN SUROWEJ', href: '/production', children: [
     { id: 'production', label: 'Stan bieżący', href: '/production' },
     { id: 'catalog', label: 'Wykaz sztuk', href: '/warehouse' },
     { id: 'shipments', label: 'Wysyłka', href: '/shipments' },
