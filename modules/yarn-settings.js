@@ -18,11 +18,13 @@ function render(db,base,csrf,section){
  const nav=`<nav class="module-tabs">${tabs.map(([k,l])=>`<a class="${section===k?'selected':''}" href="${base}?tab=settings&amp;section=${k}">${l}</a>`).join('')}</nav>`;
  const form=(action,body,label)=>`<form class="yw-form" method="post" action="${base}/settings">`+
   `<input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="action" value="${action}">${body}<button class="primary">${label}</button></form>`;
- const supplierFields=s=>field('Nazwa dostawcy','supplier',s.name)+field('Kontakt','contact',s.contact)+field('Adres','address',s.address)+field('Telefon','phone',s.phone)+field('E-mail','email',s.email,'email')+field('NIP','tax',s.tax);
+ const supplierFields=s=>field('Nazwa dostawcy','supplier',s.name)+field('Kontakt','contact',s.contact)+field('Adres','address',s.address)+field('Telefon','phone',s.phone)+field('E-mail','email',s.email,'email');
+ const supplierAction=(s,action,label)=>form(action,`<input type="hidden" name="id" value="${s.id}">`,label);
  let body='';
  if(section==='suppliers'){
   body=`<section class="panel padded"><h2>Dodaj dostawcę</h2>${form('supplier',supplierFields({}),'Dodaj')}</section>`
-   +db.prepare('SELECT * FROM yw_suppliers ORDER BY name').all().map(s=>`<details class="panel padded"><summary>${esc(s.name)}</summary>${form('supplier',`<input type="hidden" name="id" value="${s.id}">`+supplierFields(s),'Zapisz')}</details>`).join('');
+   +db.prepare('SELECT * FROM yw_suppliers WHERE active=1 ORDER BY name').all().map(s=>`<details class="panel padded"><summary>${esc(s.name)}</summary>${form('supplier',`<input type="hidden" name="id" value="${s.id}">`+supplierFields(s),'Zapisz')}<details><summary>Usuń dostawcę</summary><p>Dostawca zniknie z listy wyboru. Wcześniejsze zamówienia pozostaną bez zmian.</p>${supplierAction(s,'remove-supplier','Potwierdź usunięcie')}</details></details>`).join('')
+   +`<details class="panel padded"><summary>Usunięci dostawcy</summary>${db.prepare('SELECT * FROM yw_suppliers WHERE active=0 ORDER BY name').all().map(s=>`<div><strong>${esc(s.name)}</strong>${supplierAction(s,'restore-supplier','Przywróć')}</div>`).join('')||'<p>Brak usuniętych dostawców.</p>'}</details>`;
  }else if(section==='delivery'){
   const d=O.profile(db);
   body=`<section class="panel padded"><h2>Domyślne dane na zamówieniu</h2>${form('profile',
@@ -43,6 +45,8 @@ function render(db,base,csrf,section){
 function save(db,f){
  switch(f.action){
   case 'supplier':O.saveSupplier(db,f);return 'suppliers';
+  case 'remove-supplier':O.setSupplierActive(db,f.id,false);return 'suppliers';
+  case 'restore-supplier':O.setSupplierActive(db,f.id,true);return 'suppliers';
   case 'profile':O.saveProfile(db,f);return 'delivery';
   case 'yarn':if(!String(f.yarn||'').trim())throw Object.assign(Error('Podaj nazwę przędzy.'),{status:400});O.addYarn(db,f.yarn);return 'yarns';
   case 'link':O.linkYarn(db,f.label,f.yarn_id);return 'links';

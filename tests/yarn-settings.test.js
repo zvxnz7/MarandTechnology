@@ -8,6 +8,23 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('usunięty dostawca znika z wyboru także po ponownym uruchomieniu',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);O.saveSupplier(db,{supplier:'KSO',tax:'123',email:'a@example.com'});
+  const id=db.prepare('SELECT id FROM yw_suppliers').get().id;
+  db.prepare("INSERT INTO yw_orders(number,data,status) VALUES('1/2026',?,'open')").run(JSON.stringify({supplier:'KSO'}));
+  S.save(db,{action:'supplier',id,supplier:'KSO',email:'b@example.com'});
+  assert.equal(db.prepare('SELECT tax FROM yw_suppliers').get().tax,'123');
+  S.save(db,{action:'remove-supplier',id});
+  O.init(db);
+  assert.equal(db.prepare('SELECT active FROM yw_suppliers').get().active,0);
+  assert.equal(JSON.parse(db.prepare('SELECT data FROM yw_orders').get().data).supplier,'KSO');
+  const html=S.render(db,'/magazyn-przedzy','x','suppliers');
+  assert.match(html,/Przywróć/);assert.doesNotMatch(html,/name="tax"/);
+  S.save(db,{action:'restore-supplier',id});
+  assert.equal(db.prepare('SELECT active FROM yw_suppliers').get().active,1);
+ }finally{db.close();}
+});
 test('PDF używa angielskich nazw opakowań w odpowiedniej liczbie',()=>{
  const P=require('../modules/yarn-order-pdf');
  for(const [kind,singular,plural] of [['tarczówki','beam','beams'],['kopsy','cone','cones'],['kontenery','container','containers']]){

@@ -16,6 +16,7 @@ function init(db){
  CREATE TABLE IF NOT EXISTS yw_yarn_aliases(alias_key TEXT PRIMARY KEY, label TEXT NOT NULL, yarn_id INTEGER NOT NULL REFERENCES yw_yarns(id));
  CREATE TABLE IF NOT EXISTS yw_buyer_profiles(user_id INTEGER PRIMARY KEY, phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '');`);
  if(!db.prepare('PRAGMA table_info(yw_suppliers)').all().some(c=>c.name==='tax'))db.exec("ALTER TABLE yw_suppliers ADD COLUMN tax TEXT NOT NULL DEFAULT ''");
+ if(!db.prepare('PRAGMA table_info(yw_suppliers)').all().some(c=>c.name==='active'))db.exec('ALTER TABLE yw_suppliers ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
  for(const table of ['yw_stock','yw_orders','yw_deliveries'])for(const row of db.prepare(`SELECT data FROM ${table}`).all()){
   try{const d=JSON.parse(row.data);if(d.yarn)addYarn(db,d.yarn);if(d.supplier)addSupplier(db,d,true);}catch{}
  }
@@ -46,13 +47,20 @@ function linkYarn(db,label,id){
 function saveSupplier(db,d){
  const name=clean(d.supplier),key=norm(name),id=Number(d.id||0);
  if(!key)throw Object.assign(Error('Podaj nazwę dostawcy.'),{status:400});
- const duplicate=db.prepare('SELECT id FROM yw_suppliers WHERE key=?').get(key);
- if(duplicate&&duplicate.id!==id)throw Object.assign(Error('Dostawca o tej nazwie już istnieje.'),{status:400});
- const values=['contact','address','phone','email','tax'].map(k=>clean(d[k]));
- if(id){
+ const duplicate=db.prepare('SELECT id,active FROM yw_suppliers WHERE key=?').get(key);
+ if(duplicate&&duplicate.id!==id&&!(id===0&&!duplicate.active))throw Object.assign(Error('Dostawca o tej nazwie już istnieje.'),{status:400});
+ const current=id?db.prepare('SELECT * FROM yw_suppliers WHERE id=?').get(id):duplicate?db.prepare('SELECT * FROM yw_suppliers WHERE id=?').get(duplicate.id):null;
+ const values=['contact','address','phone','email','tax'].map(k=>clean(d[k]===undefined?current?.[k]:d[k]));
+ if(!id&&duplicate&&!duplicate.active){
+  db.prepare('UPDATE yw_suppliers SET name=?,contact=?,address=?,phone=?,email=?,tax=?,active=1 WHERE id=?').run(name,...values,duplicate.id);
+ }else if(id){
   if(!db.prepare('SELECT 1 FROM yw_suppliers WHERE id=?').get(id))throw Object.assign(Error('Nie znaleziono dostawcy.'),{status:400});
   db.prepare('UPDATE yw_suppliers SET name=?,key=?,contact=?,address=?,phone=?,email=?,tax=? WHERE id=?').run(name,key,...values,id);
  }else db.prepare('INSERT INTO yw_suppliers(name,key,contact,address,phone,email,tax) VALUES(?,?,?,?,?,?,?)').run(name,key,...values);
+}
+function setSupplierActive(db,id,active){
+ const result=db.prepare('UPDATE yw_suppliers SET active=? WHERE id=?').run(active?1:0,Number(id));
+ if(!result.changes)throw Object.assign(Error('Nie znaleziono dostawcy.'),{status:404});
 }
 function addSupplier(db,d,seed=false){
  const name=clean(d.supplier),key=norm(name);if(!key)return null;
@@ -128,7 +136,7 @@ function newestFirst(a,b){
 const statusLabels={open:'Oczekuje',partial:'Częściowo przyjęte',received:'Dostarczono',cancelled:'Anulowane',unknown:'Do ustalenia'};
 
 function render(db,orders,base,csrf,user){
- const catalog=yarnCatalog(db).map(r=>r.label),suppliers=db.prepare('SELECT * FROM yw_suppliers ORDER BY name').all(),defaults=profile(db);
+ const catalog=yarnCatalog(db).map(r=>r.label),suppliers=db.prepare('SELECT * FROM yw_suppliers WHERE active=1 ORDER BY name').all(),defaults=profile(db);
  const inp=(label,name,value='',type='text',extra='')=>`<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
  const opts=(arr)=>arr.map(v=>`<option value="${esc(v)}"></option>`).join('');
  const buyer=db.prepare('SELECT * FROM yw_buyer_profiles WHERE user_id=?').get(user.id);
@@ -165,4 +173,4 @@ function render(db,orders,base,csrf,user){
  });
  return `<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-orders.js"></script><div class="yw-order-toolbar"><button class="primary" type="button" data-yw-new>+ Nowe zamówienie</button></div>${filters}<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${['Numer','Data','Dostawca','Przędza','Ilość','Cena','ETA','Status','Akcje'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||'<tr><td colspan="9">Brak zamówień.</td></tr>'}<tr data-yw-no-results hidden><td colspan="9">Brak zamówień dla wybranych filtrów.</td></tr></tbody></table></div>${form}`;
 }
-module.exports={newestFirst,init,addYarn,findYarn,yarnCatalog,linkYarn,saveSupplier,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};
+module.exports={newestFirst,init,addYarn,findYarn,yarnCatalog,linkYarn,saveSupplier,setSupplierActive,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};
