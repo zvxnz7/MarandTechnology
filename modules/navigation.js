@@ -33,7 +33,10 @@ const navigation = [
   { id: 'finishing', label: 'WYKAŃCZANIE', href: '/finishing/orders', children: [
     ...finishingLinks,
   ] },
-  { id: 'sample-shipments', label: 'Wysyłki próbek', href: '/sample-shipments' },
+  { id: 'sales', label: 'SPRZEDAŻ', href: '/sample-shipments', children: [
+    { id: 'sample-shipments', label: 'Wysyłka próbek', href: '/sample-shipments' },
+    { id: 'sales-quotes', label: 'Oferty cenowe', href: '/sales/quotes' },
+  ] },
   { id: 'settings', label: 'USTAWIENIA', children: [
     { id: 'users', label: 'Użytkownicy i dostęp', href: '/admin/users', roles: ['admin'] },
     { id: 'libraries', label: 'Biblioteki', href: '/settings/libraries', roles: ['admin','approver'] },
@@ -49,6 +52,13 @@ navigation.rawWarehouseTabs = function rawWarehouseTabs(pathname) {
   const links=navigation.find(item=>item.id==='warehouse').children;
   if(!links.some(item=>item.href===pathname))return '';
   return '<nav class="module-tabs" aria-label="Magazyn surowej">'+links.map(item=>
+    `<a href="${item.href}" class="${item.href===pathname?'selected':''}" ${item.href===pathname?'aria-current="page"':''}>${item.label}</a>`
+  ).join('')+'</nav>';
+};
+navigation.salesTabs = function salesTabs(pathname) {
+  const links=navigation.find(item=>item.id==='sales').children;
+  if(!links.some(item=>item.href===pathname))return '';
+  return '<nav class="module-tabs" aria-label="Sprzedaż">'+links.map(item=>
     `<a href="${item.href}" class="${item.href===pathname?'selected':''}" ${item.href===pathname?'aria-current="page"':''}>${item.label}</a>`
   ).join('')+'</nav>';
 };

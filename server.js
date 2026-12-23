@@ -467,7 +467,8 @@ function securityHeaders(res) {
 function send(req, res, status, body, contentType = 'text/html; charset=utf-8', extra = {}) {
   if(status===200 && contentType.startsWith('text/html') && typeof body==='string' && req.user) {
     const pathname=String(req.url||'').split('?')[0];
-    const tabs=require('./modules/navigation').rawWarehouseTabs(pathname);
+    const nav=require('./modules/navigation');
+    const tabs=nav.rawWarehouseTabs(pathname)||nav.salesTabs(pathname);
     if(tabs)body=body.replace('<main>', '<main>'+tabs);
   }
   securityHeaders(res);
@@ -985,6 +986,10 @@ async function handle(req, res) {
     }
 
     const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
+    if(p==='/sales/quotes' && req.method==='GET'){
+      return send(req,res,200,V.layout({title:'Oferty cenowe',user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),
+        body:'<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Oferty cenowe</h1></div></div>'}));
+    }
     if(SampleShipments.handle(context)||res.writableEnded)return;
     if(Accounts.handle(context)||res.writableEnded)return;
     if(await ArticleMerge.handle(context)||res.writableEnded)return;
