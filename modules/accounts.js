@@ -10,7 +10,7 @@ function hash(password){
 }
 function handle(ctx){
   const {p,req,res,db,form,fail,role,transaction,now,audit,send,redirect,getFlashes,verifyPassword}=ctx;
-  if(p!=='/account'&&!/^\/admin\/users(?:\/\d+\/(access|reset|edit))?$/.test(p))return false;
+  if(p!=='/account'&&!/^\/admin\/users(?:\/\d+\/(access|reset|edit|yarn-nok))?$/.test(p))return false;
   const csrf='<input type="hidden" name="csrf" value="'+e(req.session.csrf)+'">';
   const page=(title,body)=>send(req,res,200,V.layout({title,user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),body}));
   const minimum=role=>role==='admin'?12:8;
@@ -38,7 +38,7 @@ function handle(ctx){
     return false;
   }
   role(req.user,'admin');
-  const match=p.match(/^\/admin\/users\/(\d+)\/(access|reset|edit)$/);
+  const match=p.match(/^\/admin\/users\/(\d+)\/(access|reset|edit|yarn-nok)$/);
   if(p==='/admin/users'&&req.method==='GET'){
     const users=db.prepare('SELECT id,name,login,role,active FROM users ORDER BY name,id').all();
     const entries=users.map(u=>{
@@ -46,6 +46,7 @@ function handle(ctx){
       const checks=P.MODULES.map(([key,label])=>'<label class="account-check"><input type="checkbox" name="allow_'+key+'" value="1"'+(access.includes(key)&&u.role!=='admin'?'':' checked')+(u.role==='admin'?' disabled':'')+'> '+e(label)+'</label>').join('');
       return '<details class="panel padded account-entry"><summary><strong>'+e(u.name)+'</strong> · '+e(u.login)+(u.role==='admin'?' · Administrator':'')+'</summary>'+
         (u.role==='admin'?'<p>Administrator ma pełny dostęp.</p>':'<form method="post" action="/admin/users/'+u.id+'/access">'+csrf+'<h3>Dostęp do modułów</h3><div class="account-checks">'+checks+'</div><button class="primary">Zapisz dostęp</button></form>')+
+        '<form method="post" action="/admin/users/'+u.id+'/yarn-nok">'+csrf+'<label class="account-check"><input type="checkbox" name="approve_yarn_nok" value="1"'+(P.canApproveYarnNok(db,u.id)?' checked':'')+'> Zatwierdzanie NOK przędzy</label><button class="primary">Zapisz uprawnienie NOK</button></form>'+
         '<details><summary>Edytuj pracownika</summary><form method="post" action="/admin/users/'+u.id+'/edit">'+csrf+'<label>Imię i nazwisko<input name="name" maxlength="120" required value="'+e(u.name)+'"></label><label>Login<input name="login" maxlength="120" required value="'+e(u.login)+'"></label><button class="primary">Zapisz dane</button></form></details>'+
         '<details><summary>Resetuj hasło</summary><form method="post" action="/admin/users/'+u.id+'/reset">'+csrf+passwordFields(minimum(u.role))+'<button class="primary">Ustaw nowe hasło</button></form></details></details>';
     }).join('');
@@ -75,6 +76,9 @@ function handle(ctx){
       if(db.prepare('SELECT 1 FROM users WHERE lower(login)=? AND id<>?').get(login,id))fail(409,'Ten login jest już zajęty.');
       transaction(()=>{db.prepare('UPDATE users SET name=?,login=? WHERE id=?').run(name,login,id);P.revoke(db,id);audit(req.user,'Edytowano użytkownika',null,JSON.stringify({id,name,login}));});
       if(id===req.user.id)req.session.authVersion=P.state(db,id).version;
+    }else if(match[2]==='yarn-nok'){
+      const allowed=form.approve_yarn_nok==='1';
+      transaction(()=>{P.setNokApprover(db,id,allowed);audit(req.user,'Zmieniono uprawnienie NOK przędzy',null,JSON.stringify({id,allowed}));});
     }else if(match[2]==='access'){
       if(user.role==='admin')fail(400,'Administrator ma pełny dostęp.');
       const denied=P.MODULES.filter(([key])=>form['allow_'+key]!=='1').map(([key])=>key);

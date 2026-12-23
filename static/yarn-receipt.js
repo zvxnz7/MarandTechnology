@@ -18,14 +18,30 @@ function setNok(open){
  el('report_nok').value=open?'1':'0';nokBox.hidden=!open;nokButton.setAttribute('aria-expanded',String(open));
 }
 function cell(name,value){dialog.querySelector('[data-ordered="'+name+'"]').textContent=value??'—';}
+function setOwner(value){
+ const owner=el('owner');value=String(value||'Marand').trim();
+ let option=[...owner.options].find(x=>x.value.toLocaleLowerCase('pl')===value.toLocaleLowerCase('pl'));
+ if(!option){option=new Option(value,value);owner.add(option,owner.querySelector('[value="__new__"]'));}
+ owner.value=option.value;updateOwner();
+}
+function updateOwner(){
+ const isNew=el('owner').value==='__new__';
+ dialog.querySelector('[data-new-owner]').hidden=!isNew;
+ el('owner_new').required=isNew;
+}
 function fillOrder(){
  const o=order(),s=o?.schedule?.[0],kind=packageKind(s?.kind)||'beam';
- el('owner').value=o?.owner||((dialog.dataset.initialOwner!=='all'&&dialog.dataset.initialOwner)||'Marand');
+ setOwner(o?.owner||((dialog.dataset.initialOwner!=='all'&&dialog.dataset.initialOwner)||'Marand'));
  for(const name of ['supplier','yarn','price_value'])el(name).value=o?.[name]??'';
- el('currency').value=o?.currency||'EUR';el('kind').value=kind;
- el('size').value=s?.size||'';el('threads').value='';el('meters').value='';
+ const currency=el('currency');currency.querySelectorAll('[data-legacy-currency]').forEach(x=>x.remove());
+ if(o?.currency==='GBP'){const option=new Option('GBP','GBP');option.dataset.legacyCurrency='1';currency.append(option);}
+ currency.value=o?.currency||'EUR';el('kind').value=kind;
+ const size=el('size');size.querySelectorAll('[data-legacy-size]').forEach(x=>x.remove());
+ const sizeValue=s?.size||'';
+ if(sizeValue&&![...size.options].some(x=>x.value===sizeValue)){const option=new Option(sizeValue,sizeValue);option.dataset.legacySize='1';size.append(option);}
+ size.value=sizeValue;el('threads').value=s?.threads||'';el('meters').value=s?.meters||'';
  const total=(o?.schedule||[]).reduce((n,x)=>n+(Number(x.packages)||0),0);
- const pieces=o?.schedule?.length&&o.schedule.every(x=>packageKind(x.kind)===kind)&&kind!=='container';
+ const pieces=o?.schedule?.length&&o.schedule.every(x=>packageKind(x.kind)===kind&&Number(x.packages)>0)&&kind!=='container';
  el('qty').value=pieces?Math.max(0,total-(o.receivedQty||0))||'':'';
  el('container_qty').value=kind==='container'&&s?String(s.packages||''):'';
  el('kg').value='';el('complete').checked=false;setNok(false);el('nok_comment').value='';
@@ -35,14 +51,14 @@ function fillOrder(){
 function update(){
  const o=order(),kind=el('kind').value,s=o?.schedule?.[0],schedule=o?.schedule||[];
  const total=schedule.reduce((n,x)=>n+(Number(x.packages)||0),0);
- const same=schedule.length&&schedule.every(x=>packageKind(x.kind)===packageKind(s?.kind));
+ const same=schedule.length&&schedule.every(x=>packageKind(x.kind)===packageKind(s?.kind)&&Number(x.packages)>0);
  const orderedKind=packageKind(s?.kind);
  const orderedQty=same&&orderedKind!=='container'?Math.max(0,total-(o?.receivedQty||0)):null;
  const orderedKg=Number(o?.orderedKg)>0?Number(o.orderedKg):null;
  cell('supplier',o?.supplier);cell('yarn',o?.yarn);cell('kind',orderedKind?{beam:'beams',cone:'cones',container:'containers'}[orderedKind]:null);
  cell('qty',orderedQty===null?null:fmt(orderedQty));cell('containers',orderedKind==='container'&&same?fmt(total):null);
  cell('size',orderedKind==='beam'?s?.size:null);
- cell('threads_meters',null);
+ cell('threads_meters',[s?.threads,s?.meters].filter(Boolean).join(' / ')||null);
  cell('kg',orderedKg===null?'Nie podano':fmt(orderedKg));
  cell('price',o?.price_value?fmt(number(o.price_value))+' '+o.currency:'Nie podano');
  cell('unit',orderedKg&&orderedQty?fmt(orderedKg/total)+' kg':'—');
@@ -53,7 +69,7 @@ function update(){
  dialog.querySelector('[data-qty-label]').textContent=kind==='beam'?'Liczba beams':'Liczba conesów';
  el('container_qty').required=kind==='container';
  const complete=dialog.querySelector('[data-complete-order]');
- complete.hidden=!(o&&kind==='container'&&!orderedKg);
+ complete.hidden=!(o&&orderedQty===null&&!orderedKg);
  if(complete.hidden)el('complete').checked=false;
  save.textContent=o&&((orderedQty!==null&&qty!==null&&qty<orderedQty)||(kind==='container'&&!el('complete').checked&&(!orderedKg||kg<orderedKg-(o.receivedKg||0))))?'Przyjmij częściowo':'Przyjmij dostawę';
 }
@@ -79,12 +95,19 @@ function refresh(){
 }
 function open(id=''){
  form.reset();submitting=false;save.disabled=false;token();
+ const standalone=!id;
+ dialog.classList.toggle('is-standalone',standalone);
+ el('order_id').closest('label').hidden=standalone;
+ dialog.querySelector('[data-price-row]').hidden=standalone;
+ nokButton.hidden=standalone;
+ el('price_value').disabled=standalone;el('currency').disabled=standalone;
  el('owner').value=dialog.dataset.initialOwner==='all'?'Marand':dialog.dataset.initialOwner||'Marand';
  el('order_id').value=String(id||'');fillOrder();dialog.showModal();
 }
 document.querySelectorAll('[data-open-receipt]').forEach(b=>b.addEventListener('click',()=>open(b.dataset.orderId||'')));
 dialog.querySelectorAll('[data-close-receipt]').forEach(b=>b.addEventListener('click',()=>dialog.close()));
 el('order_id').addEventListener('change',fillOrder);
+el('owner').addEventListener('change',updateOwner);
 nokButton.addEventListener('click',()=>setNok(nokBox.hidden));
 form.addEventListener('input',e=>{if(!['order_id','nok_comment','report_nok'].includes(e.target.name))refresh();});
 form.addEventListener('change',e=>{if(!['order_id','nok_comment','report_nok'].includes(e.target.name))refresh();});

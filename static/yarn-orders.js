@@ -30,7 +30,7 @@ const norm=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\
 const yarnKey=v=>{const s=String(v||'').trim().replace(/\s+/g,' '),m=s.match(/^(pes|pa)\s*(\d+(?:[.,]\d+)?)\s*f\s*(\d+)\s*(?:dtex)?\s*(.*)$/i);return norm(m?`${m[1]} ${m[2].replace(',','.')}f${m[3]} dtex ${m[4]}`:s);};
 const number=v=>Number(String(v||'').replace(',','.'))||0;
 const saveButton=form.querySelector('[data-yw-save]'),saveLabel=saveButton.textContent;
-let submitting=false;
+let submitting=false,appliedSupplier='';
 function resetSubmission(){submitting=false;saveButton.disabled=false;saveButton.textContent=saveLabel;}
 function newToken(){
  if(!globalThis.crypto?.getRandomValues)return;
@@ -42,19 +42,50 @@ window.addEventListener('pageshow',resetSubmission);
 function total(){
  const rows=[...schedule.children],kg=rows.reduce((n,r)=>n+number(r.querySelector('[data-kg]').value),0);
  const known=rows.every(r=>r.querySelector('[data-kg]').value.trim()!=='');
- dialog.querySelector('[data-yw-total]').textContent=(known?'Łącznie: '+kg.toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg':'Waga do uzupełnienia')+' · Pozycje dostaw: '+rows.length;
+ dialog.querySelector('[data-yw-total]').textContent=(known?'Łącznie: '+kg.toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg':'Waga do uzupełnienia')+' · Pozycje: '+rows.length;
 }
 function row(data={}){
- const el=document.createElement('div');el.className='yw-schedule-row';
- el.innerHTML='<select data-kind aria-label="Rodzaj opakowania"><option value="tarczówki">beam</option><option value="kontenery">container</option><option value="kopsy">cone</option></select><input data-packages type="number" min="1" step="1" required aria-label="Liczba opakowań"><input data-size aria-label="Rozmiar"><input data-kg inputmode="decimal" aria-label="Kilogramy (opcjonalnie)"><input data-eta type="text" maxlength="100" placeholder="np. styczeń" aria-label="ETA"><input data-info aria-label="Informacje"><button type="button" class="yw-icon-button" data-remove aria-label="Usuń termin">×</button>';
- for(const key of ['kind','packages','size','kg','eta','info'])if(data[key]!==undefined)el.querySelector('[data-'+key+']').value=data[key]??'';
- function updateKindLabels(){
-  const plural=Number(el.querySelector('[data-packages]').value)>1;
-  const names={'tarczówki':['beam','beams'],'kontenery':['container','containers'],'kopsy':['cone','cones']};
-  for(const option of el.querySelector('[data-kind]').options)option.textContent=names[option.value][plural?1:0];
+ const el=document.createElement('div');el.className='yw-schedule-entry';
+ const input=(key,label,attrs='')=>'<label>'+label+'<input data-'+key+' '+attrs+'></label>';
+ el.innerHTML='<div class="yw-schedule-entry-head"><label>Rodzaj<select data-kind><option value="tarczówki">beam</option><option value="kopsy">cone</option></select></label><button type="button" class="yw-icon-button" data-remove aria-label="Usuń pozycję">×</button></div>'+
+  '<div class="yw-schedule-fields">'+input('packages','Ilość','type="number" min="1" step="1"')+
+  '<label data-beam-field>Rozmiar<select data-size><option value="">Wybierz</option><option>21x21</option><option>30x21</option><option>21x42</option><option>30x42</option></select></label>'+
+  '<span data-beam-field>'+input('threads','Liczba nici','inputmode="numeric"')+'</span>'+
+  '<span data-beam-field>'+input('meters','Liczba metrów','inputmode="numeric"')+'</span>'+
+  '<span data-cone-field>'+input('unitKg','Waga cone [kg]','inputmode="decimal"')+'</span>'+
+  input('kg','Waga łączna [kg]','inputmode="decimal"')+
+  input('eta','ETA','maxlength="100" placeholder="np. styczeń"')+input('info','Info','maxlength="400"')+'</div>';
+ const get=k=>el.querySelector('[data-'+k+']');
+ const legacyContainer=data.kind==='kontenery';
+ for(const key of ['kind','packages','size','threads','meters','unitKg','kg','eta','info'])if(data[key]!==undefined&&data[key]!==null&&!legacyContainer) {
+  if(key==='size'&&data[key]&&![...get('size').options].some(o=>o.value===data[key]))get('size').append(new Option(data[key],data[key]));
+  get(key).value=data[key];
  }
- updateKindLabels();
- el.querySelector('[data-packages]').addEventListener('input',updateKindLabels);
+ if(legacyContainer){get('kind').value='kopsy';get('kg').value=data.kg??'';get('eta').value=data.eta||'';get('info').value=[data.info,'kontener'+(data.packages?' · '+data.packages+' szt.':'')].filter(Boolean).join(' · ');}
+ let edited=['packages','unitKg','kg'].filter(k=>get(k).value!=='').slice(0,2);
+ function updateKind(){
+  const cone=get('kind').value==='kopsy';
+  el.querySelectorAll('[data-beam-field]').forEach(x=>{x.hidden=cone;x.querySelectorAll('input,select').forEach(i=>i.disabled=cone);});
+  el.querySelectorAll('[data-cone-field]').forEach(x=>{x.hidden=!cone;x.querySelectorAll('input,select').forEach(i=>i.disabled=!cone);});
+  get('packages').required=!cone;
+  for(const opt of get('kind').options)opt.textContent=opt.value==='kopsy'?(number(get('packages').value)>1?'cones':'cone'):(number(get('packages').value)>1?'beams':'beam');
+ }
+ function calculate(changed){
+  if(get('kind').value!=='kopsy')return;
+  if(changed&&!['packages','unitKg','kg'].includes(changed))return;
+  if(changed){edited=edited.filter(k=>k!==changed);if(get(changed).value.trim()!=='')edited.push(changed);else{
+   const derived=['packages','unitKg','kg'].find(k=>!edited.includes(k)&&k!==changed);if(derived)get(derived).value='';return;
+  }}
+  if(edited.length>2)edited=edited.slice(-2);
+  if(edited.length!==2)return;
+  const missing=['packages','unitKg','kg'].find(k=>!edited.includes(k));
+  const qty=number(get('packages').value),unit=number(get('unitKg').value),kg=number(get('kg').value);
+  const value=missing==='packages'?kg/unit:missing==='unitKg'?kg/qty:qty*unit;
+  get(missing).value=Number.isFinite(value)&&value>0&&(missing!=='packages'||Math.abs(value-Math.round(value))<0.000001)?String(Number(value.toFixed(6))):'';
+ }
+ get('kind').addEventListener('change',()=>{updateKind();if(get('kind').value==='kopsy'){edited=['packages','unitKg','kg'].filter(k=>get(k).value!=='').slice(0,2);calculate();}total();});
+ el.addEventListener('input',e=>{const key=['packages','unitKg','kg'].find(k=>get(k)===e.target);if(key)calculate(key);updateKind();});
+ updateKind();calculate();
  el.querySelector('[data-remove]').addEventListener('click',()=>{if(schedule.children.length>1){el.remove();total();}});
  el.addEventListener('input',total);schedule.append(el);total();
 }
@@ -72,6 +103,9 @@ function legacyRows(order){
 }
 function open(order){
  form.reset();resetSubmission();newToken();schedule.replaceChildren();
+ const currency=form.elements.namedItem('currency');
+ currency.querySelectorAll('[data-legacy-currency]').forEach(o=>o.remove());
+ if(order?.currency==='GBP'){const option=new Option('GBP','GBP');option.dataset.legacyCurrency='1';currency.append(option);}
  const yarnList=document.getElementById('yw-yarns');
  yarnList.querySelectorAll('[data-legacy-yarn]').forEach(o=>o.remove());
  if(order?.yarn&&![...yarnList.options].some(o=>yarnKey(o.value)===yarnKey(order.yarn))){
@@ -86,6 +120,8 @@ function open(order){
  form.elements.namedItem('price_value').value=price??'';
  const cur=order?.currency||(/PLN|zł/i.test(order?.price||'')?'PLN':/USD|\$/i.test(order?.price||'')?'USD':/GBP|£/i.test(order?.price||'')?'GBP':'EUR');
  form.elements.namedItem('currency').value=cur;
+ appliedSupplier=norm(form.elements.namedItem('supplier').value);
+ fillSupplier(false);
  const rows=order?.schedule?.length?order.schedule:order?legacyRows(order):[{kind:'tarczówki'}];
  rows.forEach(row);dialog.querySelector('[data-yw-dialog-title]').textContent=order?'Popraw zamówienie '+order.number:'Nowe zamówienie';
  dialog.showModal();form.elements.namedItem('supplier').focus();
@@ -94,16 +130,29 @@ document.querySelector('[data-yw-new]').addEventListener('click',()=>open());
 document.querySelectorAll('[data-yw-edit]').forEach(b=>b.addEventListener('click',()=>open(JSON.parse(b.dataset.ywEdit))));
 dialog.querySelectorAll('[data-yw-close]').forEach(b=>b.addEventListener('click',()=>dialog.close()));
 dialog.querySelector('[data-yw-add-delivery]').addEventListener('click',()=>row());
-form.elements.namedItem('supplier').addEventListener('input',()=>{
- const supplier=suppliers.find(s=>norm(s.name)===norm(form.elements.namedItem('supplier').value));
- if(supplier)for(const k of ['contact','address','phone','email','tax'])form.elements.namedItem(k).value=supplier[k]||'';
-});
+function fillSupplier(overwrite=true){
+ const key=norm(form.elements.namedItem('supplier').value);
+ const supplier=suppliers.find(s=>norm(s.name)===key);
+ if(supplier){
+  for(const k of ['contact','address','phone','email']){
+   const field=form.elements.namedItem(k);if(overwrite||!field.value)field.value=supplier[k]||'';
+  }
+  appliedSupplier=key;
+ }else if(appliedSupplier&&key!==appliedSupplier&&overwrite){
+  for(const k of ['contact','address','phone','email'])form.elements.namedItem(k).value='';
+  appliedSupplier='';
+ }
+}
+form.elements.namedItem('supplier').addEventListener('input',()=>fillSupplier());
+form.elements.namedItem('supplier').addEventListener('change',()=>fillSupplier());
 form.elements.namedItem('yarn').addEventListener('input',e=>e.target.setCustomValidity(''));
 form.addEventListener('submit',e=>{
  if(submitting){e.preventDefault();return;}
  const yarn=form.elements.namedItem('yarn'),list=document.getElementById('yw-yarns');
  if(![...list.options].some(o=>yarnKey(o.value)===yarnKey(yarn.value))){e.preventDefault();yarn.setCustomValidity('Dodaj tę przędzę do kartoteki przyciskiem „+ Nowa przędza”.');yarn.reportValidity();return;}
- const rows=[...schedule.children].map(r=>Object.fromEntries(['kind','packages','size','kg','eta','info'].map(k=>[k,r.querySelector('[data-'+k+']').value])));
+ const rows=[...schedule.children].map(r=>Object.fromEntries(['kind','packages','size','threads','meters','unitKg','kg','eta','info'].map(k=>{
+  const field=r.querySelector('[data-'+k+']');return [k,field.disabled?'':field.value];
+ })));
  form.elements.namedItem('schedule').value=JSON.stringify(rows);
  submitting=true;saveButton.disabled=true;saveButton.textContent='Zapisywanie…';
 });

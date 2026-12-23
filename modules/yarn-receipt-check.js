@@ -20,7 +20,7 @@ function compare(db,f){
  const normalizeSize=v=>String(v||'').toLowerCase().replace(/\s+/g,'').replace(/×/g,'x');
  if(packageKind(f.kind)==='beam'&&f.size&&schedule.some(s=>s.size)&&!schedule.some(s=>normalizeSize(s.size)===normalizeSize(f.size)))
   differences.push('Rozmiar tarczówki różni się od zamówienia.');
- const samePieces=schedule.length&&schedule.every(s=>s.kind!=='kontenery'&&packageKind(s.kind)===packageKind(f.kind)&&kind(s.kind));
+ const samePieces=schedule.length&&schedule.every(s=>s.kind!=='kontenery'&&Number(s.packages)>0&&packageKind(s.kind)===packageKind(f.kind)&&kind(s.kind));
  const qty=num(f.qty),kg=num(f.kg);
  if(samePieces){
   const total=schedule.reduce((n,s)=>n+(Number(s.packages)||0),0),remaining=Math.max(0,total-Orders.receivedQty(db,row.id));

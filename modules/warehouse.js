@@ -1,4 +1,5 @@
 'use strict';
+const Owners=require('./yarn-owners');
 
 const crypto = require('node:crypto');
 const V = require('../views');
@@ -266,6 +267,11 @@ function baleAvailableForNewShipment(db, localId) {
 }
 
 function baleRows(rows, options = {}) {
+  const ownerCache=new Map();
+  const ownerFor=row=>{
+    if(!ownerCache.has(row.article_id))ownerCache.set(row.article_id,Owners.articleOwner(options.db,row.article_id,row.symbol));
+    return ownerCache.get(row.article_id);
+  };
   const statusText = row => {
     const tags=String(row.quality_tags||'').split(',').filter(Boolean);
     const badges=[];
@@ -285,7 +291,7 @@ function baleRows(rows, options = {}) {
         : '';
     const lot = String(row.lot || '').trim();
      const displayWeight=row.weight_kg==null?'—':money(row.weight_kg),displayMeters=row.meters==null?'—':Number(row.meters).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2});
-     return `<tr class="${row.inventory_status === 'lost' ? 'warehouse-row-lost' : ''}"><td>${index + 1}</td>${options.manageStatuses ? `<td class="no-print">${statusAction}</td>` : ''}<td><a class="warehouse-article-symbol-link" href="/articles/${row.article_id}">${V.esc(row.symbol)}</a>${row.trial_symbol?'<small class="badge submitted">Próba</small>':''}</td><td class="warehouse-bale-number"><a href="/warehouse/bales/${encodeURIComponent(row.local_id)}">${V.esc(row.bale_number)}</a>${options.edit?`<span class="warehouse-bale-row-actions no-print"><a class="warehouse-bale-edit-link" href="/warehouse/bales/${encodeURIComponent(row.local_id)}/edit" title="Edytuj wszystkie dane sztuki" aria-label="Edytuj sztukę ${V.esc(row.bale_number)}">✎</a><a class="warehouse-bale-edit-link warehouse-bale-delete-link" href="/warehouse/bales/${encodeURIComponent(row.local_id)}/delete" title="Usuń sztukę" aria-label="Usuń sztukę ${V.esc(row.bale_number)}">×</a></span>`:''}${statusText(row)}</td><td>${displayWeight}</td><td>${displayMeters}</td><td>${row.errors}</td><td>${row.stops}</td><td><span class="lot-chip ${lotColorClass(lot)}">${V.esc(lot || '—')}</span></td><td>${noteForm}</td><td>${date(row.production_date)}</td></tr>`;
+     return `<tr class="${row.inventory_status === 'lost' ? 'warehouse-row-lost' : ''}"><td>${index + 1}</td>${options.manageStatuses ? `<td class="no-print">${statusAction}</td>` : ''}<td><a class="warehouse-article-symbol-link${ownerFor(row)?' yw-owner-text':''}" style="--owner-hue:${Owners.color(ownerFor(row))}" href="/articles/${row.article_id}">${V.esc(row.symbol)}</a>${row.trial_symbol?'<small class="badge submitted">Próba</small>':''}</td><td class="warehouse-bale-number"><a href="/warehouse/bales/${encodeURIComponent(row.local_id)}">${V.esc(row.bale_number)}</a>${options.edit?`<span class="warehouse-bale-row-actions no-print"><a class="warehouse-bale-edit-link" href="/warehouse/bales/${encodeURIComponent(row.local_id)}/edit" title="Edytuj wszystkie dane sztuki" aria-label="Edytuj sztukę ${V.esc(row.bale_number)}">✎</a><a class="warehouse-bale-edit-link warehouse-bale-delete-link" href="/warehouse/bales/${encodeURIComponent(row.local_id)}/delete" title="Usuń sztukę" aria-label="Usuń sztukę ${V.esc(row.bale_number)}">×</a></span>`:''}${statusText(row)}</td><td>${displayWeight}</td><td>${displayMeters}</td><td>${row.errors}</td><td>${row.stops}</td><td><span class="lot-chip ${lotColorClass(lot)}">${V.esc(lot || '—')}</span></td><td>${noteForm}</td><td>${date(row.production_date)}</td></tr>`;
   }).join('');
 }
 
@@ -396,17 +402,19 @@ function warehouseExcel(ctx, article, trialSort = 'date_asc') {
 }
 
 function articleSearchResults(ctx, q) {
-  if (!q) return '';
-  const matches = articleBalances(ctx.db, q, {includeTrials:false}).filter(article => article.stock_pieces > 0);
+  const recent=new Map(ctx.db.prepare('SELECT article_id,opened_at FROM article_recent_open ORDER BY opened_at DESC').all().map(r=>[r.article_id,r.opened_at]));
+  const matches = articleBalances(ctx.db, q, {includeTrials:false}).filter(article => article.stock_pieces > 0&&(!q?recent.has(article.id):true));
+  matches.sort((a,b)=>(recent.get(b.id)||0)-(recent.get(a.id)||0)||a.symbol.localeCompare(b.symbol,'pl'));
+  if(!q)matches.splice(8);
   const trialQuery=normalizeSearch(q);
   const trials=trialBalance(ctx.db);
-  const trialMatches=trials.stock_pieces>0&&(
+  const trialMatches=Boolean(q)&&trials.stock_pieces>0&&(
     'proby'.startsWith(trialQuery)||trialQuery.includes('proby')||
     Boolean(ctx.db.prepare(`SELECT 1 FROM production_bales b JOIN articles a ON a.id=b.article_id
       WHERE trim(coalesce(b.trial_symbol,''))<>'' AND search_text(coalesce(b.trial_symbol,'')||' '||a.symbol||' '||coalesce(a.description,'')) LIKE ? LIMIT 1`).get(`%${trialQuery}%`))
   );
   if(trialMatches) matches.unshift({id:'trials',symbol:'Próby',stock_pieces:trials.stock_pieces,stock_weight:trials.stock_weight||0,isTrialGroup:true});
-  if (!matches.length) return '<p class="warehouse-search-empty">Brak artykułów z dostępnymi belkami.</p>';
+  if (!matches.length) return q?'<p class="warehouse-search-empty">Brak artykułów z dostępnymi belkami.</p>':'';
   return `<div class="warehouse-search-results" role="listbox" aria-label="Pasujące artykuły">${matches.map(article => `<a id="warehouse-article-option-${article.id}" role="option" aria-selected="false" href="/warehouse?${article.isTrialGroup?'trials=1':`article_id=${article.id}`}" class="warehouse-article-option"><strong>${V.esc(article.symbol)}</strong><span>${article.stock_pieces} szt · ${money(article.stock_weight)} kg</span></a>`).join('')}</div>`;
 }
 
@@ -425,6 +433,9 @@ function catalogPage(ctx) {
   const current = trialGroupSelected
     ? (trialGroupBalance.visible_pieces>0?{id:'trials',symbol:'Próby',...trialGroupBalance,isTrialGroup:true}:null)
     : Number.isSafeInteger(rawArticleId) && rawArticleId > 0 ? articleBalances(ctx.db,'',{includeTrials:false}).find(a => a.id === rawArticleId) : null;
+  if(current&&!current.isTrialGroup){
+    ctx.db.prepare('INSERT INTO article_recent_open(article_id,opened_at) VALUES(?,?) ON CONFLICT(article_id) DO UPDATE SET opened_at=excluded.opened_at').run(current.id,Date.now());
+  }
   const search = `<form method="get" action="/warehouse" class="warehouse-search" data-warehouse-live-search><label>Szukaj artykułu<input name="q" value="${V.esc(q)}" placeholder="Symbol lub opis artykułu" aria-label="Szukaj artykułu" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="${q?'true':'false'}" aria-controls="warehouse-search-results"></label><p class="muted small">Wpisz co najmniej 1 znak. Szukamy w symbolu i opisie; wielkość liter, spacje i polskie znaki nie mają znaczenia.</p><div class="warehouse-search-results-wrap" id="warehouse-search-results" data-warehouse-search-results>${articleSearchResults(ctx, q)}</div></form>`;
   let selectedView = '';
   if (current) {
@@ -444,7 +455,7 @@ function catalogPage(ctx) {
     const cols = canManageStatuses ? 11 : 10;
     const editBales=editableRoles.includes(ctx.req.user.role),exportIcons=`<span class="warehouse-export-icons no-print"><button type="button" class="warehouse-icon-button" data-print-page title="Drukuj wykaz" aria-label="Drukuj wykaz sztuk ${V.esc(current.symbol)}">${printerSvg}</button><a class="warehouse-icon-button" href="/warehouse/export.xlsx?${current.isTrialGroup?`trials=1&trial_sort=${trialSort}`:`article_id=${current.id}`}" title="Eksportuj do Excela" aria-label="Eksportuj wykaz sztuk ${V.esc(current.symbol)} do Excela">${excelSvg}</a></span>`;
     const addBaleButton=manualBaleDialog(ctx,current);
-    const baleTableRows=baleRows(bales,{editNotes:editBales,edit:editBales,manageStatuses:canManageStatuses,csrf:ctx.req.session.csrf})||`<tr><td colspan="${cols}">Brak belek w bieżącej kartotece.</td></tr>`;
+    const baleTableRows=baleRows(bales,{editNotes:editBales,edit:editBales,manageStatuses:canManageStatuses,csrf:ctx.req.session.csrf,db:ctx.db})||`<tr><td colspan="${cols}">Brak belek w bieżącej kartotece.</td></tr>`;
     const listedWeight=bales.reduce((sum,b)=>sum+Number(b.weight_kg||0),0);
     const trialSortControl=current.isTrialGroup?`<form method="get" action="/warehouse" class="warehouse-trial-sort no-print"><input type="hidden" name="trials" value="1"><label>Sortuj belki<select name="trial_sort" data-auto-submit><option value="date_asc"${trialSort==='date_asc'?' selected':''}>Data produkcji · od najstarszej</option><option value="date_desc"${trialSort==='date_desc'?' selected':''}>Data produkcji · od najnowszej</option><option value="symbol_asc"${trialSort==='symbol_asc'?' selected':''}>Symbol próby · A–Z</option></select></label></form>`:'';
     selectedView = `<section class="warehouse-selected"><div class="pagehead warehouse-selected-head"><div><div class="warehouse-symbol-row"><h2>${current.isTrialGroup?V.esc(current.symbol):`<a class="warehouse-article-symbol-heading" href="/articles/${current.id}">${V.esc(current.symbol)}</a>`}</h2>${exportIcons}${addBaleButton}</div><p class="warehouse-stock-summary"><strong>Stan bieżący: ${availableCount} szt · ${money(currentWeight)} kg</strong><span class="warehouse-stock-by-lot">${currentStockByLot}</span>${lostCount ? `<span class="warehouse-lost-count">Zagubione: ${lostCount} szt</span>` : ''}</p>${trialSortControl}</div><time class="print-only warehouse-print-timestamp" data-print-timestamp></time></div>${lostForm}<div class="panel scroll"><table class="listing warehouse-bales-table"><thead><tr>${canManageStatuses ? '<th>LP</th><th class="no-print">✓</th>' : '<th>LP</th>'}<th>Symbol</th><th>Nr szt.</th><th>Masa kg</th><th>Metry</th><th>Błędy</th><th>Stopy</th><th>LOT</th><th>Uwagi</th><th>Data produkcji</th></tr></thead><tbody>${baleTableRows}<tr class="warehouse-print-total"><th colspan="3">Razem · ${bales.length} szt.</th><th>${money(listedWeight)}</th><th colspan="6"></th></tr></tbody></table></div></section>`;

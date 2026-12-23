@@ -1,5 +1,6 @@
 'use strict';
 const O=require('./yarn-order-support');
+const Colors=require('./yarn-colors');
 const PdfStorage=require('./yarn-pdf-storage');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const field=(label,key,value='',type='text')=>
@@ -46,7 +47,9 @@ function render(db,base,csrf,section,admin=false,pdfRoot=''){
    const id=`<input type="hidden" name="id" value="${y.id}">`;
    const linked=allNames.filter(label=>assigned.get(label)?.id===y.id);
    const linkedList=linked.map(label=>`<div>${esc(label)}</div>`).join('');
-   return `<tr><td>${esc(y.label)}<details><summary>Powiązane nazwy (${linked.length})</summary>${linkedList||'<p>Brak powiązań.</p>'}</details></td><td><button type="button" class="button" data-choose-yarns="${y.id}" data-standard-name="${esc(y.label)}">Powiąż używane nazwy</button>
+   const color=Colors.forYarn(db,y.label)||'#f2f4f6';
+   return `<tr><td><span class="yw-color-swatch" style="--yw-swatch:${color}"></span> ${esc(y.label)}<details><summary>Powiązane nazwy (${linked.length})</summary>${linkedList||'<p>Brak powiązań.</p>'}</details></td><td><button type="button" class="button" data-choose-yarns="${y.id}" data-standard-name="${esc(y.label)}">Powiąż używane nazwy</button>
+    <details><summary>Kolor wiersza</summary>${form('color-standard',id+field('Kolor','color',color,'color'),'Zapisz kolor')}${form('color-standard',id+'<input type="hidden" name="color" value="">','Kolor automatyczny')}</details>
     <details><summary>Edytuj wzorzec</summary>${form('rename-standard',id+field('Nazwa wzorca','yarn',y.label),'Zapisz nazwę')}</details>
     <details><summary>Usuń wzorzec</summary><p>Powiązane nazwy stracą przypisanie. Stany i historia pozostaną bez zmian.</p>${form('remove-standard',id,'Potwierdź usunięcie')}</details></td></tr>`;
   }).join('');
@@ -84,6 +87,7 @@ function save(db,f){
   case 'yarn':if(!String(f.yarn||'').trim())throw Object.assign(Error('Podaj nazwę przędzy.'),{status:400});O.addYarn(db,f.yarn);return 'yarns';
   case 'remove-standard':O.removeStandard(db,f.id);return 'yarns';
   case 'rename-standard':O.renameStandard(db,f.id,f.yarn);return 'yarns';
+  case 'color-standard':Colors.save(db,f.id,f.color);return 'yarns';
   case 'hide-source':O.hideSource(db,f.label,true);return 'yarns';
   case 'restore-source':O.hideSource(db,f.label,false);return 'yarns';
   case 'link':O.linkYarn(db,f.label,f.yarn_id);return 'yarns';

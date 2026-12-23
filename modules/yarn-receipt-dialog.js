@@ -1,11 +1,12 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const Orders=require('./yarn-order-support');
+const Owners=require('./yarn-owners');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(db,base,csrf,orders,today,initial={}){
  const ownerOptions=[];
  const ownerKeys=new Set();
- for(const value of ['Marand','Baltex',...(initial.owners||[])]){
+ for(const value of Owners.names(initial.owners||[])){
   const label=String(value||'').trim(),key=label.toLocaleLowerCase('pl');
   if(label&&!ownerKeys.has(key)){ownerKeys.add(key);ownerOptions.push(label);}
  }
@@ -17,18 +18,18 @@ function render(db,base,csrf,orders,today,initial={}){
  '<div class="yw-dialog-head"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>Przyjmij dostawę</h2><p class="muted" data-receipt-subtitle>Przyjęcie bez zamówienia</p></div><button type="button" class="yw-close" data-close-receipt aria-label="Zamknij">×</button></div>'+
  '<form method="post" action="'+base+'/receive" data-receipt-form><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="submission_token" value="'+randomUUID()+'">'+
  '<textarea hidden data-receipt-orders>'+esc(JSON.stringify(open))+'</textarea>'+
- '<div class="yw-receipt-fields">'+select('Zamówienie','order_id',[['','Bez zamówienia'],...open.map(o=>[o.id,o.number+' · '+o.supplier+' · '+o.yarn])])+field('Właściciel','owner','Marand','text','list="yw-receipt-owners" required')+
- '<datalist id="yw-receipt-owners">'+ownerOptions.map(o=>'<option value="'+esc(o)+'"></option>').join('')+'</datalist></div>'+
+ '<div class="yw-receipt-fields">'+select('Zamówienie','order_id',[['','Bez zamówienia'],...open.map(o=>[o.id,o.number+' · '+o.supplier+' · '+o.yarn])])+select('Właściciel','owner',[...ownerOptions.map(o=>[o,o]),['__new__','+ Dodaj właściciela']])+
+ '<div data-new-owner hidden>'+field('Nowy właściciel','owner_new')+'</div></div>'+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th data-ordered-head>Zamówiono</th><th>Przyjęto</th></tr></thead><tbody>'+
  '<tr><th>Dostawca</th><td data-ordered="supplier">—</td><td>'+field('Dostawca','supplier')+'</td></tr>'+
  '<tr><th>Przędza</th><td data-ordered="yarn">—</td><td>'+field('Przędza','yarn','','text','required')+'</td></tr>'+
  '<tr><th>Rodzaj</th><td data-ordered="kind">—</td><td>'+select('Rodzaj','kind',[['beam','beams'],['cone','cones'],['container','containers']])+'</td></tr>'+
  '<tr data-container-row hidden><th>Liczba kontenerów</th><td data-ordered="containers">—</td><td>'+field('Liczba kontenerów','container_qty','','number','min="1" step="1"')+'</td></tr>'+
  '<tr><th data-qty-label>Liczba sztuk</th><td data-ordered="qty">—</td><td>'+field('Liczba sztuk','qty','','number','min="1" step="1" required')+'</td></tr>'+
- '<tr data-beam-row><th>Rozmiar tarczówki</th><td data-ordered="size">—</td><td>'+field('Rozmiar tarczówki','size')+'</td></tr>'+
+ '<tr data-beam-row><th>Rozmiar tarczówki</th><td data-ordered="size">—</td><td>'+select('Rozmiar tarczówki','size',[['','Wybierz'],...['21x21','30x21','21x42','30x42'].map(x=>[x,x])])+'</td></tr>'+
  '<tr data-beam-row><th>Liczba nici / metrów</th><td data-ordered="threads_meters">—</td><td><div class="yw-pair">'+field('Liczba nici','threads')+field('Liczba metrów','meters')+'</div></td></tr>'+
  '<tr><th>Masa łączna [kg]</th><td data-ordered="kg">—</td><td>'+field('Masa łączna [kg]','kg','','number','min="0.001" step="any" required')+'</td></tr>'+
- '<tr><th>Cena za 1 kg</th><td data-ordered="price">—</td><td><div class="yw-pair">'+field('Cena','price_value','','text','inputmode="decimal"')+select('Waluta','currency',[['EUR','EUR'],['PLN','PLN'],['USD','USD'],['GBP','GBP']])+'</div></td></tr>'+
+ '<tr data-price-row><th>Cena za 1 kg</th><td data-ordered="price">—</td><td><div class="yw-pair">'+field('Cena','price_value','','text','inputmode="decimal"')+select('Waluta','currency',[['EUR','EUR'],['PLN','PLN'],['USD','USD']])+'</div></td></tr>'+
  '<tr><th>Waga jednej sztuki</th><td data-ordered="unit">—</td><td><output data-unit-weight>—</output></td></tr></tbody></table>'+
  '<div class="yw-receipt-hint" data-check-result role="status" aria-live="polite"></div>'+
  '<div class="yw-receipt-fields">'+field('LOT *','lot','','text','required')+field('Miejsce magazynowe','location')+field('Data przyjęcia','date',today,'date','required')+field('WZ','wz')+'</div>'+

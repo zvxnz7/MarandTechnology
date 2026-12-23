@@ -8,6 +8,8 @@
 .yw-order-filters input[type=search]{min-width:220px}
 [data-yw-order-row][hidden],[data-yw-no-results][hidden]{display:none!important}
 [data-yw-receipt-dialog] [hidden]{display:none!important}
+[data-yw-receipt-dialog].is-standalone [data-ordered-head],[data-yw-receipt-dialog].is-standalone [data-ordered]{display:none}
+[data-yw-receipt-dialog].is-standalone .yw-receipt-compare th:first-child{width:35%}
 [data-yw-receipt-dialog] [data-confirm-differences] input,[data-yw-receipt-dialog] [data-complete-order] input{width:auto;margin-right:6px}
 .yw-receipt-warning{color:#922b25;font-weight:650}
 .yw-receipt-dialog{width:min(850px,96vw);padding:20px;max-height:92vh}
@@ -30,3 +32,9 @@
 .yw-receipt-dialog textarea{min-height:48px}
 .yw-top-nok{background:#fff1d2;color:#784b09;border:1px solid #e8c77d;border-radius:6px;padding:5px 10px;font-weight:600}
 @media(max-width:600px){.yw-receipt-dialog{padding:10px}.yw-receipt-compare th,.yw-receipt-compare td{padding:4px;font-size:11px}.yw-receipt-compare input,.yw-receipt-compare select{font-size:12px;padding:4px}.yw-receipt-fields{grid-template-columns:1fr}}
+.yw-schedule-entry{border:1px solid #d5dce3;border-radius:6px;padding:10px;margin-bottom:8px;background:#fff}
+.yw-schedule-entry-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.yw-schedule-entry-head label{width:min(190px,65%)}
+.yw-schedule-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 10px}
+.yw-schedule-fields [hidden],.yw-schedule-entry [hidden]{display:none!important}
+@media(max-width:750px){.yw-schedule-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}

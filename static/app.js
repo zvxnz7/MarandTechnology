@@ -380,7 +380,7 @@ document.querySelectorAll('[data-warehouse-live-search]').forEach(form=>{
  };
  const search=async()=>{
   const q=input.value.trim();controller?.abort();controller=null;
-   if(!q){results.replaceChildren();activeIndex=-1;input.removeAttribute('aria-activedescendant');input.setAttribute('aria-expanded','false');return;}
+  if(!q)activeIndex=-1;
   controller=new AbortController();
   try{
    const response=await fetch(`/warehouse?partial=search&q=${encodeURIComponent(q)}`,{headers:{'X-Requested-With':'fetch'},signal:controller.signal});
@@ -388,6 +388,7 @@ document.querySelectorAll('[data-warehouse-live-search]').forEach(form=>{
    results.innerHTML=await response.text();activeIndex=-1;input.removeAttribute('aria-activedescendant');input.setAttribute('aria-expanded',String(Boolean(options().length)));
   }catch(error){if(error.name!=='AbortError'){results.textContent='Nie udało się wyszukać artykułów.';input.removeAttribute('aria-activedescendant');input.setAttribute('aria-expanded','false');}}
  };
+ input.addEventListener('focus',()=>{clearTimeout(timer);search();});
  input.addEventListener('input',()=>{activeIndex=-1;controller?.abort();results.replaceChildren();input.removeAttribute('aria-activedescendant');input.setAttribute('aria-expanded','false');clearTimeout(timer);timer=setTimeout(search,180);});
  input.addEventListener('keydown',event=>{
   const items=options();

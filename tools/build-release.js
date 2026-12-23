@@ -24,7 +24,7 @@ for (let current = OUT; current !== ROOT; current = path.dirname(current)) {
   if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw new Error('Output path cannot contain a symbolic link.');
 }
 const FILES = [
-  'static/yarn-receipt.js',
+  'static/yarn-receipt.js', 'static/yarn-stock-actions.js', 'static/yarn-nok-notify.js', 'static/yarn-delivery-filters.js',
   'server.js', 'views.js', 'manage.js', 'package.json', 'schema.sql',
   'administracja/updater.js', 'administracja/restore-import.ps1',
   ...fs.readdirSync(path.join(ROOT, 'modules')).filter(file => file.endsWith('.js')).sort().map(file => path.posix.join('modules', file)),

@@ -1,4 +1,5 @@
 'use strict';
+const Owners=require('./yarn-owners');
 
 const crypto = require('node:crypto');
 const V = require('../views');
@@ -310,7 +311,7 @@ function overviewPage(ctx) {
       : Number(article.weight_kg)<=minStock*1.1
         ? `<span class="stock-min-alert stock-min-alert-near" title="Stan minimalny: ${formatWeight(minStock)} kg · stan bieżący: ${formatWeight(article.weight_kg)} kg" aria-label="Zbliża się do stanu minimalnego ${formatWeight(minStock)} kg">!</span>`
         : `<span class="stock-min-alert stock-min-alert-safe" title="Stan minimalny: ${formatWeight(minStock)} kg · stan bieżący: ${formatWeight(article.weight_kg)} kg" aria-label="Stan bezpieczny; minimum ${formatWeight(minStock)} kg">✓</span>`;
-    return `<tr class="stock-row stock-row-${V.esc(article.status)}"><td>${state}</td><td><div class="stock-symbol-cell"><a class="item-title" href="${stockLink}">${V.esc(article.symbol)}</a>${stockAlert}</div></td>${values}</tr>`;
+    return `<tr class="stock-row stock-row-${V.esc(article.status)}"><td>${state}</td><td><div class="stock-symbol-cell"><a class="item-title${(article.status==='baltex'?'Baltex':Owners.inLabel(article.symbol))?' yw-owner-text':''}" style="--owner-hue:${Owners.color((article.status==='baltex'?'Baltex':Owners.inLabel(article.symbol)))}" href="${stockLink}">${V.esc(article.symbol)}</a>${stockAlert}</div></td>${values}</tr>`;
   }).join('');
   const pieces = latest.reduce((sum, row) => sum + row.pieces, 0);
   const weight = latest.reduce((sum, row) => sum + row.weight_kg, 0);

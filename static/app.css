@@ -1125,3 +1125,21 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 
 .yw-top-nok{background:#fff1d2;color:#784b09;border:1px solid #e8c77d;border-radius:6px;padding:5px 10px;font-weight:600}
 .yw-nok-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:12px;background:#ffe4a3;color:#704500;font-size:11px;font-weight:700;line-height:1;vertical-align:middle}
+.yw-nok-comparison{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
+.yw-nok-comparison th,.yw-nok-comparison td{border:1px solid #d5dce3;padding:7px 10px;text-align:left}
+.yw-nok-comparison thead th{background:#e5eaf0}
+.yw-nok-difference{background:#fce2e2!important;color:#9e2026;font-weight:700}
+.yw-nok-message{border-left:3px solid #c83c42;padding:7px 10px;margin:6px 0;border-radius:3px}
+.yw-module .yw-list .yw-colored-row>td{background:var(--yw-row-color)!important;color:#202b39}
+.yw-lot-badge{display:inline-block;background:var(--yw-lot-color);color:#202b39;border:1px solid #0002;border-radius:5px;padding:2px 6px;font-weight:600;white-space:nowrap}
+.yw-color-swatch{display:inline-block;width:17px;height:17px;background:var(--yw-swatch);border:1px solid #0003;border-radius:4px;vertical-align:middle}
+.yw-owner-badge,.yw-owner-text{background:hsl(var(--owner-hue) 65% 93%);color:hsl(var(--owner-hue) 60% 28%);border:1px solid hsl(var(--owner-hue) 48% 76%);border-radius:5px;padding:2px 6px;font-weight:650;display:inline-block}
+.stock-state-baltex,select.stock-state.stock-state-baltex{background-color:#e1ebff!important;color:#194b9a!important;border-color:#94b4ec!important}
+.production-stock .stock-table .stock-row-baltex>td{background-color:#f0f5ff!important}
+.production-stock .stock-row-baltex td:first-child{border-left-color:#427bd0}
+.yw-module [data-yw-filter],.yw-delivery-filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.yw-module [data-yw-filter] label,.yw-delivery-filters label{display:flex;flex-direction:column;gap:5px;margin:0;font-size:12px;font-weight:600;min-width:170px}
+.yw-module [data-yw-filter] label:first-child{min-width:240px}
+.yw-module [data-yw-filter] input,.yw-module [data-yw-filter] select,.yw-delivery-filters select{height:40px;box-sizing:border-box;width:100%;margin:0}
+.yw-module [data-yw-filter] label:first-child{margin:0}
+[data-delivery-row][hidden]{display:none!important}

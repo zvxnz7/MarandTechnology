@@ -5,10 +5,24 @@ const MODULES=[
   ['local_connection','Połączenie z panelem lokalnym']
 ];
 function init(db){
+  const firstNokSetup=!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='yarn_nok_approvers'").get();
   db.exec(`CREATE TABLE IF NOT EXISTS user_access (
     user_id INTEGER PRIMARY KEY REFERENCES users(id), denied TEXT NOT NULL DEFAULT '[]',
     auth_version INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS yarn_nok_approvers(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
   `);
+  if(firstNokSetup){
+    const normalize=s=>String(s||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pl');
+    for(const u of db.prepare('SELECT id,name FROM users').all())
+      if(['ewa szulc','wojtek mantusz'].includes(normalize(u.name)))setNokApprover(db,u.id,true);
+  }
+}
+function canApproveYarnNok(db,id){
+  return Boolean(db.prepare('SELECT 1 FROM yarn_nok_approvers WHERE user_id=?').get(id));
+}
+function setNokApprover(db,id,allowed){
+  if(allowed)db.prepare('INSERT OR IGNORE INTO yarn_nok_approvers(user_id) VALUES(?)').run(id);
+  else db.prepare('DELETE FROM yarn_nok_approvers WHERE user_id=?').run(id);
 }
 function state(db,id){
   const row=db.prepare('SELECT * FROM user_access WHERE user_id=?').get(id);
@@ -18,7 +32,7 @@ function state(db,id){
 function decorate(db,user){
   if(!user)return null;
   const s=state(db,user.id),admin=user.role==='admin';
-  return {...user,storedRole:user.role,role:admin?'admin':'approver',
+  return {...user,storedRole:user.role,role:admin?'admin':'approver',canApproveYarnNok:canApproveYarnNok(db,user.id),
     moduleAccess:MODULES.filter(([key])=>admin||!s.denied.includes(key)).map(([key])=>key),authVersion:s.version};
 }
 function save(db,id,denied){
@@ -36,6 +50,7 @@ function required(path){
   if(/^\/projects(\/|$)/.test(path))return ['projects'];
   if(/^\/(records|cards)(\/|$)/.test(path))return ['articles','projects'];
   if(/^\/(production|warehouse|shipments)(\/|$)/.test(path))return ['warehouse'];
+  if(/^\/magazyn-przedzy\/(nok|nok-count|resolve-nok|delete-nok)$/.test(path))return ['yarn_warehouse','yarn_nok'];
   if(/^\/magazyn-przedzy(\/|$)/.test(path))return ['yarn_warehouse'];
   if(/^\/finishing(\/|$)/.test(path))return ['finishing'];
   if(/^\/sales\/quotes(\/|$)/.test(path))return ['sample_shipments'];
@@ -44,7 +59,7 @@ function required(path){
   if(/^\/(settings\/libraries|archive)(\/|$)/.test(path))return ['settings'];
   return null;
 }
-function permits(user,keys){return !keys||user?.role==='admin'||keys.some(k=>user?.moduleAccess?.includes(k));}
+function permits(user,keys){return !keys||user?.role==='admin'||keys.some(k=>k==='yarn_nok'?user?.canApproveYarnNok:user?.moduleAccess?.includes(k));}
 function recordKeys(db,id){
   const r=db.prepare('SELECT article_id,project_id FROM records WHERE id=?').get(id);
   if(!r)return ['articles','projects'];
@@ -57,4 +72,4 @@ function home(user){
   return '/';
 }
 function navKey(href){return required(href||'')?.[0]||null;}
-module.exports={MODULES,init,state,decorate,save,revoke,required,permits,home,navKey,recordKeys};
+module.exports={MODULES,init,state,decorate,save,revoke,required,permits,home,navKey,recordKeys,canApproveYarnNok,setNokApprover};
