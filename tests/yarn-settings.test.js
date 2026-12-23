@@ -30,17 +30,20 @@ test('kg i tekstowe ETA są opcjonalne w zamówieniu',()=>{
  assert.ok(require('../modules/yarn-order-pdf').create({...order,number:'1/2026',date:'2026-12-01'}).length);
  assert.throws(()=>O.parseOrder({...base,schedule:JSON.stringify([{...schedule[0],kg:'abc'}])}),/wagę/);
 });
-test('lista zamówień pokazuje najnowsze niezależnie od statusu i udostępnia filtry',()=>{
+test('lista zamówień sortuje numery malejąco niezależnie od daty i statusu',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);O.addYarn(db,'PA 22f1');
   const orders=[
    {id:3,number:'3/2026',date:'01.12.2026',status:'open',yarn:'PA 22f1',supplier:'KSO'},
    {id:1,number:'1/2026',date:'2026-12-20',status:'received',yarn:'PA 22f1',supplier:'KSO'},
-   {id:2,number:'2/2026',date:'2026-12-20',status:'partial',yarn:'PA 22f1',supplier:'KSO'}
+   {id:2,number:'2/2026',date:'2026-12-20',status:'partial',yarn:'PA 22f1',supplier:'KSO'},
+   {id:4,number:'10/2026',date:'2026-01-01',status:'received',yarn:'PA 22f1',supplier:'KSO'},
+   {id:5,number:'1/2027',date:'2026-01-01',status:'open',yarn:'PA 22f1',supplier:'KSO'},
+   {id:6,number:'99/2025',date:'2026-12-31',status:'open',yarn:'PA 22f1',supplier:'KSO'}
   ];
   const html=O.render(db,orders,'/magazyn-przedzy','x',{id:1,name:'Test'});
-  assert.ok(html.indexOf('<strong>2/2026</strong>')<html.indexOf('<strong>1/2026</strong>'));
-  assert.ok(html.indexOf('<strong>1/2026</strong>')<html.indexOf('<strong>3/2026</strong>'));
+  const positions=['1/2027','10/2026','3/2026','2/2026','1/2026','99/2025'].map(n=>html.indexOf('<strong>'+n+'</strong>'));
+  assert.ok(positions.every((p,i)=>p>=0&&(i===0||p>positions[i-1])));
   for(const key of ['yarn','status','supplier'])assert.ok(html.includes('data-yw-order-filter="'+key+'"'));
   assert.ok(html.includes('data-yw-order-search'));
   assert.match(html,/data-search="[^"]*KSO/);

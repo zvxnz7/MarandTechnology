@@ -185,7 +185,7 @@ function handle(ctx){
  }
  if(req.method!=='GET')return false;
  const tab=url.searchParams.get('tab')||'stock',all=stocks(db),available=all.filter(s=>s.available_qty>0&&s.available_kg>0).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||b.id-a.id);
- const orders=db.prepare('SELECT * FROM yw_orders ORDER BY id DESC').all().map(o=>Orders.statusAndEta(db,o)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||b.id-a.id);
+ const orders=db.prepare('SELECT * FROM yw_orders ORDER BY id DESC').all().map(o=>Orders.statusAndEta(db,o)).sort(Orders.newestFirst);
  const pdfId=Number(url.searchParams.get('pdf')||0);
  if(pdfId){const o=orders.find(o=>o.id===pdfId);if(!o)error('Brak zamówienia.');const file=savePdf(db,{...o,generatedBy:require('./attribution').initials(req.user.name)});send(req,res,200,fs.readFileSync(file),'application/pdf',{'Content-Disposition':'attachment; filename="'+path.basename(file)+'"'});return true;}
  const orderId=Number(url.searchParams.get('print')||0);

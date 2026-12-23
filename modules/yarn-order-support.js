@@ -114,7 +114,16 @@ function orderDateKey(value){
  const s=String(value||'').trim(),iso=s.match(/^(\d{4})-(\d{2})-(\d{2})/),local=s.match(/^(\d{2})[./-](\d{2})[./-](\d{4})/);
  return iso?iso[1]+iso[2]+iso[3]:local?local[3]+local[2]+local[1]:'';
 }
-function newestFirst(a,b){return orderDateKey(b.date).localeCompare(orderDateKey(a.date))||Number(b.id)-Number(a.id);}
+function orderNumberParts(value){
+ const s=String(value||'').trim(),m=s.match(/^(\d+)\s*[/.-]\s*(\d{4})$/);
+ if(m)return {year:Number(m[2]),number:Number(m[1])};
+ if(/^\d+$/.test(s))return {year:0,number:Number(s)};
+ return {year:0,number:0};
+}
+function newestFirst(a,b){
+ const x=orderNumberParts(a.number),y=orderNumberParts(b.number);
+ return y.year-x.year||y.number-x.number||orderDateKey(b.date).localeCompare(orderDateKey(a.date))||Number(b.id)-Number(a.id);
+}
 const statusLabels={open:'Oczekuje',partial:'Częściowo przyjęte',received:'Dostarczono',cancelled:'Anulowane',unknown:'Do ustalenia'};
 
 function render(db,orders,base,csrf,user){
