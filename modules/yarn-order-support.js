@@ -1,0 +1,95 @@
+'use strict';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const clean=(v,n=250)=>String(v??'').trim().slice(0,n);
+const num=v=>Number(String(v??'').replace(',','.'));
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date());
+const norm=v=>clean(v).toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').replace(/\s+/g,'');
+function yarnLabel(v){
+ const s=clean(v).replace(/\s+/g,' '),m=s.match(/^(pes|pa)\s*(\d+(?:[.,]\d+)?)\s*f\s*(\d+)\s*(?:dtex)?\s*(.*)$/i);
+ return m?`${m[1].toUpperCase()} ${m[2].replace(',','.')}f${m[3]} dtex${m[4]?' '+m[4]:''}`:s;
+}
+function init(db){
+ db.exec(`CREATE TABLE IF NOT EXISTS yw_yarns(id INTEGER PRIMARY KEY, label TEXT NOT NULL, key TEXT NOT NULL UNIQUE);
+ CREATE TABLE IF NOT EXISTS yw_suppliers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE, contact TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', tax TEXT NOT NULL DEFAULT '');
+ CREATE TABLE IF NOT EXISTS yw_document_profile(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS yw_buyer_profiles(user_id INTEGER PRIMARY KEY, phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '');`);
+ if(!db.prepare('PRAGMA table_info(yw_suppliers)').all().some(c=>c.name==='tax'))db.exec("ALTER TABLE yw_suppliers ADD COLUMN tax TEXT NOT NULL DEFAULT ''");
+ for(const table of ['yw_stock','yw_orders','yw_deliveries'])for(const row of db.prepare(`SELECT data FROM ${table}`).all()){
+  try{const d=JSON.parse(row.data);if(d.yarn)addYarn(db,d.yarn);if(d.supplier)addSupplier(db,d,true);}catch{}
+ }
+}
+function addYarn(db,v){
+ const label=yarnLabel(v),key=norm(label);if(!key)return null;
+ db.prepare('INSERT OR IGNORE INTO yw_yarns(label,key) VALUES(?,?)').run(label,key);
+ return db.prepare('SELECT * FROM yw_yarns WHERE key=?').get(key);
+}
+function findYarn(db,v){return db.prepare('SELECT * FROM yw_yarns WHERE key=?').get(norm(yarnLabel(v)));}
+function addSupplier(db,d,seed=false){
+ const name=clean(d.supplier),key=norm(name);if(!key)return null;
+ const fields=['contact','address','phone','email','tax'];
+ const updates=fields.map(k=>`${k}=${seed?`coalesce(nullif(${k},''),excluded.${k})`:`coalesce(nullif(excluded.${k},''),${k})`}`).join(',');
+ db.prepare(`INSERT INTO yw_suppliers(name,key,contact,address,phone,email,tax) VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET ${updates}`)
+ .run(name,key,...fields.map(k=>clean(d[k])));
+ return db.prepare('SELECT * FROM yw_suppliers WHERE key=?').get(key);
+}
+const profileDefaults={buyerCompany:'MARAND',buyerAddress:'93-478 Łódź, ul. Burtowa 10',buyerPhone:'+48426800200',buyerEmail:'biuro@marand.pl',buyerTax:'729-000-65-39',deliveryName:'MARAND Produkcja',deliveryAddress:'98-220 Zduńska Wola, Szadkowska 72, POLAND',deliveryContact:'',deliveryHours:''};
+const profileKeys=Object.keys(profileDefaults);
+function profile(db){const row=db.prepare('SELECT data FROM yw_document_profile WHERE id=1').get();return {...profileDefaults,...(row?JSON.parse(row.data):{})};}
+function saveProfile(db,d){const data={...profile(db)};for(const k of profileKeys)if(d[k]!==undefined)data[k]=clean(d[k]);db.prepare('INSERT INTO yw_document_profile(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));return data;}
+function saveBuyer(db,id,d){db.prepare('INSERT INTO yw_buyer_profiles(user_id,phone,email) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET phone=excluded.phone,email=excluded.email').run(id,clean(d.buyerPhonePersonal),clean(d.buyerEmailPersonal));}
+function parseOrder(f){
+ let schedule=[];try{schedule=JSON.parse(f.schedule||'[]');}catch{}
+ if(!Array.isArray(schedule))schedule=[];
+ schedule=schedule.slice(0,30).map(s=>({kg:num(s.kg),packages:num(s.packages),kind:['tarczówki','kontenery','kopsy'].includes(s.kind)?s.kind:'tarczówki',size:clean(s.size,80),eta:clean(s.eta,10),info:clean(s.info,400)}));
+ if(!schedule.length||schedule.some(s=>!Number.isFinite(s.kg)||s.kg<=0||!Number.isInteger(s.packages)||s.packages<=0||!/^\d{4}-\d{2}-\d{2}$/.test(s.eta)))throw Object.assign(Error('Podaj kg, liczbę opakowań i termin każdej dostawy.'),{status:400});
+ const price=num(f.price_value);if(!Number.isFinite(price)||price<=0)throw Object.assign(Error('Podaj cenę za 1 kg.'),{status:400});
+ const currency=['EUR','PLN','USD','GBP'].includes(f.currency)?f.currency:'EUR';
+ const d={};for(const k of ['supplier','contact','address','phone','email','tax','yarn','note','buyerName','buyerPhonePersonal','buyerEmailPersonal',...profileKeys])d[k]=clean(f[k],k==='note'?3000:250);
+ if(!d.supplier||!d.yarn)throw Object.assign(Error('Podaj dostawcę i rodzaj przędzy.'),{status:400});
+ const total=schedule.reduce((n,s)=>n+s.kg,0),etas=schedule.map(s=>s.eta).sort();
+ return {...d,yarn:yarnLabel(d.yarn),schedule,orderedKg:total,quantity:schedule.map(s=>`${s.packages} ${s.kind}${s.size?' '+s.size:''} · ${s.kg} kg`).join('; '),price_value:price,currency,price:`${price.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:4})} ${currency}`,eta:etas[0]};
+}
+function receivedKg(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>{const d=JSON.parse(r.data);return sum+(Number(d.kg)||0);},0);}
+function receivedQty(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>sum+(Number(JSON.parse(r.data).qty)||0),0);}
+function complete(db,id,d){
+ const schedule=Array.isArray(d.schedule)?d.schedule:[],byPieces=schedule.length&&schedule.every(s=>s.kind===schedule[0].kind&&s.kind!=='kontenery');
+ const target=byPieces?schedule.reduce((n,s)=>n+Number(s.packages||0),0):Number(d.orderedKg)||0;
+ return target>0&&(byPieces?receivedQty(db,id):receivedKg(db,id))+0.001>=target;
+}
+function statusAndEta(db,o){
+ const d=JSON.parse(o.data),received=receivedKg(db,o.id);
+ const status=o.status==='cancelled'?'cancelled':o.status==='received'?'received':complete(db,o.id,d)?'received':received>0?'partial':o.status;
+ let eta=d.eta||'';
+ if(Array.isArray(d.schedule)&&d.schedule.length){let sum=0;const sorted=d.schedule.slice().sort((a,b)=>a.eta.localeCompare(b.eta)),byPieces=sorted.every(s=>s.kind===sorted[0].kind&&s.kind!=='kontenery'),done=byPieces?receivedQty(db,o.id):received;eta=sorted.at(-1).eta;for(const s of sorted){sum+=Number(byPieces?s.packages:s.kg)||0;if(sum>done+0.001){eta=s.eta;break;}}}
+ return {...d,...o,yarn:yarnLabel(d.yarn),status,eta,receivedKg:received};
+}
+const icons={receive:'<path d="M4 10l8-5 8 5v9H4zM4 10l8 5 8-5M12 15v4"/><path d="M12 2v7m-3-3 3 3 3-3"/>',pdf:'<path d="M6 3h8l5 5v13H6zM14 3v6h5M9 15h7m-7 3h5"/>',edit:'<path d="M4 20l4-1 12-12-3-3L5 16zM14 7l3 3"/>',cancel:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6m0-6-6 6"/>'};
+function icon(id){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[id]}</svg>`;}
+function dateLabel(v){if(/^\d{4}-\d\d-\d\d$/.test(v||''))return v.split('-').reverse().join('.');return v||'—';}
+function render(db,orders,base,csrf,user){
+ const catalog=db.prepare('SELECT label FROM yw_yarns ORDER BY label').all().map(r=>r.label),suppliers=db.prepare('SELECT * FROM yw_suppliers ORDER BY name').all(),defaults=profile(db);
+ const inp=(label,name,value='',type='text',extra='')=>`<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+ const opts=(arr)=>arr.map(v=>`<option value="${esc(v)}"></option>`).join('');
+ const buyer=db.prepare('SELECT * FROM yw_buyer_profiles WHERE user_id=?').get(user.id);
+ const blank={...defaults,buyerName:user.name||'',buyerPhonePersonal:buyer?.phone||'',buyerEmailPersonal:buyer?.email||'',schedule:[{kind:'tarczówki'}]};
+ const form=`<dialog class="form-dialog yw-order-dialog" data-yw-order-dialog><div class="yw-dialog-head"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2 data-yw-dialog-title>Nowe zamówienie</h2></div><button type="button" class="yw-close" data-yw-close aria-label="Zamknij">×</button></div>
+ <form method="post" action="${base}/order" data-yw-order-form><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="id"><input type="hidden" name="schedule"><div class="yw-order-grid">
+ <section><h3>Dostawca</h3>${inp('Nazwa dostawcy','supplier','','text','list="yw-suppliers" required autocomplete="off"')}${inp('Kontakt','contact')}${inp('Adres','address')}<div class="yw-pair">${inp('Telefon','phone')}${inp('E-mail','email')}</div>${inp('NIP / Tax number','tax')}</section>
+ <section><h3>Przędza i cena</h3><div class="yw-yarn-choice">${inp('Rodzaj przędzy','yarn','','text','list="yw-yarns" required autocomplete="off"')}<button type="button" class="button" data-yw-add-yarn>+ Nowa przędza</button></div><div class="yw-pair">${inp('Cena za 1 kg','price_value','','text','inputmode="decimal" required')}<label>Waluta<select name="currency">${['EUR','PLN','USD','GBP'].map(c=>`<option>${c}</option>`).join('')}</select></label></div></section></div>
+ <datalist id="yw-suppliers">${opts(suppliers.map(s=>s.name))}</datalist><datalist id="yw-yarns">${opts(catalog)}</datalist><textarea hidden data-yw-supplier-data>${esc(JSON.stringify(suppliers))}</textarea><textarea hidden data-yw-defaults>${esc(JSON.stringify(blank))}</textarea>
+ <section class="yw-schedule"><div class="sectionhead"><h3>Plan dostaw</h3><button type="button" class="button" data-yw-add-delivery>+ Termin dostawy</button></div><div class="yw-schedule-head"><span>Rodzaj</span><span>Liczba</span><span>Rozmiar</span><span>Kg</span><span>ETA</span><span>Info</span><span></span></div><div data-yw-schedule></div><p class="muted small" data-yw-total></p></section>
+ <details class="yw-document"><summary>Dane dokumentu i dostawy</summary><label>Wczytaj dane dokumentu z pliku JSON<input type="file" accept=".json,application/json" data-yw-profile-file></label><p class="muted small" data-yw-profile-message role="status"></p><div class="yw-order-grid"><section><h3>Zamawiający / Buyer</h3>${inp('Firma','buyerCompany')}${inp('Adres','buyerAddress')}<div class="yw-pair">${inp('Tel.','buyerPhone')}${inp('E-mail','buyerEmail')}</div>${inp('NIP','buyerTax')}</section><section><h3>Adres dostawy / Delivery address</h3>${inp('Nazwa','deliveryName')}${inp('Adres dostawy','deliveryAddress')}${inp('Kontakt magazynu','deliveryContact')}${inp('Godziny pracy magazynu','deliveryHours')}</section></div><h3>Osoba zamawiająca</h3><div class="yw-pair">${inp('Zamawiający','buyerName')}${inp('Telefon','buyerPhonePersonal')}${inp('E-mail','buyerEmailPersonal')}</div><label class="yw-check"><input type="checkbox" name="save_profile" value="1"> Zapamiętaj dane dokumentu i dostawy</label></details>
+ <label>Uwagi / Additional information<textarea name="note" rows="2"></textarea></label><div class="yw-dialog-actions"><button type="button" data-yw-close>Anuluj</button><button class="primary" data-yw-save>Zapisz zamówienie</button></div></form></dialog>
+ <dialog class="form-dialog yw-small-dialog" data-yw-yarn-dialog><div class="yw-dialog-head"><h2>Dodaj przędzę</h2><button type="button" data-yw-yarn-close aria-label="Zamknij">×</button></div><form data-yw-yarn-form><input type="hidden" name="csrf" value="${esc(csrf)}">${inp('Nazwa przędzy','yarn','','text','required placeholder="np. PES 22f1 dtex"')}<p class="muted small" data-yw-yarn-message role="status"></p><div class="yw-dialog-actions"><button type="button" data-yw-yarn-close>Anuluj</button><button class="primary">Dodaj do kartoteki</button></div></form></dialog>`;
+ const rows=orders.map(o=>{
+  const status=({open:'Oczekuje',partial:'Częściowo przyjęte',received:'Dostarczono',cancelled:'Anulowane',unknown:'Do ustalenia'})[o.status]||'Do ustalenia';
+  const action=(id,label,content)=>`<span class="yw-action" title="${esc(label)}">${content||''}</span>`;
+  const edit=`<button type="button" class="yw-icon-button" data-yw-edit="${esc(JSON.stringify(o))}" aria-label="Popraw">${icon('edit')}</button>`;
+  const cancel=`<form method="post" action="${base}/order-action" data-yw-cancel><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="cancelled"><button class="yw-icon-button" aria-label="Anuluj">${icon('cancel')}</button></form>`;
+  const active=['open','partial'].includes(o.status);
+  const receive=active?action('receive','Przyjmij dostawę',`<a class="yw-icon-button" href="${base}?tab=stock&amp;order=${o.id}#yw-receipt" aria-label="Przyjmij dostawę">${icon('receive')}</a>`):'';
+  return `<tr><td><strong>${esc(o.number)}</strong></td><td>${esc(dateLabel(o.date))}</td><td>${esc(o.supplier)}</td><td>${esc(o.yarn)}</td><td>${esc(o.quantity)}</td><td>${esc(o.price)}</td><td>${esc(dateLabel(o.eta))}</td><td><span class="yw-status yw-status--${esc(o.status)}">${esc(status)}</span></td><td><div class="yw-actions">${receive}${action('pdf','Zapisz PDF',`<a class="yw-icon-button" href="${base}?pdf=${o.id}" aria-label="Zapisz PDF">${icon('pdf')}</a>`)}${o.status!=='cancelled'?action('edit','Popraw',edit):''}${active?action('cancel','Anuluj',cancel):''}</div></td></tr>`;
+ });
+ return `<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-orders.js"></script><div class="yw-order-toolbar"><button class="primary" type="button" data-yw-new>+ Nowe zamówienie</button></div><div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${['Numer','Data','Dostawca','Przędza','Ilość','Cena','ETA','Status','Akcje'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||'<tr><td colspan="9">Brak zamówień.</td></tr>'}</tbody></table></div>${form}`;
+}
+module.exports={init,addYarn,findYarn,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};
