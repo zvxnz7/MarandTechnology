@@ -8,6 +8,16 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('numeracja pomija luki i pamięta najwyższy wydany numer',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);
+  const N=require('../modules/yarn-order-delete');
+  for(const n of [1,5,8,15])db.prepare("INSERT INTO yw_orders(number,data,status) VALUES(?,'{}','open')").run(n+'/2026');
+  assert.equal(N.nextNumber(db,'2026'),'16/2026');
+  assert.equal(N.nextNumber(db,'2026'),'17/2026');
+  assert.equal(N.nextNumber(db,'2027'),'1/2027');
+ }finally{db.close();}
+});
 test('podpowiedź dostarczono pokazuje datę ostatniego przyjęcia',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);
@@ -71,7 +81,7 @@ test('kartoteka wzorcowa łączy nazwy bez zmiany danych źródłowych',()=>{
   assert.equal(O.profile(db).deliveryAddress,'Nowy adres');
  }finally{db.close();}
 });
-test('usunięcie wymaga administratora i potwierdzenia, zwalnia numer i zachowuje przyjęcia',()=>{
+test('usunięcie wymaga administratora i potwierdzenia, zachowuje numer i przyjęcia',()=>{
  const db=new DatabaseSync(':memory:'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'yw-delete-'));
  try{
   Y.init(db,dir);O.addYarn(db,'PA 22f1');
@@ -85,7 +95,10 @@ test('usunięcie wymaga administratora i potwierdzenia, zwalnia numer i zachowuj
   call('POST','admin',{id,confirm:'1'});
   assert.equal(db.prepare('SELECT count(*) n FROM yw_orders').get().n,0);
   assert.equal(db.prepare('SELECT order_id FROM yw_deliveries').get().order_id,null);
-  assert.equal(require('../modules/yarn-order-delete').nextNumber(db,'2026'),'1/2026');
+  const N=require('../modules/yarn-order-delete');
+  assert.equal(N.nextNumber(db,'2026'),'2/2026');
+  assert.equal(N.nextNumber(db,'2026'),'3/2026');
+  assert.equal(N.nextNumber(db,'2027'),'1/2027');
   assert.ok(db.prepare("SELECT 1 FROM yw_audit WHERE action='usunięto'").get());
  }finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}
 });

@@ -3,16 +3,26 @@ const fs=require('node:fs');
 const path=require('node:path');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 function nextNumber(db,year){
- const used=new Set(db.prepare('SELECT number FROM yw_orders').all().map(r=>r.number));
- let n=1;while(used.has(n+'/'+year))n++;
- return n+'/'+year;
+ const key='order-sequence-'+year;
+ let last=Number(db.prepare('SELECT value FROM yw_meta WHERE key=?').get(key)?.value)||0;
+ const consider=value=>{
+  const m=String(value||'').trim().match(/^(\d+)\/(\d{4})$/);
+  if(m&&m[2]===year)last=Math.max(last,Number(m[1]));
+ };
+ for(const r of db.prepare('SELECT number FROM yw_orders').all())consider(r.number);
+ for(const r of db.prepare("SELECT previous FROM yw_audit WHERE entity='order' AND action='usunięto'").all()){
+  try{consider(JSON.parse(r.previous).order?.number);}catch{}
+ }
+ const next=last+1;
+ db.prepare('INSERT INTO yw_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,String(next));
+ return next+'/'+year;
 }
 function nextId(db){
  return Number(db.prepare("SELECT max(n)+1 AS id FROM (SELECT coalesce(max(id),0) n FROM yw_orders UNION ALL SELECT coalesce(max(entity_id),0) n FROM yw_audit WHERE entity='order')").get().id);
 }
 function confirmation(order,base,csrf){
  return `<section class="panel padded"><h2>Usuń zamówienie ${esc(order.number)}</h2>
- <p>Numer wróci do puli dostępnych numerów. Powiązane przyjęcia pozostaną w magazynie bez przypisania do zamówienia.</p>
+ <p>Numer pozostanie wykorzystany. Powiązane przyjęcia pozostaną w magazynie bez przypisania do zamówienia.</p>
  <form method="post" action="${base}/delete-order"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="${order.id}">
  <p><label><input type="checkbox" name="confirm" value="1" required> Potwierdzam trwałe usunięcie zamówienia.</label></p>
  <div class="actions"><a class="button" href="${base}?tab=orders">Wróć</a><button class="primary">Usuń zamówienie</button></div></form></section>`;
