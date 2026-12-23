@@ -160,7 +160,7 @@ function handle(ctx){
   send(req,res,200,V.layout({user:req.user,csrf,body}));return true;
  }
  const tabs=[['stock','Stany'],['orders','Zamówienia'],['deliveries','Dostawy'],['moves','Snucie / Osnowy'],['history','Archiwum']];
- const nav=`<div class="yw-tabs">${tabs.map(([k,l])=>`<a class="button ${tab===k?'':'secondary'}" href="${base}?tab=${k}">${l}</a>`).join('')}</div>`;
+ const nav=`<nav class="finishing-tabs" aria-label="Magazyn przędzy">${tabs.map(([k,l])=>`<a class="${tab===k?'selected':''}" ${tab===k?'aria-current="page"':''} href="${base}?tab=${k}">${l}</a>`).join('')}</nav>`;
  const table=(headers,rows)=>`<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}">Brak wpisów</td></tr>`}</tbody></table></div>`;
  const tr=values=>`<tr>${values.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
  let content='';
