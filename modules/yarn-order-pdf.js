@@ -24,7 +24,12 @@ function create(o){
   }
   rect(64,268,486,o.deliveryHours?64:50);rect(64,268,486,13,true);center(64,269,486,'Adres dostawy   /   Delivery address',9,true);txt(147,282,o.deliveryName||'MARAND Produkcja',9,true);
   txt(68,294,'Adres / Address:',8,true);txt(147,294,o.deliveryAddress||'',8.5);txt(68,305,'Kontakt / Contact:',8,true);txt(147,305,o.deliveryContact||'',8.5);
-  if(o.deliveryHours){txt(68,320,'Godziny pracy magazynu:',8,true);txt(180,320,o.deliveryHours,8.5,true);}
+  if(o.deliveryHours){
+   ops+='q 0.18 g 64.35 510.35 485.3 14.3 re f 1 g\n';
+   txt(68,319.5,'Godziny pracy magazynu / Warehouse working hours:',8,true);
+   txt(280,318.5,o.deliveryHours,10.5,true);
+   ops+='Q\n';
+  }
  };
  const head=y=>{let x=64;for(const [w,label] of [[23,'Lp'],[137,'Artykuł / Article'],[91,'Ilość / Quantity'],[65,'Cena / Price'],[170,'Info']]){rect(x,y,w,16,true);center(x,y+3,w,label,9,true);x+=w;}return y+16;};
  const grid=(top,bottom)=>{

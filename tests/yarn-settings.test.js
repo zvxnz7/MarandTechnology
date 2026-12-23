@@ -8,6 +8,11 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('PDF zamówienia przędzy pokazuje godziny pracy po polsku i angielsku',()=>{
+ const pdf=require('../modules/yarn-order-pdf').create({number:'1/2026',deliveryHours:'6:00-14:00'});
+ const label=require('../modules/pdf-truetype').loadFont(true).encode('Godziny pracy magazynu / Warehouse working hours:');
+ assert.ok(pdf.toString('binary').includes('<'+label+'>'));
+});
 test('usunięty dostawca znika z wyboru także po ponownym uruchomieniu',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);O.saveSupplier(db,{supplier:'KSO',tax:'123',email:'a@example.com'});
