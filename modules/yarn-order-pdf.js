@@ -31,7 +31,7 @@ function create(o){
   for(const [x,title,name,lines] of boxes){rect(x,168,232,13,true);center(x,168,232,title,9,true);rect(x,181,232,13);center(x,182,232,name||'',9);rect(x,194,232,49);
    lines.forEach(([label,value],i)=>{txt(x+5,195+i*11,label+':',7.4);txt(x+47,195+i*11,String(value||'').slice(0,51),7.4);});
   }
-  rect(64,268,486,o.deliveryHours?64:50);rect(64,268,486,13,true);center(64,269,486,'Adres dostawy   /   Delivery address',9,true);center(64,282,486,o.deliveryName||'MARAND Produkcja',9);
+  rect(64,268,486,o.deliveryHours?64:50);rect(64,268,486,13,true);center(64,269,486,'Adres dostawy   /   Delivery address',9,true);txt(147,282,o.deliveryName||'MARAND Produkcja',9,true);
   txt(68,294,'Adres / Address:',8,true);txt(147,294,o.deliveryAddress||'',8.5);txt(68,305,'Kontakt / Contact:',8,true);txt(147,305,o.deliveryContact||'',8.5);
   if(o.deliveryHours){txt(68,320,'Godziny pracy magazynu:',8,true);txt(180,320,o.deliveryHours,8.5,true);}
  };
