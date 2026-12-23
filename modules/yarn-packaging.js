@@ -1,5 +1,6 @@
 'use strict';
 const packageNames={'tarczówki':['beam','beams'],'kopsy':['cone','cones'],'kontenery':['container','containers']};
+function packageType(kind){return packageNames[kind]?.[0]||kind;}
 function packageLabel(count,kind){
  const names=packageNames[kind];return [count,names?names[Number(count)===1?0:1]:kind].filter(v=>v!==undefined&&v!==null&&v!=='').join(' ');
 }
@@ -9,4 +10,4 @@ function legacyQuantity(value){
   return packageLabel(n,kind);
  });
 }
-module.exports={packageLabel,legacyQuantity};
+module.exports={packageType,packageLabel,legacyQuantity};

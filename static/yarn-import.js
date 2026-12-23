@@ -14,6 +14,13 @@ if(filter){
  const totals=document.querySelector('[data-yw-totals]');
  const norm=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').trim();
  const fmt=n=>n.toLocaleString('pl-PL',{maximumFractionDigits:3});
+ function refreshYarns(){
+  const {owner,family,yarn}=filter.elements;
+  const names=[...new Set(rows.filter(r=>(owner.value==='all'||r.dataset.owner===owner.value)&&(!family.value||r.dataset.family===family.value)).map(r=>r.dataset.yarn))].sort((a,b)=>a.localeCompare(b,'pl'));
+  const selected=yarn.value;
+  yarn.replaceChildren(new Option('Wszystkie artykuły',''),...names.map(name=>new Option(name,name)));
+  yarn.value=names.includes(selected)?selected:'';
+ }
  function apply(){
   const {owner,family,yarn,q}=filter.elements;
   let kg=0,kops=0,bream=0;
@@ -27,10 +34,11 @@ if(filter){
   totals.querySelector('[data-kops]').textContent=fmt(kops)+' kopsów';
   totals.querySelector('[data-bream]').textContent=fmt(bream)+' tarczówek';
  }
- filter.addEventListener('input',apply);
- filter.addEventListener('change',apply);
+ const update=()=>{refreshYarns();apply();};
+ filter.addEventListener('input',update);
+ filter.addEventListener('change',update);
  filter.addEventListener('submit',e=>{e.preventDefault();apply();});
- apply();
+ update();
 }
 
 

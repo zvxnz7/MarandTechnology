@@ -11,6 +11,16 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 function fixture(db){Y.init(db);Y.importSeed(db,{stock:[{yarn:'PA test',supplier:'Test',owner:'Marand',kind:'tarczówki',qty:10,kg:1052.5}],orders:[],history:[],deliveries:[]});}
 
+test('wybór artykułów uwzględnia rodzaj i właściciela',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  fixture(db);const insert=db.prepare('INSERT INTO yw_stock(data,qty,kg) VALUES(?,1,100)');
+  insert.run(JSON.stringify({yarn:'PES 22f1',owner:'Marand'}));insert.run(JSON.stringify({yarn:'PA Baltex',owner:'Baltex'}));
+  let html='';Y.handle({db,req:{method:'GET',session:{csrf:'x'},user:{id:1,role:'admin'}},res:{},p:'/magazyn-przedzy',url:new URL('http://localhost/magazyn-przedzy?tab=stock&family=PA&yarn=PES%2022f1'),send:(a,b,c,body)=>{html=body;},getFlashes:()=>[]});
+  const options=html.match(/<select name="yarn">([\s\S]*?)<\/select>/)[1];
+  assert.match(html,/Wszystkie rodzaje/);assert.match(options,/PA test/);assert.doesNotMatch(options,/PES 22f1|PA Baltex/);
+ }finally{db.close();}
+});
+
 test('brak dostępu do folderu PDF wyświetla komunikat i wycofuje zamówienie',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-pdf-failure-')),db=new DatabaseSync(':memory:');try{
   Y.init(db,dir);O.addYarn(db,'PES 22f1');

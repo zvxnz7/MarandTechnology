@@ -8,6 +8,10 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('rodzaj w stanach ma angielską nazwę opakowania',()=>{
+ const {packageType}=require('../modules/yarn-packaging');
+ assert.equal(packageType('tarczówki'),'beam');assert.equal(packageType('kopsy'),'cone');assert.equal(packageType('kontenery'),'container');
+});
 test('PDF zamówienia przędzy pokazuje godziny pracy po polsku i angielsku',()=>{
  const pdf=require('../modules/yarn-order-pdf').create({number:'1/2026',deliveryHours:'6:00-14:00'});
  const label=require('../modules/pdf-truetype').loadFont(true).encode('Godziny pracy magazynu / Warehouse working hours:');
