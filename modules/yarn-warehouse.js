@@ -190,8 +190,8 @@ function handle(ctx){
  if(pdfId){const o=orders.find(o=>o.id===pdfId);if(!o)error('Brak zamówienia.');const file=savePdf(db,{...o,generatedBy:require('./attribution').initials(req.user.name)});send(req,res,200,fs.readFileSync(file),'application/pdf',{'Content-Disposition':'attachment; filename="'+path.basename(file)+'"'});return true;}
  const orderId=Number(url.searchParams.get('print')||0);
  if(orderId){const o=orders.find(o=>o.id===orderId);if(!o)error('Brak zamówienia.');
-  const file=savePdf(db,{...o,generatedBy:require('./attribution').initials(req.user.name)});
-  send(req,res,200,fs.readFileSync(file),'application/pdf',{'Content-Disposition':'inline; filename="'+path.basename(file)+'"'});return true;
+  const html=require('./yarn-order-print').render({...Orders.profile(db),...o,generatedBy:require('./attribution').initials(req.user.name)});
+  send(req,res,200,html,'text/html; charset=utf-8');return true;
  }
  const tabs=[['stock','Stany'],['orders','Zamówienia'],['deliveries','Dostawy'],['moves','Snucie / Osnowy'],['history','Archiwum'],['settings','Ustawienia']];
  const nav=`<nav class="module-tabs" aria-label="Magazyn przędzy">${tabs.map(([k,l])=>`<a class="${tab===k?'selected':''}" ${tab===k?'aria-current="page"':''} href="${base}?tab=${k}">${l}</a>`).join('')}</nav>`;
