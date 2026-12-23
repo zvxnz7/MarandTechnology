@@ -465,6 +465,11 @@ function securityHeaders(res) {
   res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
 }
 function send(req, res, status, body, contentType = 'text/html; charset=utf-8', extra = {}) {
+  if(status===200 && contentType.startsWith('text/html') && typeof body==='string' && req.user) {
+    const pathname=String(req.url||'').split('?')[0];
+    const tabs=require('./modules/navigation').rawWarehouseTabs(pathname);
+    if(tabs)body=body.replace('<main>', '<main>'+tabs);
+  }
   securityHeaders(res);
   res.statusCode = status;
   res.setHeader('Content-Type', contentType);

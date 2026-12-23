@@ -45,6 +45,13 @@ const navigation = [
   { id: 'local-connection', label: 'Połączenie z panelem lokalnym', href: '/production/connection' },
 ];
 
+navigation.rawWarehouseTabs = function rawWarehouseTabs(pathname) {
+  const links=navigation.find(item=>item.id==='warehouse').children;
+  if(!links.some(item=>item.href===pathname))return '';
+  return '<nav class="module-tabs" aria-label="Magazyn surowej">'+links.map(item=>
+    `<a href="${item.href}" class="${item.href===pathname?'selected':''}" ${item.href===pathname?'aria-current="page"':''}>${item.label}</a>`
+  ).join('')+'</nav>';
+};
 navigation.finishingLinks = finishingLinks;
 navigation.finishingCounts = finishingCounts;
 module.exports = navigation;
