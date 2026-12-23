@@ -1092,3 +1092,11 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 .article-recent-suggestions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin:0 0 12px;background:#f1f3f5;border:1px solid #d5dce2;border-radius:6px}.article-recent-suggestions[hidden]{display:none!important}.article-recent-suggestions strong{font-size:12px;color:#59636d}.article-recent-suggestions a{padding:5px 9px;background:#fff;border:1px solid #d5dce2;border-radius:5px;font-size:13px;font-weight:600}
 
 .sidebar .nav-section-label{font-size:13px;font-weight:750;letter-spacing:.45px;padding:10px 12px;border:1px solid transparent;margin:0 0 6px;color:#343a40}
+
+/* Keep the expanded sidebar usable on short screens. */
+@media(min-width:651px){
+  .sidebar{min-height:0}
+  .sidebar .brand,.sidebar .brand-caption,.sidebar-bottom{flex-shrink:0}
+  .sidebar nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b6bcc3 transparent}
+  .sidebar-bottom{margin-top:12px}
+}
