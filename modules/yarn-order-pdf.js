@@ -5,6 +5,16 @@ const {loadFont}=require('./pdf-truetype');
 let fontPair;
 function jpegSize(b){for(let i=2;i<b.length-9;){if(b[i++]!==255)continue;const m=b[i++],len=b.readUInt16BE(i);if([0xc0,0xc1,0xc2,0xc3].includes(m))return [b.readUInt16BE(i+5),b.readUInt16BE(i+3)];i+=len;}throw Error('Nieprawidłowe logo JPEG.');}
 const date=v=>/^\d{4}-\d\d-\d\d$/.test(v||'')?v.split('-').reverse().join('.'):v||'';
+const packageNames={'tarczówki':['beam','beams'],'kopsy':['cone','cones'],'kontenery':['container','containers']};
+function packageLabel(count,kind){
+ const names=packageNames[kind];return [count,names?names[Number(count)===1?0:1]:kind].filter(v=>v!==undefined&&v!==null&&v!=='').join(' ');
+}
+function legacyQuantity(value){
+ return String(value||'').replace(/(\d+)\s+(tarczówk(?:a|i|ę|ek)|kops(?:y|ów)?|kontener(?:y|ów)?)(?![\p{L}])/giu,(match,n,word)=>{
+  const w=word.toLocaleLowerCase('pl'),kind=w.startsWith('tarcz')?'tarczówki':w.startsWith('kops')?'kopsy':'kontenery';
+  return packageLabel(n,kind);
+ });
+}
 function create(o){
  const fonts=fontPair||=( [loadFont(false),loadFont(true)] );
  const logo=fs.readFileSync(path.join(__dirname,'../static/technical-sheet-logo.jpeg')),[iw,ih]=jpegSize(logo);
@@ -36,7 +46,7 @@ function create(o){
  while(index<schedule.length){
   header();let y=head(345),start=index;
   for(;index<schedule.length&&index-start<12;index++){
-   const s=schedule[index],qty=s.legacy||[s.packages+' '+s.kind,s.size,s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join('\n');
+   const s=schedule[index],qty=s.legacy?legacyQuantity(s.legacy):[packageLabel(s.packages,s.kind),s.size,s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join('\n');
    const info=[s.info,date(s.eta)].filter(Boolean).join('\n'),cells=[String(index+1),index===0?o.yarn:'',qty,index===0?(o.price||''):'',info];
    const widths=[23,137,91,65,170],lines=cells.map((v,i)=>wrap(v,widths[i]-8,8.5)),h=Math.max(24,...lines.map(l=>l.length*10+5));
    if(y+h>700&&index>start)break;
@@ -68,4 +78,4 @@ function create(o){
  const xref='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n';
  return Buffer.concat([...chunks,Buffer.from(xref)]);
 }
-module.exports={create};
+module.exports={create,packageLabel,legacyQuantity};

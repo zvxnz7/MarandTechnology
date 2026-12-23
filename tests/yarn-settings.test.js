@@ -8,6 +8,14 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('PDF używa angielskich nazw opakowań w odpowiedniej liczbie',()=>{
+ const P=require('../modules/yarn-order-pdf');
+ for(const [kind,singular,plural] of [['tarczówki','beam','beams'],['kopsy','cone','cones'],['kontenery','container','containers']]){
+  assert.equal(P.packageLabel(1,kind),'1 '+singular);
+  assert.equal(P.packageLabel(9,kind),'9 '+plural);
+ }
+ assert.equal(P.legacyQuantity('1 tarczówka, 9 kopsów, 2 kontenery'),'1 beam, 9 cones, 2 containers');
+});
 test('korekta nie zmienia oznaczenia numeru na PDF',()=>{
  const PDF=require('../modules/yarn-order-pdf');
  const order={number:'40/2026',date:'2026-12-17',yarn:'PES 22f1 dtex',quantity:'9 tarczówek'};
