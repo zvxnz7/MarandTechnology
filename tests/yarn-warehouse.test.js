@@ -16,8 +16,8 @@ test('przyjęcie pozwala potwierdzić różnice i obsługuje cudzą przędzę be
   Y.init(db);O.addYarn(db,'PA 22f1');
   const order={yarn:'PA 22f1 dtex',supplier:'KSO',price_value:3,currency:'EUR',schedule:[{kind:'tarczówki',packages:10}],orderedKg:1000};
   db.prepare("INSERT INTO yw_orders(id,number,data,status) VALUES(1,'1/2026',?,'open')").run(JSON.stringify(order));
-  Y.receive(db,{order_id:1,yarn:order.yarn,kind:'beam',qty:11,kg:1100,price_value:'4',currency:'EUR',confirm_differences:'1'},1);
-  const d=JSON.parse(db.prepare('SELECT data FROM yw_deliveries').get().data);assert.equal(d.confirmed_differences,true);assert.equal(d.differences.length,3);
+  Y.receive(db,{order_id:1,yarn:order.yarn,kind:'beam',qty:11,kg:1100,lot:'LOT1',price_value:'4',currency:'EUR'},1);
+  const d=JSON.parse(db.prepare('SELECT data FROM yw_deliveries').get().data);assert.equal(d.differences.length,3);assert.equal(db.prepare('SELECT count(*) n FROM yw_receipt_nok').get().n,1);
   Y.receive(db,{yarn:'PES test',kind:'cone',owner:'Inny klient',qty:2,kg:15},1);
   assert.equal(Y.stocks(db).at(-1).owner,'Inny klient');assert.equal(Y.stocks(db).at(-1).kind,'kopsy');
  }finally{db.close();}
@@ -80,14 +80,12 @@ test('zamówienia: kartoteka, korekta, częściowe i pełne przyjęcie oraz anul
   assert.equal(db.prepare('SELECT count(*) n FROM yw_orders').get().n,1);
   let order=db.prepare('SELECT * FROM yw_orders').get();assert.equal(JSON.parse(order.data).yarn,'PES 22f1 dtex');
   assert.ok(fs.existsSync(path.join(dir,'zamowienia-przedzy',order.number.split('/')[1])));
-  const receipt={order_id:order.id,yarn:'PES 22f1 dtex',supplier:'Dostawca testowy',kind:'tarczówki',qty:4,kg:600,price_value:'3,40',currency:'EUR',submission_token:randomUUID()};
-  assert.throws(()=>Y.receive(db,{...receipt,price_value:'4'},1),/Potwierdź wskazane różnice/);
-  assert.throws(()=>Y.receive(db,{...receipt,qty:10},1),/Potwierdź wskazane różnice/);
-  assert.equal(db.prepare('SELECT count(*) n FROM yw_deliveries').get().n,0);
+  const receipt={order_id:order.id,yarn:'PES 22f1 dtex',supplier:'Dostawca testowy',kind:'tarczówki',qty:4,kg:600,lot:'LOT1',price_value:'3,40',currency:'EUR',submission_token:randomUUID()};
   Y.receive(db,receipt,1);Y.receive(db,receipt,1);
   assert.equal(db.prepare('SELECT count(*) n FROM yw_deliveries').get().n,1);
   assert.equal(O.statusAndEta(db,order).status,'partial');
-  Y.receive(db,{order_id:order.id,yarn:'PES 22f1 dtex',supplier:'Dostawca testowy',kind:'tarczówki',qty:5,kg:805,price_value:'3,40',currency:'EUR',confirm_differences:'1'},1);
+  Y.receive(db,{order_id:order.id,yarn:'PES 22f1 dtex',supplier:'Dostawca testowy',kind:'tarczówki',qty:5,kg:805,lot:'LOT2',price_value:'4',currency:'EUR'},1);
+  assert.equal(db.prepare('SELECT count(*) n FROM yw_receipt_nok').get().n,1);
   order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(order.id);assert.equal(O.statusAndEta(db,order).status,'received');
   const correctionToken=randomUUID();
   for(let i=0;i<3;i++)submit('order',{...form,id:order.id,note:'Korekta',submission_token:correctionToken});

@@ -2,61 +2,97 @@
 'use strict';
 const dialog=document.querySelector('[data-yw-receipt-dialog]');if(!dialog)return;
 const form=dialog.querySelector('[data-receipt-form]'),orders=JSON.parse(dialog.querySelector('[data-receipt-orders]').value);
-const check=dialog.querySelector('[data-receipt-check]'),result=dialog.querySelector('[data-check-result]');
-const confirm=dialog.querySelector('[data-confirm-differences]'),complete=dialog.querySelector('[data-complete-order]');
-const save=dialog.querySelector('[data-save-receipt]'),el=name=>form.elements.namedItem(name);
-let timer,revision=0,submitting=false;
+const el=name=>form.elements.namedItem(name),save=dialog.querySelector('[data-save-receipt]'),hint=dialog.querySelector('[data-check-result]');
+const nokBox=dialog.querySelector('[data-nok-box]'),nokButton=dialog.querySelector('[data-toggle-nok]');
+let timer,revision=0,submitting=false,autoNok=false;
+const number=v=>String(v??'').trim()===''?null:Number(String(v).replace(',','.'));
+const fmt=v=>Number.isFinite(v)?v.toLocaleString('pl-PL',{maximumFractionDigits:4}):'—';
+const order=()=>orders.find(o=>String(o.id)===el('order_id').value);
+const packageKind=v=>['kontenery','container','containers'].includes(v)?'container':['kopsy','cone','cones'].includes(v)?'cone':['tarczówki','beam','beams'].includes(v)?'beam':'';
 function token(){
  if(!globalThis.crypto?.getRandomValues)return;
  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
  const h=[...b].map(n=>n.toString(16).padStart(2,'0')).join('');el('submission_token').value=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
 }
+function setNok(open){
+ el('report_nok').value=open?'1':'0';nokBox.hidden=!open;nokButton.setAttribute('aria-expanded',String(open));
+}
+function cell(name,value){dialog.querySelector('[data-ordered="'+name+'"]').textContent=value??'—';}
 function fillOrder(){
- const o=orders.find(o=>String(o.id)===el('order_id').value);
+ const o=order(),s=o?.schedule?.[0],kind=packageKind(s?.kind)||'beam';
  for(const name of ['supplier','yarn','price_value'])el(name).value=o?.[name]??'';
- el('currency').value=o?.currency||'EUR';
- const plan=o?.schedule||[],first=plan[0];
- el('kind').value=first?.kind==='tarczówki'?'tarczówki':first?'kopsy':'tarczówki';
- el('size').value=first?.size||'';
- const pieces=plan.length&&plan.every(s=>s.kind===first.kind&&s.kind!=='kontenery');
- el('qty').value=pieces?Math.max(0,plan.reduce((n,s)=>n+Number(s.packages||0),0)-o.receivedQty)||'':'';
- el('kg').value='';el('confirm_differences').checked=false;el('complete').checked=false;
+ el('currency').value=o?.currency||'EUR';el('kind').value=kind;
+ el('size').value=s?.size||'';el('threads').value='';el('meters').value='';
+ const total=(o?.schedule||[]).reduce((n,x)=>n+(Number(x.packages)||0),0);
+ const pieces=o?.schedule?.length&&o.schedule.every(x=>packageKind(x.kind)===kind)&&kind!=='container';
+ el('qty').value=pieces?Math.max(0,total-(o.receivedQty||0))||'':'';
+ el('container_qty').value=kind==='container'&&s?String(s.packages||''):'';
+ el('kg').value='';el('complete').checked=false;setNok(false);el('nok_comment').value='';
+ dialog.querySelector('[data-receipt-subtitle]').textContent=o?'Zamówienie '+o.number+' · '+o.supplier:'Przyjęcie bez zamówienia';
  refresh();
+}
+function update(){
+ const o=order(),kind=el('kind').value,s=o?.schedule?.[0],schedule=o?.schedule||[];
+ const total=schedule.reduce((n,x)=>n+(Number(x.packages)||0),0);
+ const same=schedule.length&&schedule.every(x=>packageKind(x.kind)===packageKind(s?.kind));
+ const orderedKind=packageKind(s?.kind);
+ const orderedQty=same&&orderedKind!=='container'?Math.max(0,total-(o?.receivedQty||0)):null;
+ const orderedKg=Number(o?.orderedKg)>0?Number(o.orderedKg):null;
+ cell('supplier',o?.supplier);cell('yarn',o?.yarn);cell('kind',orderedKind?{beam:'beams',cone:'cones',container:'containers'}[orderedKind]:null);
+ cell('qty',orderedQty===null?null:fmt(orderedQty));cell('containers',orderedKind==='container'&&same?fmt(total):null);
+ cell('size',orderedKind==='beam'?s?.size:null);
+ cell('threads_meters',null);
+ cell('kg',orderedKg===null?'Nie podano':fmt(orderedKg));
+ cell('price',o?.price_value?fmt(number(o.price_value))+' '+o.currency:'Nie podano');
+ cell('unit',orderedKg&&orderedQty?fmt(orderedKg/total)+' kg':'—');
+ const qty=number(el('qty').value),kg=number(el('kg').value);
+ dialog.querySelector('[data-unit-weight]').textContent=qty>0&&kg>0?fmt(kg/qty)+' kg':'—';
+ dialog.querySelectorAll('[data-beam-row]').forEach(x=>x.hidden=kind!=='beam');
+ dialog.querySelector('[data-container-row]').hidden=kind!=='container';
+ dialog.querySelector('[data-qty-label]').textContent=kind==='beam'?'Liczba beams':'Liczba conesów';
+ el('container_qty').required=kind==='container';
+ const complete=dialog.querySelector('[data-complete-order]');
+ complete.hidden=!(o&&kind==='container'&&!orderedKg);
+ if(complete.hidden)el('complete').checked=false;
+ save.textContent=o&&((orderedQty!==null&&qty!==null&&qty<orderedQty)||(kind==='container'&&!el('complete').checked&&(!orderedKg||kg<orderedKg-(o.receivedKg||0))))?'Przyjmij częściowo':'Przyjmij dostawę';
 }
 async function compare(){
  const response=await fetch('/magazyn-przedzy/receipt-check',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(new FormData(form))});
  const data=await response.json();if(!response.ok)throw Error(data.error||'Nie udało się sprawdzić dostawy.');return data;
 }
 function show(data){
- result.replaceChildren();
- for(const message of data.notes||[]){const p=document.createElement('p');p.textContent=message;result.append(p);}
- for(const message of data.differences||[]){const p=document.createElement('p');p.className='yw-receipt-warning';p.textContent=message;result.append(p);}
- const different=Boolean(data.differences?.length);confirm.hidden=!different;el('confirm_differences').required=different;
- if(!different)el('confirm_differences').checked=false;
+ hint.replaceChildren();
+ form.querySelectorAll('.yw-field-difference').forEach(x=>x.classList.remove('yw-field-difference'));
+ for(const name of data.fields||[]){const input=el(name);if(input)input.classList.add('yw-field-difference');}
+ const differences=data.differences||[];autoNok=Boolean(differences.length);
+ hint.classList.toggle('has-differences',autoNok);
+ for(const message of differences){const p=document.createElement('p');p.textContent=message;hint.append(p);}
+ if(autoNok){const p=document.createElement('strong');p.textContent='NOK zostanie zgłoszone automatycznie po przyjęciu.';hint.append(p);}
+ else for(const message of data.notes||[]){const p=document.createElement('p');p.textContent=message;hint.append(p);}
 }
 function refresh(){
- clearTimeout(timer);const current=++revision,linked=Boolean(el('order_id').value);
- check.hidden=!linked;complete.hidden=!linked;confirm.hidden=true;el('confirm_differences').required=false;el('confirm_differences').checked=false;
- if(!linked)return;
- result.textContent='Sprawdzanie…';
- timer=setTimeout(async()=>{try{const data=await compare();if(current===revision)show(data);}catch(e){if(current===revision)result.textContent=e.message;}},180);
+ clearTimeout(timer);const current=++revision;update();autoNok=false;hint.replaceChildren();hint.classList.remove('has-differences');
+ form.querySelectorAll('.yw-field-difference').forEach(x=>x.classList.remove('yw-field-difference'));
+ if(!order())return;
+ timer=setTimeout(async()=>{try{const data=await compare();if(current===revision)show(data);}catch(e){if(current===revision)hint.textContent=e.message;}},150);
 }
 function open(id=''){
- form.reset();submitting=false;save.disabled=false;save.textContent='Przyjmij dostawę';token();
- el('owner').value=dialog.dataset.initialOwner==='all'?'Marand':dialog.dataset.initialOwner||'Marand';el('order_id').value=String(id||'');fillOrder();dialog.showModal();
+ form.reset();submitting=false;save.disabled=false;token();
+ el('owner').value=dialog.dataset.initialOwner==='all'?'Marand':dialog.dataset.initialOwner||'Marand';
+ el('order_id').value=String(id||'');fillOrder();dialog.showModal();
 }
 document.querySelectorAll('[data-open-receipt]').forEach(b=>b.addEventListener('click',()=>open(b.dataset.orderId||'')));
 dialog.querySelectorAll('[data-close-receipt]').forEach(b=>b.addEventListener('click',()=>dialog.close()));
 el('order_id').addEventListener('change',fillOrder);
-form.addEventListener('input',e=>{if(!['order_id','confirm_differences','complete'].includes(e.target.name))refresh();});
-form.addEventListener('change',e=>{if(!['order_id','confirm_differences'].includes(e.target.name))refresh();});
+nokButton.addEventListener('click',()=>setNok(nokBox.hidden));
+form.addEventListener('input',e=>{if(!['order_id','nok_comment','report_nok'].includes(e.target.name))refresh();});
+form.addEventListener('change',e=>{if(!['order_id','nok_comment','report_nok'].includes(e.target.name))refresh();});
 form.addEventListener('submit',async e=>{
  e.preventDefault();if(submitting)return;submitting=true;save.disabled=true;save.textContent='Sprawdzanie…';clearTimeout(timer);++revision;
  try{
-  if(el('order_id').value){const data=await compare();show(data);if(data.differences.length&&!el('confirm_differences').checked){el('confirm_differences').reportValidity();return;}}
-  save.textContent='Zapisywanie…';form.submit();return;
- }catch(err){result.textContent=err.message;check.hidden=false;}
- finally{if(save.textContent!=='Zapisywanie…'){submitting=false;save.disabled=false;save.textContent='Przyjmij dostawę';}}
+  if(order())show(await compare());
+  save.textContent='Zapisywanie…';form.submit();
+ }catch(err){hint.textContent=err.message;submitting=false;save.disabled=false;update();}
 });
 if(dialog.dataset.autoOpen==='1')open(dialog.dataset.initialOrder);
 })();
