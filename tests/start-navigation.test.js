@@ -35,6 +35,13 @@ test('grafika strony startowej jest uwzględniona w paczce aktualizacji',()=>{
   assert.ok(fs.existsSync(path.join(__dirname,'..',file)));
  }
 });
+test('okno wyboru przędz jest uwzględnione w paczce aktualizacji',()=>{
+ const builder=fs.readFileSync(path.join(__dirname,'../tools/build-release.js'),'utf8');
+ for(const file of ['static/yarn-settings.js','static/yarn-settings.css']){
+  assert.ok(builder.includes("'"+file+"'"));
+  assert.ok(fs.existsSync(path.join(__dirname,'..',file)));
+ }
+});
 
 test('Jasna stal jest ustawiana wszystkim raz, a późniejszy wybór pozostaje osobisty',()=>{
  const {DatabaseSync}=require('node:sqlite');

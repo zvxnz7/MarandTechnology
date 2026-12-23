@@ -56,7 +56,8 @@ function linkMany(db,id,labels){
 }
 function findYarn(db,v){
  return db.prepare('SELECT y.* FROM yw_yarn_aliases a JOIN yw_yarns y ON y.id=a.yarn_id WHERE a.alias_key=?').get(norm(v))
-  ||db.prepare('SELECT * FROM yw_yarns WHERE key=?').get(norm(yarnLabel(v)));
+  ||db.prepare('SELECT * FROM yw_yarns WHERE key=?').get(norm(v))
+  ||db.prepare('SELECT * FROM yw_yarns WHERE key=? AND is_standard=0').get(norm(yarnLabel(v)));
 }
 function yarnCatalog(db){
  return db.prepare('SELECT * FROM yw_yarns WHERE is_standard=1 ORDER BY label').all().filter(y=>findYarn(db,y.label)?.id===y.id);
@@ -68,6 +69,30 @@ function removeStandard(db,id){
  try{
   db.prepare('DELETE FROM yw_yarn_aliases WHERE yarn_id=?').run(y.id);
   db.prepare('UPDATE yw_yarns SET is_standard=0 WHERE id=?').run(y.id);
+  db.exec('COMMIT');
+ }catch(e){db.exec('ROLLBACK');throw e;}
+}
+function renameStandard(db,id,value){
+ const current=db.prepare('SELECT * FROM yw_yarns WHERE id=? AND is_standard=1').get(Number(id));
+ const label=yarnLabel(value),key=norm(label);
+ if(!current||!key)throw Object.assign(Error('Podaj nazwę istniejącego wzorca.'),{status:400});
+ const collision=db.prepare('SELECT * FROM yw_yarns WHERE key=?').get(key);
+ const alias=db.prepare('SELECT yarn_id FROM yw_yarn_aliases WHERE alias_key=?').get(key);
+ if((collision&&collision.id!==current.id&&collision.is_standard)||(alias&&alias.yarn_id!==current.id))
+  throw Object.assign(Error('Ta nazwa jest już przypisana do innego wzorca.'),{status:400});
+ db.exec('BEGIN IMMEDIATE');
+ try{
+  if(collision&&collision.id!==current.id){
+   db.prepare('UPDATE yw_yarn_aliases SET yarn_id=? WHERE yarn_id=?').run(current.id,collision.id);
+   db.prepare('UPDATE yw_yarns SET key=? WHERE id=?').run('__source_'+collision.id,collision.id);
+  }
+  db.prepare('DELETE FROM yw_yarn_aliases WHERE alias_key=?').run(key);
+  db.prepare('UPDATE yw_yarns SET label=?,key=? WHERE id=?').run(label,key,current.id);
+  if(current.key!==key){
+   db.prepare('INSERT OR IGNORE INTO yw_yarn_source_names(key,label) VALUES(?,?)').run(current.key,current.label);
+   db.prepare('INSERT INTO yw_yarn_aliases(alias_key,label,yarn_id) VALUES(?,?,?) ON CONFLICT(alias_key) DO UPDATE SET yarn_id=excluded.yarn_id')
+    .run(current.key,current.label,current.id);
+  }
   db.exec('COMMIT');
  }catch(e){db.exec('ROLLBACK');throw e;}
 }
@@ -83,8 +108,8 @@ function linkYarn(db,label,id){
  if(!id){db.prepare('DELETE FROM yw_yarn_aliases WHERE alias_key=?').run(key);return;}
  if(!target||!target.is_standard||findYarn(db,target.label)?.id!==target.id)throw Object.assign(Error('Wybierz przędzę wzorcową.'),{status:400});
  const source=db.prepare('SELECT * FROM yw_yarns WHERE key=?').get(norm(yarnLabel(label)));
- if(source?.id===target.id){db.prepare('DELETE FROM yw_yarn_aliases WHERE alias_key=?').run(key);return;}
- if(source&&db.prepare('SELECT 1 FROM yw_yarn_aliases WHERE yarn_id=? AND alias_key<>? LIMIT 1').get(source.id,key))throw Object.assign(Error('Ta przędza ma już przypisane nazwy. Najpierw przenieś jej powiązania.'),{status:400});
+ if(source?.id===target.id&&key===target.key){db.prepare('DELETE FROM yw_yarn_aliases WHERE alias_key=?').run(key);return;}
+ if(source&&source.id!==target.id&&db.prepare('SELECT 1 FROM yw_yarn_aliases WHERE yarn_id=? AND alias_key<>? LIMIT 1').get(source.id,key))throw Object.assign(Error('Ta przędza ma już przypisane nazwy. Najpierw przenieś jej powiązania.'),{status:400});
  db.prepare('INSERT INTO yw_yarn_aliases(alias_key,label,yarn_id) VALUES(?,?,?) ON CONFLICT(alias_key) DO UPDATE SET label=excluded.label,yarn_id=excluded.yarn_id').run(key,label,target.id);
 }
 function saveSupplier(db,d){
@@ -216,4 +241,4 @@ function render(db,orders,base,csrf,user){
  });
  return `<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-orders.js"></script><div class="yw-order-toolbar"><button class="primary" type="button" data-yw-new>+ Nowe zamówienie</button></div>${filters}<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${['Numer','Data','Dostawca','Przędza','Ilość','Cena','ETA','Status','Akcje'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||'<tr><td colspan="9">Brak zamówień.</td></tr>'}<tr data-yw-no-results hidden><td colspan="9">Brak zamówień dla wybranych filtrów.</td></tr></tbody></table></div>${form}`;
 }
-module.exports={newestFirst,init,addYarn,findYarn,yarnCatalog,linkYarn,linkMany,removeStandard,hideSource,saveSupplier,setSupplierActive,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};
+module.exports={newestFirst,init,addYarn,findYarn,yarnCatalog,linkYarn,linkMany,removeStandard,renameStandard,hideSource,saveSupplier,setSupplierActive,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};

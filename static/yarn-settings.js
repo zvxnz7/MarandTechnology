@@ -1,4 +1,5 @@
 'use strict';
+(()=>{
 const dialog=document.getElementById('yw-link-dialog');
 if(dialog){
  const form=dialog.querySelector('[data-yarn-link-form]');
@@ -16,8 +17,8 @@ if(dialog){
  }
  document.querySelectorAll('[data-choose-yarns]').forEach(button=>button.addEventListener('click',()=>{
   target=button.dataset.chooseYarns;
-  form.elements.yarn_id.value=target;
-  form.elements.labels.value='';
+  form.elements.namedItem('yarn_id').value=target;
+  form.elements.namedItem('labels').value='';
   dialog.querySelector('[data-standard-label]').textContent=button.dataset.standardName;
   search.value='';
   choices.forEach(c=>{c.querySelector('input').checked=false;});
@@ -29,6 +30,7 @@ if(dialog){
  form.addEventListener('submit',event=>{
   const labels=choices.filter(c=>c.querySelector('input').checked).map(c=>c.dataset.label);
   if(!labels.length){event.preventDefault();return;}
-  form.elements.labels.value=JSON.stringify(labels);
+  form.elements.namedItem('labels').value=JSON.stringify(labels);
  });
 }
+})();

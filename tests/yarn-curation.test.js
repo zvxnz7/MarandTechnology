@@ -5,6 +5,22 @@ const {DatabaseSync}=require('node:sqlite');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('edycja wzorca zachowuje powiązania, a przypisana nazwa znika z listy',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);
+  const standard=O.addYarn(db,'PA 22f1');
+  O.addYarn(db,'PA22f1',false);
+  O.linkMany(db,standard.id,['PA22f1']);
+  let html=S.render(db,'/magazyn-przedzy','x','yarns');
+  assert.doesNotMatch(html.split('Używane nazwy bez przypisania')[1].split('</section>')[0],/PA22f1/);
+  O.renameStandard(db,standard.id,'PES 33f2');
+  assert.equal(O.findYarn(db,'PA22f1').id,standard.id);
+  assert.equal(O.findYarn(db,standard.label).label,'PES 33f2 dtex');
+  O.linkYarn(db,'PA22f1','');
+  html=S.render(db,'/magazyn-przedzy','x','yarns');
+  assert.match(html.split('Używane nazwy bez przypisania')[1].split('</section>')[0],/PA22f1/);
+ }finally{db.close();}
+});
 test('stare wzorce stają się używanymi nazwami, nowe powstają ręcznie',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);

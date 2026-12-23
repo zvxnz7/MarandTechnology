@@ -32,8 +32,16 @@ function render(db,base,csrf,section){
    [['Firma','buyerCompany'],['Adres zamawiającego','buyerAddress'],['Telefon','buyerPhone'],['E-mail','buyerEmail'],['NIP','buyerTax'],['Nazwa miejsca dostawy','deliveryName'],['Adres dostawy','deliveryAddress'],['Kontakt magazynu','deliveryContact'],['Godziny pracy magazynu','deliveryHours']].map(([l,k])=>field(l,k,d[k])).join(''),'Zapisz dane')}</section>`;
  }else{
   const catalog=O.yarnCatalog(db);
-  const used=sources(db);
-  const standards=catalog.map(y=>`<tr><td>${esc(y.label)}</td><td><button type="button" class="button" data-choose-yarns="${y.id}" data-standard-name="${esc(y.label)}">Powiąż używane nazwy</button> <details><summary>Usuń wzorzec</summary><p>Powiązane nazwy stracą przypisanie. Stany i historia pozostaną bez zmian.</p>${form('remove-standard',`<input type="hidden" name="id" value="${y.id}">`,'Potwierdź usunięcie')}</details></td></tr>`).join('');
+  const allNames=sources(db),assigned=new Map(allNames.map(label=>[label,O.findYarn(db,label)]));
+  const used=allNames.filter(label=>!assigned.get(label)?.is_standard);
+  const standards=catalog.map(y=>{
+   const id=`<input type="hidden" name="id" value="${y.id}">`;
+   const linked=allNames.filter(label=>assigned.get(label)?.id===y.id);
+   const linkedList=linked.map(label=>`<div>${esc(label)} ${O.norm(label)!==y.key?form('link',`<input type="hidden" name="label" value="${esc(label)}">`,'Odłącz'):''}</div>`).join('');
+   return `<tr><td>${esc(y.label)}<details><summary>Powiązane nazwy (${linked.length})</summary>${linkedList||'<p>Brak powiązań.</p>'}</details></td><td><button type="button" class="button" data-choose-yarns="${y.id}" data-standard-name="${esc(y.label)}">Powiąż używane nazwy</button>
+    <details><summary>Edytuj wzorzec</summary>${form('rename-standard',id+field('Nazwa wzorca','yarn',y.label),'Zapisz nazwę')}</details>
+    <details><summary>Usuń wzorzec</summary><p>Powiązane nazwy stracą przypisanie. Stany i historia pozostaną bez zmian.</p>${form('remove-standard',id,'Potwierdź usunięcie')}</details></td></tr>`;
+  }).join('');
   const rows=used.map(label=>{
    const y=O.findYarn(db,label);
    const hidden=`<input type="hidden" name="label" value="${esc(label)}">`;
@@ -46,7 +54,7 @@ function render(db,base,csrf,section){
   const hidden=db.prepare('SELECT label FROM yw_hidden_yarn_sources ORDER BY label').all();
   body=`<section class="panel padded"><h2>Nowa przędza wzorcowa</h2>${form('yarn',field('Pełna, standardowa nazwa','yarn'),'Dodaj wzorzec')}</section>
   <section class="panel padded"><h2>Przędze wzorcowe</h2><table class="listing compact yw-list"><thead><tr><th>Wzorzec</th><th>Akcje</th></tr></thead><tbody>${standards||'<tr><td colspan="2">Brak wzorców.</td></tr>'}</tbody></table></section>
-  <section class="panel padded"><h2>Używane nazwy</h2><p>Przypisuj je przez przycisk „Powiąż używane nazwy” przy wybranym wzorcu. Ukrycie nazwy zachowuje stany i historię.</p><div class="scroll"><table class="listing compact yw-list"><thead><tr><th>Nazwa używana</th><th>Przędza wzorcowa</th><th>Akcje</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="3">Brak używanych nazw.</td></tr>'}</tbody></table></div></section>
+  <section class="panel padded"><h2>Używane nazwy bez przypisania</h2><p>Przypisane nazwy pojawiają się przy wzorcu. Odłączenie przywraca je do tej listy.</p><div class="scroll"><table class="listing compact yw-list"><thead><tr><th>Nazwa używana</th><th>Przędza wzorcowa</th><th>Akcje</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="3">Brak nieprzypisanych nazw.</td></tr>'}</tbody></table></div></section>
   <link rel="stylesheet" href="/static/yarn-settings.css"><dialog class="form-dialog" id="yw-link-dialog"><div class="dialog-head"><h2>Powiąż używane nazwy</h2></div><div class="dialog-body">
    <p>Wzorzec <strong data-standard-label></strong></p><label>Szukaj nazwy<input type="search" data-yarn-choice-search placeholder="Wpisz nazwę przędzy"></label>
    <form method="post" action="${base}/settings" data-yarn-link-form><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="action" value="link-many"><input type="hidden" name="yarn_id"><input type="hidden" name="labels">
@@ -65,6 +73,7 @@ function save(db,f){
   case 'profile':O.saveProfile(db,f);return 'delivery';
   case 'yarn':if(!String(f.yarn||'').trim())throw Object.assign(Error('Podaj nazwę przędzy.'),{status:400});O.addYarn(db,f.yarn);return 'yarns';
   case 'remove-standard':O.removeStandard(db,f.id);return 'yarns';
+  case 'rename-standard':O.renameStandard(db,f.id,f.yarn);return 'yarns';
   case 'hide-source':O.hideSource(db,f.label,true);return 'yarns';
   case 'restore-source':O.hideSource(db,f.label,false);return 'yarns';
   case 'link':O.linkYarn(db,f.label,f.yarn_id);return 'yarns';
