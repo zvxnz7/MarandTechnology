@@ -5,6 +5,14 @@ const {DatabaseSync}=require('node:sqlite');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('sekcje wzorców przędz są domyślnie zwinięte',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);const html=S.render(db,'/magazyn-przedzy','x','yarns');
+  for(const title of ['Powiązane nazwy','Nowa przędza wzorcowa','Przędze wzorcowe','Używane nazwy bez przypisania'])
+   assert.ok(html.includes(`<details class="panel padded yw-settings-section"><summary><h2>${title}</h2></summary>`));
+  assert.match(html,/<details class="panel padded"><summary>Ukryte nazwy<\/summary>/);
+ }finally{db.close();}
+});
 test('cofnięcie przywraca poprzedni wzorzec lub odłącza starsze powiązanie',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);const a=O.addYarn(db,'Wzorzec A'),b=O.addYarn(db,'Wzorzec B');

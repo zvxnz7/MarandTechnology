@@ -4,3 +4,6 @@
 #yw-link-dialog [data-yarn-choice] span{flex:1;text-align:left;overflow-wrap:anywhere}
 #yw-link-dialog [data-yarn-choice] small{display:block;color:var(--muted)}
 #yw-link-dialog .actions{margin-top:14px;justify-content:flex-end}
+.yw-settings-section>summary{cursor:pointer;list-style-position:inside}
+.yw-settings-section>summary h2{display:inline;font-size:20px;margin:0}
+.yw-settings-section[open]>summary{margin-bottom:14px}
