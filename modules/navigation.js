@@ -22,8 +22,10 @@ function finishingCounts(db) {
 
 const navigation = [
   { id: 'marand-ai', label: 'MARANDTECH AI', href: '/ai' },
-  { id: 'articles', label: 'Artykuły', href: '/articles' },
-  { id: 'projects', label: 'Projekty / próby', href: '/projects' },
+  { id: 'production', label: 'PRODUKCJA', href: '/articles', children: [
+    { id: 'articles', label: 'Artykuły', href: '/articles' },
+    { id: 'projects', label: 'Projekty / próby', href: '/projects' },
+  ] },
   { id: 'warehouse', label: 'MAGAZYN SUROWEJ', href: '/production', children: [
     { id: 'production', label: 'Stan bieżący', href: '/production' },
     { id: 'catalog', label: 'Wykaz sztuk', href: '/warehouse' },
@@ -61,6 +63,31 @@ navigation.salesTabs = function salesTabs(pathname) {
   return '<nav class="module-tabs" aria-label="Sprzedaż">'+links.map(item=>
     `<a href="${item.href}" class="${item.href===pathname?'selected':''}" ${item.href===pathname?'aria-current="page"':''}>${item.label}</a>`
   ).join('')+'</nav>';
+};
+navigation.visible = function visible(item,user){
+  const access=require('./access-policy');
+  return (!item.roles||item.roles.includes(user?.role))&&access.permits(user,access.required(item.href||''));
+};
+navigation.productionTabs = function productionTabs(pathname,user){
+  const links=navigation.find(item=>item.id==='production').children;
+  const active=links.find(item=>pathname===item.href||pathname.startsWith(item.href+'/'));
+  if(!active)return '';
+  return '<nav class="module-tabs" aria-label="Produkcja">'+links.filter(item=>navigation.visible(item,user)).map(item=>
+    `<a href="${item.href}" class="${item===active?'selected':''}" ${item===active?'aria-current="page"':''}>${item.label}</a>`
+  ).join('')+'</nav>';
+};
+navigation.modulePresentation={
+  production:{description:'Kartoteka artykułów, projekty i próby.',icon:'<path d="M3 21V10l6 3V8l6 3V4h5l1 17z"/><path d="M7 17h2m4 0h2m3 0h2"/>'},
+  warehouse:{description:'Stany surowej, wykaz sztuk i wysyłki.',icon:'<path d="M3 9l9-6 9 6v12H3z"/><path d="M7 21V11h10v10M7 15h10m-10 3h10"/>'},
+  'yarn-warehouse':{description:'Przędza, zamówienia, dostawy i stany.',icon:'<path d="M7 3h10l-2 4 2 10 2 4H5l2-4L9 7zM7 3v2h10V3M7 17h10M9 8l6 2m-7 1 8 3m-8 0 8 3"/>'},
+  finishing:{description:'Zlecenia, przyjęcia i receptury wykańczania.',icon:'<path d="M3 8c3-4 5 4 9 0s6 4 9 0M3 13c3-4 5 4 9 0s6 4 9 0M3 18c3-4 5 4 9 0s6 4 9 0"/>'},
+  sales:{description:'Wysyłka próbek i oferty cenowe.',icon:'<path d="M3 5h12l6 6-10 10-8-8z"/><circle cx="8" cy="9" r="1.5"/>'},
+  'marand-ai':{description:'Asystent i baza wiedzy MarandTech.',icon:'<rect x="5" y="6" width="14" height="14" rx="3"/><path d="M12 3v3M2 12h3m14 0h3M8 15h8"/><circle cx="9" cy="11" r="1"/><circle cx="15" cy="11" r="1"/>'},
+  settings:{description:'Biblioteki, archiwum i ustawienia programu.',icon:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>'},
+  'local-connection':{description:'Połączenie z lokalnym panelem produkcji.',icon:'<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="13" width="7" height="7" rx="1"/><path d="M10 7h5a3 3 0 013 3v3M14 17H9a3 3 0 01-3-3v-3"/>'},
+};
+navigation.moduleIcon=function moduleIcon(id){
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${navigation.modulePresentation[id]?.icon||''}</svg>`;
 };
 navigation.finishingLinks = finishingLinks;
 navigation.finishingCounts = finishingCounts;

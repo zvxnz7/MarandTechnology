@@ -58,7 +58,7 @@ async function handle(ctx) {
     return send(req,res,200,V.layout({user:req.user,csrf:req.session.csrf,flashes,body}));
   };
   const edit = () => ctx.role(req.user,'admin','approver','technologist');
-  if ((p === '/' || p === '/articles') && req.method === 'GET') {
+  if (p === '/articles' && req.method === 'GET') {
     const params = [], where = ['a.archived_at IS NULL','a.purged_at IS NULL'];
     const q = (url.searchParams.get('q') || '').trim();
     const normalizedQuery=ctx.normalize(q);

@@ -29,7 +29,7 @@ function revoke(db,id){
   db.prepare('INSERT INTO user_access(user_id,denied,auth_version) VALUES(?,\'[]\',1) ON CONFLICT(user_id) DO UPDATE SET auth_version=auth_version+1').run(id);
 }
 function required(path){
-  if(path==='/')return ['articles'];
+  if(path==='/')return null;
   if(/^\/production\/(connection|token)(\/|$)/.test(path))return ['local_connection'];
   if(/^\/(articles|sources)(\/|$)/.test(path))return ['articles'];
   if(/^\/projects(\/|$)/.test(path))return ['projects'];
@@ -53,8 +53,7 @@ function recordKeys(db,id){
   return keys.length?keys:['articles'];
 }
 function home(user){
-  const paths={yarn_warehouse:'/magazyn-przedzy',articles:'/articles',projects:'/projects',warehouse:'/warehouse',finishing:'/finishing/orders',sample_shipments:'/sample-shipments',ai:'/ai',settings:'/settings/libraries',local_connection:'/production/connection'};
-  return paths[user?.moduleAccess?.[0]]||'/account';
+  return '/';
 }
 function navKey(href){return required(href||'')?.[0]||null;}
 module.exports={MODULES,init,state,decorate,save,revoke,required,permits,home,navKey,recordKeys};

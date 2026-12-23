@@ -470,7 +470,7 @@ function send(req, res, status, body, contentType = 'text/html; charset=utf-8', 
   if(status===200 && contentType.startsWith('text/html') && typeof body==='string' && req.user) {
     const pathname=String(req.url||'').split('?')[0];
     const nav=require('./modules/navigation');
-    const tabs=nav.rawWarehouseTabs(pathname)||nav.salesTabs(pathname);
+    const tabs=nav.productionTabs(pathname,req.user)||nav.rawWarehouseTabs(pathname)||nav.salesTabs(pathname);
     if(tabs)body=body.replace('<main>', '<main>'+tabs);
   }
   securityHeaders(res);
@@ -986,6 +986,8 @@ async function handle(req, res) {
       req.session = { csrf: crypto.randomBytes(32).toString('base64url') };
       return redirect(req, res, '/login');
     }
+
+    if(p==='/'&&req.method==='GET')return send(req,res,200,V.startPage({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req)}));
 
     const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
     if(SalesQuotes.handle(context)||res.writableEnded)return;
