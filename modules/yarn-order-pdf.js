@@ -50,10 +50,10 @@ function create(o){
    const info=[s.info,date(s.eta)].filter(Boolean).join('\n'),cells=[String(index+1),index===0?o.yarn:'',qty,index===0?(o.price||''):'',info];
    const widths=[23,137,91,65,170],lines=cells.map((v,i)=>wrap(v,widths[i]-8,8.5)),h=Math.max(24,...lines.map(l=>l.length*10+5));
    if(y+h>700&&index>start)break;
-   let x=64;lines.forEach((ls,i)=>{ls.forEach((v,j)=>center(x,y+3+j*10,widths[i],v,8.5,i>0));x+=widths[i];});ops+=`64 ${842-y-h} m 550 ${842-y-h} l S\n`;y+=h;
+   let x=64;lines.forEach((ls,i)=>{const offset=(h-((ls.length-1)*10+8.5))/2;ls.forEach((v,j)=>center(x,y+offset+j*10,widths[i],v,8.5,i>0));x+=widths[i];});ops+=`64 ${842-y-h} m 550 ${842-y-h} l S\n`;y+=h;
   }
   if(index===schedule.length){
-   for(let j=index-start;j<5&&y+24<700;j++){ops+=`64 ${842-y-24} m 550 ${842-y-24} l S\n`;center(64,y+4,23,String(j+1),8.5);y+=24;}
+   for(let j=index-start;j<5&&y+24<700;j++){ops+=`64 ${842-y-24} m 550 ${842-y-24} l S\n`;center(64,y+7.75,23,String(j+1),8.5);y+=24;}
    grid(345,y);
    if(y>630){pages.push(ops);header();y=350;}
    y+=18;txt(66,y,'TERMIN DOSTAWY / REQUESTED DELIVERY TIME:',9,true);y+=14;
