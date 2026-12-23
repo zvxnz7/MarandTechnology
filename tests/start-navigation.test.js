@@ -28,6 +28,10 @@ test('zakładki produkcji zachowują wybór i uprawnienia',()=>{
 
 test('grafika strony startowej jest uwzględniona w paczce aktualizacji',()=>{
  const builder=fs.readFileSync(path.join(__dirname,'../tools/build-release.js'),'utf8');
- assert.match(builder,/'static\/knit-structure\.svg'/);
- assert.ok(fs.existsSync(path.join(__dirname,'../static/knit-structure.svg')));
+ const appearance=require('../modules/start-appearance');
+ for(const theme of appearance.themes){
+  const file=theme.image.slice(1);
+  assert.ok(builder.includes(`'${file}'`));
+  assert.ok(fs.existsSync(path.join(__dirname,'..',file)));
+ }
 });

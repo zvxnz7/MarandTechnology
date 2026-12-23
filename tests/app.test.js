@@ -115,6 +115,23 @@ test('po zalogowaniu otwiera się strona startowa z modułami',async()=>{
   assert.match(production.text(),/aria-label="Produkcja"/);
 });
 
+test('wygląd strony startowej zapisuje się osobno dla użytkownika',async()=>{
+  const cookie=await loginAs('admin');
+  const page=await request(`${baseUrl}/settings/start-appearance`,{headers:{cookie}});
+  assert.equal(page.status,200);
+  assert.match(page.text(),/Grafit i czerwień/);
+  const saved=await request(`${baseUrl}/settings/start-appearance`,{method:'POST',headers:{cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:hidden(page.text(),'csrf'),theme:'graphite'})});
+  assert.equal(saved.status,303);
+  const home=await request(`${baseUrl}/`,{headers:{cookie}});
+  assert.match(home.text(),/start-hero--graphite/);
+  const viewer=await loginAs('viewer');
+  const other=await request(`${baseUrl}/`,{headers:{cookie:viewer}});
+  assert.match(other.text(),/start-hero--ocean/);
+  const image=await request(`${baseUrl}/static/knit-structure-graphite.svg`);
+  assert.equal(image.status,200);
+  assert.match(image.headers['content-type'],/image\/svg\+xml/);
+});
+
 before(async () => {
   seedTestDatabase();
   const port = await freePort();

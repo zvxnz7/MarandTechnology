@@ -35,3 +35,13 @@ svg+=`<g stroke="#7aaabd" stroke-width="1" opacity=".85"><path d="M92 271 L682 2
 <g fill="#a9c5d5" font-family="Consolas,monospace" font-size="12" letter-spacing="1.1"><text x="190" y="35">OCZKO</text><text x="79" y="294">KIERUNEK RZĘDÓW</text><text x="588" y="279">DZIANINA / 01</text></g>
 </svg>`;
 fs.writeFileSync(path.join(__dirname,'../static/knit-structure.svg'),svg);
+const graphite={
+ '#b9e8ef':'#e5e9ec','#60b4c5':'#9eacb5','#318699':'#637481','#1d596e':'#394957','#69aebd':'#a2b3bf',
+ '#193e51':'#35434e','#0c293b':'#19232c','#1d5263':'#43525e','#2c6579':'#556673','#39758a':'#73808a',
+ '#061d2a':'#151d25','#17485a':'#344551','#082536':'#15232d','#438da0':'#718491','#83c9d3':'#c3cdd5',
+ '#7aaabd':'#81939f','#a9dce6':'#c6d0d7','#a9c5d5':'#a5b1bb','#bdeaf0':'#e3eaef','#12384c':'#293946','#2e6579':'#475965'
+};
+let grey=svg;for(const [from,to] of Object.entries(graphite))grey=grey.replaceAll(from,to);
+fs.writeFileSync(path.join(__dirname,'../static/knit-structure-graphite.svg'),grey);
+const steel=grey.replaceAll('#a5b1bb','#526574').replaceAll('#81939f','#607483').replaceAll('#c6d0d7','#455c6c');
+fs.writeFileSync(path.join(__dirname,'../static/knit-structure-steel.svg'),steel);

@@ -35,7 +35,7 @@ const FILES = [
   'administracja/AKTUALIZUJ.cmd', 'administracja/START_SERVER.cmd', 'administracja/STOP_SERVER.cmd', 'administracja/STATUS_SERVER.cmd',
   'administracja/SET_GITHUB_TOKEN.cmd', 'administracja/konfiguracja.przyklad.json',
   'NODE_SETUP.md', 'MARAND_AI.md', 'static/marand-ai.css', 'static/marand-ai.js', 'static/app.css', 'static/app.js', 'static/card.css', 'static/finishing-labels.js', 'static/finishing-label-renderer.js', 'static/finishing-labels.css', 'static/finishing-label-generator.css', 'static/finishing-label-generator.js', 'static/logo.jpg', 'static/favicon.png', 'static/marand-label-logo.png', 'static/marand-label-logo.pdf', 'seed/data.json',
-  'static/yarn-import.js', 'static/sales-quotes.js', 'static/knit-structure.svg', 'seed/finishing-recipe-corrections-v1.json', 'static/article-studies.js', 'static/article-studies.css',
+  'static/yarn-import.js', 'static/sales-quotes.js', 'static/knit-structure.svg', 'static/knit-structure-graphite.svg', 'static/knit-structure-steel.svg', 'seed/finishing-recipe-corrections-v1.json', 'static/article-studies.js', 'static/article-studies.css',
 ];
 
 async function copyFile(relative) {

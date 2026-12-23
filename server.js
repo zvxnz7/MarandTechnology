@@ -27,6 +27,7 @@ const SampleShipments = require('./modules/sample-shipments');
 const SalesQuotes = require('./modules/sales-quotes');
 const Access = require('./modules/access-policy');
 const Accounts = require('./modules/accounts');
+const StartAppearance = require('./modules/start-appearance');
 const ArticleMerge = require('./modules/article-merge');
 
 const ROOT = __dirname;
@@ -62,6 +63,7 @@ ArticleStudies.init(db);
 SampleShipments.init(db);
 SalesQuotes.init(db);
 Access.init(db);
+StartAppearance.init(db);
 V.setNavigationDb(db);
 migrateDraftThreadCounts();
 migrateDraftYarnStructures();
@@ -987,9 +989,10 @@ async function handle(req, res) {
       return redirect(req, res, '/login');
     }
 
-    if(p==='/'&&req.method==='GET')return send(req,res,200,V.startPage({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req)}));
+    if(p==='/'&&req.method==='GET')return send(req,res,200,V.startPage({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),appearance:StartAppearance.get(db,req.user.id)}));
 
     const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
+    if(StartAppearance.handle(context)||res.writableEnded)return;
     if(SalesQuotes.handle(context)||res.writableEnded)return;
     if(SampleShipments.handle(context)||res.writableEnded)return;
     if(Accounts.handle(context)||res.writableEnded)return;
