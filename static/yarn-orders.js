@@ -29,6 +29,16 @@ const yarnDialog=document.querySelector('[data-yw-yarn-dialog]'),yarnForm=yarnDi
 const norm=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').replace(/\s+/g,'');
 const yarnKey=v=>{const s=String(v||'').trim().replace(/\s+/g,' '),m=s.match(/^(pes|pa)\s*(\d+(?:[.,]\d+)?)\s*f\s*(\d+)\s*(?:dtex)?\s*(.*)$/i);return norm(m?`${m[1]} ${m[2].replace(',','.')}f${m[3]} dtex ${m[4]}`:s);};
 const number=v=>Number(String(v||'').replace(',','.'))||0;
+const saveButton=form.querySelector('[data-yw-save]'),saveLabel=saveButton.textContent;
+let submitting=false;
+function resetSubmission(){submitting=false;saveButton.disabled=false;saveButton.textContent=saveLabel;}
+function newToken(){
+ if(!globalThis.crypto?.getRandomValues)return;
+ const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+ const h=[...b].map(n=>n.toString(16).padStart(2,'0')).join('');
+ form.elements.namedItem('submission_token').value=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+}
+window.addEventListener('pageshow',resetSubmission);
 function total(){
  const rows=[...schedule.children],kg=rows.reduce((n,r)=>n+number(r.querySelector('[data-kg]').value),0);
  const known=rows.every(r=>r.querySelector('[data-kg]').value.trim()!=='');
@@ -49,7 +59,7 @@ function row(data={}){
  el.addEventListener('input',total);schedule.append(el);total();
 }
 function open(order){
- form.reset();schedule.replaceChildren();
+ form.reset();resetSubmission();newToken();schedule.replaceChildren();
  const yarnList=document.getElementById('yw-yarns');
  yarnList.querySelectorAll('[data-legacy-yarn]').forEach(o=>o.remove());
  if(order?.yarn&&![...yarnList.options].some(o=>yarnKey(o.value)===yarnKey(order.yarn))){
@@ -78,10 +88,12 @@ form.elements.namedItem('supplier').addEventListener('input',()=>{
 });
 form.elements.namedItem('yarn').addEventListener('input',e=>e.target.setCustomValidity(''));
 form.addEventListener('submit',e=>{
+ if(submitting){e.preventDefault();return;}
  const yarn=form.elements.namedItem('yarn'),list=document.getElementById('yw-yarns');
  if(![...list.options].some(o=>yarnKey(o.value)===yarnKey(yarn.value))){e.preventDefault();yarn.setCustomValidity('Dodaj tę przędzę do kartoteki przyciskiem „+ Nowa przędza”.');yarn.reportValidity();return;}
  const rows=[...schedule.children].map(r=>Object.fromEntries(['kind','packages','size','kg','eta','info'].map(k=>[k,r.querySelector('[data-'+k+']').value])));
  form.elements.namedItem('schedule').value=JSON.stringify(rows);
+ submitting=true;saveButton.disabled=true;saveButton.textContent='Zapisywanie…';
 });
 dialog.querySelector('[data-yw-add-yarn]').addEventListener('click',()=>{
  yarnForm.reset();yarnForm.elements.namedItem('yarn').value=form.elements.namedItem('yarn').value;yarnDialog.querySelector('[data-yw-yarn-message]').textContent='';yarnDialog.showModal();

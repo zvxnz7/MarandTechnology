@@ -20,6 +20,7 @@ function init(db,dataDir){
  CREATE TABLE IF NOT EXISTS yw_stock(id INTEGER PRIMARY KEY,data TEXT NOT NULL,qty REAL NOT NULL,kg REAL NOT NULL);
  CREATE TABLE IF NOT EXISTS yw_moves(id INTEGER PRIMARY KEY,stock_id INTEGER REFERENCES yw_stock(id),type TEXT NOT NULL,qty REAL NOT NULL,kg REAL NOT NULL,date TEXT NOT NULL,destination TEXT DEFAULT '',note TEXT DEFAULT '',cancelled INTEGER DEFAULT 0,user_id INTEGER);
  CREATE TABLE IF NOT EXISTS yw_orders(id INTEGER PRIMARY KEY,number TEXT UNIQUE NOT NULL,data TEXT NOT NULL,status TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS yw_order_submissions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,order_id INTEGER NOT NULL,created_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS yw_history(id INTEGER PRIMARY KEY,section TEXT NOT NULL,data TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS yw_deliveries(id INTEGER PRIMARY KEY,data TEXT NOT NULL,order_id INTEGER REFERENCES yw_orders(id),review TEXT DEFAULT 'Do sprawdzenia',review_by INTEGER,review_at TEXT);
  CREATE TABLE IF NOT EXISTS yw_audit(id INTEGER PRIMARY KEY,entity TEXT,entity_id INTEGER,action TEXT,previous TEXT,user_id INTEGER,at TEXT);
@@ -117,11 +118,19 @@ function handle(ctx){
    const yarn=Orders.addYarn(db,form.yarn);send(req,res,200,JSON.stringify(yarn),'application/json; charset=utf-8');return true;
   }
   if(p===base+'/order'){
+   const token=String(form.submission_token||'');
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token))error('Odśwież stronę i otwórz formularz zamówienia ponownie.');
    const data=Orders.parseOrder(form),id=Number(form.id||0);
    const yarn=Orders.findYarn(db,data.yarn);if(!yarn||(!yarn.is_standard&&!id))error('Wybierz przędzę wzorcową lub dodaj nową przędzę.');
    data.yarn=yarn.label;
    db.exec('BEGIN IMMEDIATE');let saved;
    try{
+    const previousSubmission=db.prepare('SELECT user_id FROM yw_order_submissions WHERE token=?').get(token);
+    if(previousSubmission){
+     if(previousSubmission.user_id!==user)error('Nieprawidłowy identyfikator wysłania.');
+     db.exec('COMMIT');
+     return redirect(req,res,base+'?tab=orders','To zamówienie zostało już zapisane.'),true;
+    }
     if(id){
      const old=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(id);if(!old||old.status==='cancelled')error('Nie można poprawić tego zamówienia.');
      const previous=JSON.parse(old.data);
@@ -136,6 +145,8 @@ function handle(ctx){
     Orders.addSupplier(db,data);
     if(form.save_profile==='1'){Orders.saveProfile(db,data);Orders.saveBuyer(db,user,data);}
     savePdf(db,{...saved,generatedBy:require('./attribution').initials(req.user.name)});
+    const savedId=id||db.prepare('SELECT id FROM yw_orders WHERE number=?').get(saved.number).id;
+    db.prepare('INSERT INTO yw_order_submissions(token,user_id,order_id,created_at) VALUES(?,?,?,?)').run(token,user,savedId,new Date().toISOString());
     db.exec('COMMIT');
    }catch(e){db.exec('ROLLBACK');throw e;}
    return redirect(req,res,base+'?tab=orders',id?'Zapisano korektę i PDF.':'Zapisano zamówienie i PDF.'),true;

@@ -1,4 +1,5 @@
 'use strict';
+const {randomUUID}=require('node:crypto');
 const {legacyQuantity}=require('./yarn-packaging');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const clean=(v,n=250)=>String(v??'').trim().slice(0,n);
@@ -210,7 +211,7 @@ function render(db,orders,base,csrf,user){
  const buyer=db.prepare('SELECT * FROM yw_buyer_profiles WHERE user_id=?').get(user.id);
  const blank={...defaults,buyerName:user.name||'',buyerPhonePersonal:buyer?.phone||'',buyerEmailPersonal:buyer?.email||'',schedule:[{kind:'tarczówki'}]};
  const form=`<dialog class="form-dialog yw-order-dialog" data-yw-order-dialog><div class="yw-dialog-head"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2 data-yw-dialog-title>Nowe zamówienie</h2></div><button type="button" class="yw-close" data-yw-close aria-label="Zamknij">×</button></div>
- <form method="post" action="${base}/order" data-yw-order-form><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="id"><input type="hidden" name="schedule"><div class="yw-order-grid">
+<form method="post" action="${base}/order" data-yw-order-form><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="submission_token" value="${randomUUID()}"><input type="hidden" name="id"><input type="hidden" name="schedule"><div class="yw-order-grid">
  <section><h3>Dostawca</h3>${inp('Nazwa dostawcy','supplier','','text','list="yw-suppliers" required autocomplete="off"')}${inp('Kontakt','contact')}${inp('Adres','address')}<div class="yw-pair">${inp('Telefon','phone')}${inp('E-mail','email')}</div>${inp('NIP / Tax number','tax')}</section>
  <section><h3>Przędza i cena</h3><div class="yw-yarn-choice">${inp('Rodzaj przędzy','yarn','','text','list="yw-yarns" required autocomplete="off"')}<button type="button" class="button" data-yw-add-yarn>+ Nowa przędza</button></div><div class="yw-pair">${inp('Cena za 1 kg','price_value','','text','inputmode="decimal" required')}<label>Waluta<select name="currency">${['EUR','PLN','USD','GBP'].map(c=>`<option>${c}</option>`).join('')}</select></label></div></section></div>
  <datalist id="yw-suppliers">${opts(suppliers.map(s=>s.name))}</datalist><datalist id="yw-yarns">${opts(catalog)}</datalist><textarea hidden data-yw-supplier-data>${esc(JSON.stringify(suppliers))}</textarea><textarea hidden data-yw-defaults>${esc(JSON.stringify(blank))}</textarea>

@@ -8,6 +8,7 @@ const O=require('../modules/yarn-order-support');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
+const {randomUUID}=require('node:crypto');
 function fixture(db){Y.init(db);Y.importSeed(db,{stock:[{yarn:'PA test',supplier:'Test',owner:'Marand',kind:'tarczówki',qty:10,kg:1052.5}],orders:[],history:[],deliveries:[]});}
 test('magazyn przędzy: import jest jednorazowy i wydanie zachowuje resztę',()=>{
  const db=new DatabaseSync(':memory:');try{
@@ -38,16 +39,20 @@ test('zamówienia: kartoteka, korekta, częściowe i pełne przyjęcie oraz anul
  try{
   Y.init(db,dir);
   assert.equal(O.addYarn(db,'pes22f1 dtex').id,O.addYarn(db,'PES 22f1').id);
-  const submit=(p,form)=>Y.handle({db,p:'/magazyn-przedzy/'+p,req:{method:'POST',session:{csrf:'test'},user:{id:1,name:'Test Osoba',role:'admin'}},res:{},form,redirect:()=>{},send:()=>{},fail:(n,m)=>{throw Error(m);}});
+  const submit=(p,form)=>Y.handle({db,p:'/magazyn-przedzy/'+p,req:{method:'POST',session:{csrf:'test'},user:{id:1,name:'Test Osoba',role:'admin'}},res:{},form:p==='order'?{submission_token:randomUUID(),...form}:form,redirect:()=>{},send:()=>{},fail:(n,m)=>{throw Error(m);}});
   const form={supplier:'Dostawca testowy',yarn:'pes22f1',price_value:'3,40',currency:'EUR',schedule:JSON.stringify([{kind:'tarczówki',packages:9,kg:1400,size:'30x21',eta:'2027-01-15',info:'580 ends'}])};
-  submit('order',form);
+  const submission_token=randomUUID();
+  for(let i=0;i<5;i++)submit('order',{...form,submission_token});
+  assert.equal(db.prepare('SELECT count(*) n FROM yw_orders').get().n,1);
   let order=db.prepare('SELECT * FROM yw_orders').get();assert.equal(JSON.parse(order.data).yarn,'PES 22f1 dtex');
   assert.ok(fs.existsSync(path.join(dir,'zamowienia-przedzy',order.number.split('/')[1])));
   Y.receive(db,{order_id:order.id,yarn:'PES 22f1 dtex',supplier:'Dostawca testowy',kind:'tarczówki',qty:4,kg:600},1);
   assert.equal(O.statusAndEta(db,order).status,'partial');
   Y.receive(db,{order_id:order.id,yarn:'PES 22f1 dtex',supplier:'Dostawca testowy',kind:'tarczówki',qty:5,kg:805},1);
   order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(order.id);assert.equal(O.statusAndEta(db,order).status,'received');
-  submit('order',{...form,id:order.id,note:'Korekta'});order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(order.id);assert.equal(JSON.parse(order.data).correction,1);
+  const correctionToken=randomUUID();
+  for(let i=0;i<3;i++)submit('order',{...form,id:order.id,note:'Korekta',submission_token:correctionToken});
+  order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(order.id);assert.equal(JSON.parse(order.data).correction,1);
   submit('order',form);const second=db.prepare('SELECT * FROM yw_orders ORDER BY id DESC LIMIT 1').get();submit('order-action',{id:second.id,action:'cancelled'});
   assert.equal(O.statusAndEta(db,db.prepare('SELECT * FROM yw_orders WHERE id=?').get(second.id)).status,'cancelled');
  }finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}
