@@ -33,8 +33,42 @@
  dialog.addEventListener('change',ev=>{
   const t=ev.target;
   if(t.name==='language')render();
-  if(t.name==='company'){const c=clients.find(x=>x.company.toLocaleLowerCase('pl')===t.value.trim().toLocaleLowerCase('pl'));if(c)for(const k of ['contact','address','phone','email'])form.elements[k].value=c[k]||'';}
+  if(t.name==='company'){const c=clients.find(x=>norm(x.company)===norm(t.value));if(c)fillClient(c);}
  });
+ const company=form.elements.company,clientList=dialog.querySelector('#quote-client-options');
+ let matches=[],active=-1;
+ function fillClient(c){
+  company.value=c.company;
+  for(const k of ['contact','address','phone','email'])form.elements[k].value=c[k]||'';
+ }
+ function closeClients(){
+  clientList.hidden=true;company.setAttribute('aria-expanded','false');
+  company.removeAttribute('aria-activedescendant');active=-1;
+ }
+ function highlight(){
+  [...clientList.querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));
+  if(active>=0){company.setAttribute('aria-activedescendant','quote-client-'+active);clientList.children[active]?.scrollIntoView({block:'nearest'});}
+ }
+ function suggestClients(){
+  const query=norm(company.value.trim());active=-1;
+  matches=query?clients.filter(c=>norm(c.company).includes(query)).slice(0,30):[];
+  if(!matches.length){closeClients();return;}
+  clientList.innerHTML=matches.map((c,i)=>`<button type="button" role="option" id="quote-client-${i}" data-client-index="${i}" aria-selected="false">${esc(c.company)}<small>${esc(c.address||'')}</small></button>`).join('');
+  clientList.hidden=false;company.setAttribute('aria-expanded','true');
+ }
+ function chooseClient(i){if(!matches[i])return;fillClient(matches[i]);closeClients();company.focus();}
+ company.addEventListener('input',suggestClients);
+ company.addEventListener('focus',suggestClients);
+ company.addEventListener('keydown',ev=>{
+  if(clientList.hidden)return;
+  if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){
+   ev.preventDefault();active=active<0?(ev.key==='ArrowDown'?0:matches.length-1):(active+(ev.key==='ArrowDown'?1:-1)+matches.length)%matches.length;highlight();
+  }else if(ev.key==='Enter'&&active>=0){ev.preventDefault();chooseClient(active);}
+  else if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();closeClients();}
+ });
+ clientList.addEventListener('mousedown',ev=>ev.preventDefault());
+ clientList.addEventListener('click',ev=>{const b=ev.target.closest('[data-client-index]');if(b)chooseClient(Number(b.dataset.clientIndex));});
+ company.addEventListener('blur',()=>setTimeout(()=>{if(!clientList.contains(document.activeElement))closeClients();},150));
  dialog.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;
   if(b.hasAttribute('data-quote-close'))dialog.close();

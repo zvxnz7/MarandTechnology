@@ -24,7 +24,14 @@ function page(ctx){
  const {db,req,res,send,url}=ctx;
  const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY date DESC,id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,number:r.number}));
  const edit=rows.find(r=>r.id===Number(url.searchParams.get('edit')));
- const clients=[...new Map([...rows].reverse().map(r=>[r.company,{company:r.company,contact:r.contact,address:r.address,phone:r.phone,email:r.email}])).values()];
+ const clientMap=new Map();
+ for(const r of rows){
+  const key=r.company.toLocaleLowerCase('pl').trim();
+  if(!clientMap.has(key))clientMap.set(key,{company:r.company});
+  const client=clientMap.get(key);
+  for(const field of ['contact','address','phone','email'])if(!client[field]&&r[field])client[field]=r[field];
+ }
+ const clients=[...clientMap.values()];
  const initial=edit||{language:'pl',date:ctx.todayWarsaw(),author:req.user.name,params:[],rows:[]};
  const body=`<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Oferty cenowe</h1></div>
  <button class="primary" type="button" data-quote-new>+ Dodaj ofertę</button></div>
@@ -39,8 +46,7 @@ function page(ctx){
  <div class="quote-fields">
  <label>Język<select name="language"><option value="pl">Polski</option><option value="en">English</option></select></label>
  <label>Data<input name="date" type="date" required></label>
- <label>Firma klienta<input name="company" required list="quote-client-list" autocomplete="off"></label>
- <datalist id="quote-client-list">${clients.map(c=>`<option value="${e(c.company)}"></option>`).join('')}</datalist>
+ <label class="quote-client-field">Firma klienta<input name="company" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="quote-client-options"><span id="quote-client-options" class="quote-client-options" role="listbox" hidden></span></label>
  <label>Kontakt<input name="contact"></label><label>Adres<input name="address"></label><label>Telefon<input name="phone"></label><label>E-mail<input name="email"></label>
  <label>Przygotował(a)<input name="author"></label><label>Telefon autora<input name="authorPhone"></label><label>E-mail autora<input name="authorEmail"></label>
  </div>
@@ -51,6 +57,7 @@ function page(ctx){
  <div class="actions"><button class="primary" type="submit">Zapisz ofertę</button><button type="button" data-quote-close>Anuluj</button></div>
  </form></dialog>
  <style>[data-quote-row][hidden]{display:none!important}.quote-dialog{width:min(1100px,96vw);max-width:96vw;max-height:92vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:10px}.quote-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.quote-param{display:flex;gap:8px;align-items:center;margin-bottom:8px}.quote-dialog td input,.quote-dialog td select{min-width:85px}.quote-dialog .dialog-head{display:flex;justify-content:space-between;align-items:center}.quote-dialog h3{margin-top:22px}</style>
+ <style>.quote-client-field{position:relative}.quote-client-options:not([hidden]){display:block;position:absolute;top:100%;left:0;right:0;z-index:5;max-height:230px;overflow:auto;background:white;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 16px #0002}.quote-client-options button{display:block;width:100%;text-align:left;border:0;border-radius:0;font-size:13px;font-weight:500}.quote-client-options button[aria-selected="true"]{background:#e8eff5}.quote-client-options small{display:block;color:var(--muted)}</style>
  <script defer src="/static/sales-quotes.js"></script>`;
  send(req,res,200,V.layout({title:'Oferty cenowe',user:req.user,csrf:req.session.csrf,flashes:ctx.getFlashes(req),body}));
 }
