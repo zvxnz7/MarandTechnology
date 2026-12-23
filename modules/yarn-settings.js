@@ -10,6 +10,7 @@ function sources(db){
   try{add(JSON.parse(row.data).yarn);}catch{}
  }
  for(const a of db.prepare('SELECT label FROM yw_yarn_aliases').all())add(a.label);
+ for(const a of db.prepare('SELECT label FROM yw_yarn_source_names').all())add(a.label);
  const hidden=new Set(db.prepare('SELECT key FROM yw_hidden_yarn_sources').all().map(r=>r.key));
  return [...names.entries()].filter(([key])=>!hidden.has(key)).map(([,label])=>label).sort((a,b)=>a.localeCompare(b,'pl'));
 }
@@ -31,17 +32,27 @@ function render(db,base,csrf,section){
    [['Firma','buyerCompany'],['Adres zamawiającego','buyerAddress'],['Telefon','buyerPhone'],['E-mail','buyerEmail'],['NIP','buyerTax'],['Nazwa miejsca dostawy','deliveryName'],['Adres dostawy','deliveryAddress'],['Kontakt magazynu','deliveryContact'],['Godziny pracy magazynu','deliveryHours']].map(([l,k])=>field(l,k,d[k])).join(''),'Zapisz dane')}</section>`;
  }else{
   const catalog=O.yarnCatalog(db);
-  const standards=catalog.map(y=>`<tr><td>${esc(y.label)}</td><td><details><summary>Usuń wzorzec</summary><p>Powiązane nazwy stracą przypisanie. Stany i historia pozostaną bez zmian.</p>${form('remove-standard',`<input type="hidden" name="id" value="${y.id}">`,'Potwierdź usunięcie')}</details></td></tr>`).join('');
-  const rows=sources(db).map(label=>{
+  const used=sources(db);
+  const standards=catalog.map(y=>`<tr><td>${esc(y.label)}</td><td><button type="button" class="button" data-choose-yarns="${y.id}" data-standard-name="${esc(y.label)}">Powiąż używane nazwy</button> <details><summary>Usuń wzorzec</summary><p>Powiązane nazwy stracą przypisanie. Stany i historia pozostaną bez zmian.</p>${form('remove-standard',`<input type="hidden" name="id" value="${y.id}">`,'Potwierdź usunięcie')}</details></td></tr>`).join('');
+  const rows=used.map(label=>{
    const y=O.findYarn(db,label);
-   const options=`<option value="">Bez przypisania</option>`+catalog.map(c=>`<option value="${c.id}" ${c.id===y?.id?'selected':''}>${esc(c.label)}</option>`).join('');
    const hidden=`<input type="hidden" name="label" value="${esc(label)}">`;
-   return `<tr><td>${esc(label)}</td><td>${form('link',hidden+`<select name="yarn_id" aria-label="Przędza wzorcowa">${options}</select>`,'Przypisz')}</td><td>${form('hide-source',hidden,'Usuń z listy')}</td></tr>`;
+   return `<tr><td>${esc(label)}</td><td>${y?.is_standard?esc(y.label):'Bez przypisania'}</td><td>${y?.is_standard?form('link',hidden,'Odłącz'):''}${form('hide-source',hidden,'Usuń z listy')}</td></tr>`;
   });
+  const choices=used.map(label=>{
+   const y=O.findYarn(db,label);
+   return `<label class="warehouse-article-option" data-yarn-choice data-label="${esc(label)}" data-assigned="${y?.is_standard?y.id:''}"><input type="checkbox" value="${esc(label)}"><span><strong>${esc(label)}</strong><small>${y?.is_standard?'Przypisano: '+esc(y.label):'Bez przypisania'}</small></span></label>`;
+  }).join('');
   const hidden=db.prepare('SELECT label FROM yw_hidden_yarn_sources ORDER BY label').all();
   body=`<section class="panel padded"><h2>Nowa przędza wzorcowa</h2>${form('yarn',field('Pełna, standardowa nazwa','yarn'),'Dodaj wzorzec')}</section>
   <section class="panel padded"><h2>Przędze wzorcowe</h2><table class="listing compact yw-list"><thead><tr><th>Wzorzec</th><th>Akcje</th></tr></thead><tbody>${standards||'<tr><td colspan="2">Brak wzorców.</td></tr>'}</tbody></table></section>
-  <section class="panel padded"><h2>Używane nazwy</h2><p>Wybierz wzorzec dla nazwy i kliknij „Przypisz”. Usunięcie z listy ukrywa nazwę w ustawieniach i zachowuje stany oraz historię.</p><div class="scroll"><table class="listing compact yw-list"><thead><tr><th>Nazwa używana</th><th>Przędza wzorcowa</th><th>Akcje</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="3">Brak używanych nazw.</td></tr>'}</tbody></table></div></section>
+  <section class="panel padded"><h2>Używane nazwy</h2><p>Przypisuj je przez przycisk „Powiąż używane nazwy” przy wybranym wzorcu. Ukrycie nazwy zachowuje stany i historię.</p><div class="scroll"><table class="listing compact yw-list"><thead><tr><th>Nazwa używana</th><th>Przędza wzorcowa</th><th>Akcje</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="3">Brak używanych nazw.</td></tr>'}</tbody></table></div></section>
+  <link rel="stylesheet" href="/static/yarn-settings.css"><dialog class="form-dialog" id="yw-link-dialog"><div class="dialog-head"><h2>Powiąż używane nazwy</h2></div><div class="dialog-body">
+   <p>Wzorzec <strong data-standard-label></strong></p><label>Szukaj nazwy<input type="search" data-yarn-choice-search placeholder="Wpisz nazwę przędzy"></label>
+   <form method="post" action="${base}/settings" data-yarn-link-form><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="action" value="link-many"><input type="hidden" name="yarn_id"><input type="hidden" name="labels">
+   <div class="warehouse-search-results" style="max-height:45vh;overflow:auto">${choices||'<p>Brak używanych nazw.</p>'}</div>
+   <div class="actions"><button type="button" data-close-yarn-link>Anuluj</button><button class="primary" data-save-yarn-link>Powiąż wybrane</button></div></form></div></dialog>
+  <script defer src="/static/yarn-settings.js"></script>
   <details class="panel padded"><summary>Ukryte nazwy</summary>${hidden.map(h=>`<div>${esc(h.label)}${form('restore-source',`<input type="hidden" name="label" value="${esc(h.label)}">`,'Przywróć')}</div>`).join('')||'<p>Brak ukrytych nazw.</p>'}</details>`;
  }
  return nav+body;
@@ -57,6 +68,10 @@ function save(db,f){
   case 'hide-source':O.hideSource(db,f.label,true);return 'yarns';
   case 'restore-source':O.hideSource(db,f.label,false);return 'yarns';
   case 'link':O.linkYarn(db,f.label,f.yarn_id);return 'yarns';
+  case 'link-many':{
+   let labels;try{labels=JSON.parse(f.labels||'[]');}catch{throw Object.assign(Error('Nieprawidłowa lista nazw.'),{status:400});}
+   O.linkMany(db,f.yarn_id,labels);return 'yarns';
+  }
   default:throw Object.assign(Error('Nieznana operacja.'),{status:400});
  }
 }

@@ -1,0 +1,6 @@
+#yw-link-dialog [data-yarn-choice]{justify-content:flex-start;cursor:pointer;margin:4px 0}
+#yw-link-dialog [data-yarn-choice][hidden]{display:none!important}
+#yw-link-dialog [data-yarn-choice] input{width:auto;margin:0}
+#yw-link-dialog [data-yarn-choice] span{flex:1;text-align:left;overflow-wrap:anywhere}
+#yw-link-dialog [data-yarn-choice] small{display:block;color:var(--muted)}
+#yw-link-dialog .actions{margin-top:14px;justify-content:flex-end}
