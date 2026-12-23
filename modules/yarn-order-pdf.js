@@ -24,7 +24,7 @@ function create(o){
  const center=(x,y,w,v,size=9,bold=false)=>txt(x+Math.max(3,(w-fonts[bold?1:0].measure(v,size))/2),y,v,size,bold);
  function wrap(v,w,size=9){const lines=[];for(const paragraph of String(v||'').split(/\r?\n/)){let line='';for(let word of paragraph.split(/\s+/)){while(fonts[0].measure(word,size)>w&&word.length>1){let n=1;while(n<word.length&&fonts[0].measure(word.slice(0,n+1),size)<=w)n++;if(line){lines.push(line);line='';}lines.push(word.slice(0,n));word=word.slice(n);}const next=line?line+' '+word:word;if(line&&fonts[0].measure(next,size)>w){lines.push(line);line=word;}else line=next;}lines.push(line);}return lines;}
  const header=()=>{
-  ops='0.5 w 0 G 0 g\n';const lw=260,lh=lw*ih/iw;ops+=`q ${lw} 0 0 ${lh} 64 ${842-28-lh} cm /Logo Do Q\n`;
+  ops='0.35 w 0 G 0 g\n';const lw=260,lh=lw*ih/iw;ops+=`q ${lw} 0 0 ${lh} 64 ${842-28-lh} cm /Logo Do Q\n`;
   rect(64,130,486,26,true);txt(68,132,'Zamówienie nr:',10,true);txt(68,144,'Purchase no:',9);center(205,136,140,o.number,10,true);center(430,136,120,'Data / Date: '+date(o.date),8,true);
   const boxes=[[64,'Zamawiający / Buyer',o.buyerCompany||'MARAND',[['Adres',o.buyerAddress],['Tel',o.buyerPhone],['E-mail',o.buyerEmail],['NIP',o.buyerTax]]],
    [318,'Dostawca / Supplier',o.contact||o.supplier,[['Adres',o.address||o.supplier],['Tel',o.phone],['E-mail',o.email],['NIP',o.tax]]]];
@@ -39,7 +39,7 @@ function create(o){
  const grid=(top,bottom)=>{
   ops+='0.35 w\n';
   for(const x of [64,87,224,315,380,550])ops+=`${x} ${842-top} m ${x} ${842-bottom} l S\n`;
-  ops+=`64 ${842-top} m 550 ${842-top} l S\n64 ${842-bottom} m 550 ${842-bottom} l S\n0.5 w\n`;
+  ops+=`64 ${842-top} m 550 ${842-top} l S\n64 ${842-bottom} m 550 ${842-bottom} l S\n0.35 w\n`;
  };
  const schedule=Array.isArray(o.schedule)&&o.schedule.length?o.schedule:[{info:'',legacy:o.quantity||'',eta:o.eta}];
  let index=0;
