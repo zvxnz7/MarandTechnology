@@ -50,6 +50,11 @@ function row(data={}){
 }
 function open(order){
  form.reset();schedule.replaceChildren();
+ const yarnList=document.getElementById('yw-yarns');
+ yarnList.querySelectorAll('[data-legacy-yarn]').forEach(o=>o.remove());
+ if(order?.yarn&&![...yarnList.options].some(o=>yarnKey(o.value)===yarnKey(order.yarn))){
+  const option=new Option(order.yarn,order.yarn);option.dataset.legacyYarn='1';yarnList.add(option);
+ }
  const data={...defaults,...(order||{})};
  for(const [key,value] of Object.entries(data)){
   const input=form.elements.namedItem(key);if(input&&'value' in input&&typeof value!=='object')input.value=value??'';

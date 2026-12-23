@@ -83,7 +83,7 @@ function receive(db,f,user){
    db.prepare('INSERT INTO yw_deliveries(data,order_id) VALUES(?,?)').run(JSON.stringify(d),order.id);
    if(Orders.complete(db,order.id,ordered)||f.complete==='1')db.prepare("UPDATE yw_orders SET status='received' WHERE id=?").run(order.id);
   }else db.prepare('INSERT INTO yw_deliveries(data) VALUES(?)').run(JSON.stringify({...data,qty,kg,wz:f.wz||'',stock_id:Number(result.lastInsertRowid)}));
- Orders.addYarn(db,data.yarn);Orders.addSupplier(db,data);
+ Orders.addYarn(db,data.yarn,false);Orders.addSupplier(db,data);
   audit(db,'stock',Number(result.lastInsertRowid),'przyjęto',{},user);db.exec('COMMIT');
  }catch(e){db.exec('ROLLBACK');throw e;}
 }
@@ -112,13 +112,15 @@ function handle(ctx){
   }
   if(p===base+'/order'){
    const data=Orders.parseOrder(form),id=Number(form.id||0);
-   const yarn=Orders.findYarn(db,data.yarn);if(!yarn)error('Wybierz przędzę z kartoteki lub dodaj nową przędzę.');
+   const yarn=Orders.findYarn(db,data.yarn);if(!yarn||(!yarn.is_standard&&!id))error('Wybierz przędzę wzorcową lub dodaj nową przędzę.');
    data.yarn=yarn.label;
    db.exec('BEGIN IMMEDIATE');let saved;
    try{
     if(id){
      const old=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(id);if(!old||old.status==='cancelled')error('Nie można poprawić tego zamówienia.');
-     const previous=JSON.parse(old.data);audit(db,'order',id,'korekta',old,user);
+     const previous=JSON.parse(old.data);
+     if(!yarn.is_standard&&Orders.findYarn(db,previous.yarn)?.id!==yarn.id)error('Wybierz przędzę wzorcową.');
+     audit(db,'order',id,'korekta',old,user);
      const next={...previous,...data,date:previous.date||today(),correction:(Number(previous.correction)||0)+1};
      const status=old.status==='received'||Orders.complete(db,id,next)?'received':'open';
      db.prepare('UPDATE yw_orders SET data=?,status=? WHERE id=?').run(JSON.stringify(next),status,id);saved={...next,number:old.number};
