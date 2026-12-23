@@ -24,6 +24,7 @@ const FinishingCosting = require('./modules/finishing-costing');
 const MarandAI = require('./modules/marand-ai');
 const ArticleStudies = require('./modules/article-studies');
 const SampleShipments = require('./modules/sample-shipments');
+const SalesQuotes = require('./modules/sales-quotes');
 const Access = require('./modules/access-policy');
 const Accounts = require('./modules/accounts');
 const ArticleMerge = require('./modules/article-merge');
@@ -59,6 +60,7 @@ require('./modules/database').migrate(db, DB_PATH);
 MarandAI.init(db);
 ArticleStudies.init(db);
 SampleShipments.init(db);
+SalesQuotes.init(db);
 Access.init(db);
 V.setNavigationDb(db);
 migrateDraftThreadCounts();
@@ -986,10 +988,7 @@ async function handle(req, res) {
     }
 
     const context = {db,req,res,p,url,form,send,redirect,fail,transaction,audit,now,blank,role,normalize,makeArticle,project,todayWarsaw,getFlashes,verifyPassword,photos:Photos,mergeBackup:createSourceImportBackup,readBackup:()=>readJsonIfExists(path.join(DATA,'backup_status.json'))};
-    if(p==='/sales/quotes' && req.method==='GET'){
-      return send(req,res,200,V.layout({title:'Oferty cenowe',user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),
-        body:'<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Oferty cenowe</h1></div></div>'}));
-    }
+    if(SalesQuotes.handle(context)||res.writableEnded)return;
     if(SampleShipments.handle(context)||res.writableEnded)return;
     if(Accounts.handle(context)||res.writableEnded)return;
     if(await ArticleMerge.handle(context)||res.writableEnded)return;

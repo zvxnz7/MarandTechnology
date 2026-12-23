@@ -1,0 +1,58 @@
+'use strict';
+(()=>{
+ const dialog=document.querySelector('[data-quote-dialog]');if(!dialog)return;
+ const form=dialog.querySelector('[data-quote-form]');
+ const initial=JSON.parse(document.querySelector('[data-quote-initial]').value);
+ const clients=JSON.parse(document.querySelector('[data-quote-clients]').value);
+ const defaults=[['Surowiec','Composition'],['Gramatura','gsm'],['Szerokość','Width'],['Kolor','Colour']];
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let params=[],rows=[];
+ const blank=()=>({product:'',values:{},price:'',currency:'EUR',unit:'mb'});
+ function load(data){
+  for(const key of ['language','date','company','contact','address','phone','email','author','authorPhone','authorEmail','notes'])form.elements[key].value=data[key]||'';
+  params=data.params?.length?data.params.map((p,i)=>({key:p.key||'p'+i,pl:p.pl||p.label,en:p.en||p.label})):defaults.map(([pl,en],i)=>({key:'p'+i,pl,en}));
+  rows=data.rows?.length?data.rows.map(r=>({...r,values:{...r.values}})):[blank()];
+  render();
+ }
+ function render(){
+  const paramBox=dialog.querySelector('[data-quote-params]');
+  paramBox.innerHTML=params.map((p,i)=>`<div class="quote-param"><input aria-label="Nazwa polska" data-param-pl="${i}" value="${esc(p.pl)}" placeholder="Nazwa PL"><input aria-label="Nazwa angielska" data-param-en="${i}" value="${esc(p.en)}" placeholder="Nazwa EN"><button type="button" data-remove-param="${i}">Usuń</button></div>`).join('');
+  dialog.querySelector('[data-add-param]').disabled=params.length>=30;
+  const label=p=>form.elements.language.value==='en'?(p.en||p.pl):p.pl;
+  dialog.querySelector('[data-quote-head]').innerHTML='<tr><th>Artykuł</th>'+params.map(p=>'<th>'+esc(label(p))+'</th>').join('')+'<th>Cena netto</th><th>Waluta</th><th>J.m.</th><th></th></tr>';
+  const input=(i,key,value)=>`<input data-row="${i}" data-field="${esc(key)}" value="${esc(value)}">`;
+  dialog.querySelector('[data-quote-items]').innerHTML=rows.map((r,i)=>`<tr><td>${input(i,'product',r.product)}</td>${params.map(p=>`<td><input data-row="${i}" data-value="${esc(p.key)}" value="${esc(r.values[p.key])}"></td>`).join('')}<td>${input(i,'price',r.price)}</td><td><select data-row="${i}" data-field="currency">${['EUR','PLN','USD','GBP'].map(c=>`<option ${c===r.currency?'selected':''}>${c}</option>`).join('')}</select></td><td><input list="quote-units" data-row="${i}" data-field="unit" value="${esc(r.unit)}"></td><td><button type="button" data-remove-row="${i}">Usuń</button></td></tr>`).join('')+'';
+ }
+ const units=document.createElement('datalist');units.id='quote-units';units.innerHTML=['mb','m²','kg','szt.','linear meter','m2','pcs'].map(u=>`<option value="${esc(u)}"></option>`).join('');dialog.append(units);
+ dialog.addEventListener('input',ev=>{
+  const t=ev.target,d=t.dataset;
+  if(d.paramPl!==undefined)params[Number(d.paramPl)].pl=t.value;
+  if(d.paramEn!==undefined)params[Number(d.paramEn)].en=t.value;
+  if(d.row!==undefined){const r=rows[Number(d.row)];if(d.field)r[d.field]=t.value;else if(d.value)r.values[d.value]=t.value;}
+ });
+ dialog.addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.name==='language')render();
+  if(t.name==='company'){const c=clients.find(x=>x.company.toLocaleLowerCase('pl')===t.value.trim().toLocaleLowerCase('pl'));if(c)for(const k of ['contact','address','phone','email'])form.elements[k].value=c[k]||'';}
+ });
+ dialog.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-quote-close'))dialog.close();
+  if(b.hasAttribute('data-add-param')){params.push({key:'custom'+Date.now(),pl:'',en:''});render();}
+  if(b.dataset.removeParam!==undefined){params.splice(Number(b.dataset.removeParam),1);render();}
+  if(b.hasAttribute('data-add-row')){rows.push(blank());render();}
+  if(b.dataset.removeRow!==undefined){rows.splice(Number(b.dataset.removeRow),1);if(!rows.length)rows.push(blank());render();}
+ });
+ form.addEventListener('submit',()=>{
+  const en=form.elements.language.value==='en';
+  const normalized=params.map((p,i)=>({key:'p'+i,label:en?(p.en||p.pl):p.pl,pl:p.pl,en:p.en}));
+  const items=rows.map(r=>({...r,values:Object.fromEntries(params.map((p,i)=>['p'+i,r.values[p.key]||'']))}));
+  const data=Object.fromEntries(new FormData(form));data.params=normalized;data.rows=items;
+  form.elements.payload.value=JSON.stringify(data);
+ });
+ document.querySelector('[data-quote-new]').addEventListener('click',()=>{form.elements.id.value='';load({...initial,params:[],rows:[]});form.elements.company.value='';for(const k of ['contact','address','phone','email','notes'])form.elements[k].value='';dialog.showModal();});
+ const search=document.querySelector('[data-quote-search]');
+ const norm=v=>String(v).toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+ search.addEventListener('input',()=>document.querySelectorAll('[data-quote-row]').forEach(r=>r.hidden=!norm(r.dataset.search).includes(norm(search.value))));
+ if(form.elements.id.value){load(initial);dialog.showModal();}else load(initial);
+})();
