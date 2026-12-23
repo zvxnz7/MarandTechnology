@@ -4,5 +4,6 @@
 .yw-order-dialog .yw-dialog-actions{position:sticky;bottom:-22px;z-index:2;background:#fff;border-top:1px solid var(--line);padding:12px 0;margin-top:12px}
 .yw-order-filters{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:12px 0;padding:12px;background:#fff;border:1px solid var(--line);border-radius:8px}
 .yw-order-filters label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;min-width:150px}
-.yw-order-filters select{padding:8px 10px;max-width:100%}
+.yw-order-filters select,.yw-order-filters input{padding:8px 10px;max-width:100%}
+.yw-order-filters input[type=search]{min-width:220px}
 [data-yw-order-row][hidden],[data-yw-no-results][hidden]{display:none!important}

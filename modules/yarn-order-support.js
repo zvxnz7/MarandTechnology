@@ -80,6 +80,11 @@ function parseOrder(f){
 }
 function receivedKg(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>{const d=JSON.parse(r.data);return sum+(Number(d.kg)||0);},0);}
 function receivedQty(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>sum+(Number(JSON.parse(r.data).qty)||0),0);}
+function deliveredDate(db,id){
+ return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id)
+  .map(r=>JSON.parse(r.data).date||'').filter(d=>orderDateKey(d))
+  .sort((a,b)=>orderDateKey(b).localeCompare(orderDateKey(a)))[0]||'';
+}
 function complete(db,id,d){
  const schedule=Array.isArray(d.schedule)?d.schedule:[],byPieces=schedule.length&&schedule.every(s=>s.kind===schedule[0].kind&&s.kind!=='kontenery');
  const target=byPieces?schedule.reduce((n,s)=>n+Number(s.packages||0),0):Number(d.orderedKg)||0;
@@ -99,7 +104,7 @@ function statusAndEta(db,o){
    for(const s of sorted){sum+=Number(byPieces?s.packages:s.kg)||0;if(sum>done+0.001){eta=s.eta||'';break;}}
   }
  }
- return {...d,...o,yarn:yarnLabel(d.yarn),status,eta,receivedKg:received};
+ return {...d,...o,yarn:yarnLabel(d.yarn),status,eta,receivedKg:received,deliveredDate:status==='received'?deliveredDate(db,o.id):''};
 }
 const icons={receive:'<path d="M4 10l8-5 8 5v9H4zM4 10l8 5 8-5M12 15v4"/><path d="M12 2v7m-3-3 3 3 3-3"/>',pdf:'<path d="M6 3h8l5 5v13H6zM14 3v6h5M9 15h7m-7 3h5"/>',edit:'<path d="M4 20l4-1 12-12-3-3L5 16zM14 7l3 3"/>',cancel:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6m0-6-6 6"/>'};
 icons.delete='<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>';
@@ -132,16 +137,20 @@ function render(db,orders,base,csrf,user){
  const supplierMap=new Map();for(const o of orders)if(o.supplier&&!supplierMap.has(norm(o.supplier)))supplierMap.set(norm(o.supplier),o.supplier);
  const supplierOptions=[...supplierMap].sort((a,b)=>a[1].localeCompare(b[1],'pl'));
  const filter=(label,key,items)=>`<label>${label}<select data-yw-order-filter="${key}"><option value="">Wszystkie</option>${items.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>`;
- const filters=`<div class="yw-order-filters" aria-label="Filtry zamówień">${filter('Rodzaj przędzy','yarn',yarns.map(y=>[y,y]))}${filter('Status','status',Object.entries(statusLabels))}${filter('Dostawca','supplier',supplierOptions)}<button type="button" class="button" data-yw-clear-filters>Wyczyść filtry</button></div>`;
+ const filters=`<div class="yw-order-filters" aria-label="Filtry zamówień"><label>Szukaj<input type="search" data-yw-order-search placeholder="Numer, przędza, dostawca…" autocomplete="off"></label>${filter('Rodzaj przędzy','yarn',yarns.map(y=>[y,y]))}${filter('Status','status',Object.entries(statusLabels))}${filter('Dostawca','supplier',supplierOptions)}<button type="button" class="button" data-yw-clear-filters>Wyczyść filtry</button></div>`;
  const rows=orders.slice().sort(newestFirst).map(o=>{
   const status=statusLabels[o.status]||statusLabels.unknown;
+  const searchText=[o.number,o.date,o.supplier,o.yarn,o.quantity,o.price,o.eta,status,filterYarn(o)].join(' ');
   const action=(id,label,content)=>`<span class="yw-action" title="${esc(label)}">${content||''}</span>`;
   const edit=`<button type="button" class="yw-icon-button" data-yw-edit="${esc(JSON.stringify(o))}" aria-label="Popraw">${icon('edit')}</button>`;
   const cancel=`<form method="post" action="${base}/order-action" data-yw-cancel><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="id" value="${o.id}"><input type="hidden" name="action" value="cancelled"><button class="yw-icon-button" aria-label="Anuluj">${icon('cancel')}</button></form>`;
   const active=['open','partial'].includes(o.status);
+  const statusBadge=o.status==='received'
+   ?`<span class="yw-status yw-status--received" title="Dostarczono, data: ${esc(o.deliveredDate?dateLabel(o.deliveredDate):'brak daty przyjęcia')}">${esc(status)}</span>`
+   :`<span class="yw-status yw-status--${esc(o.status)}">${esc(status)}</span>`;
   const remove=user.role==='admin'?action('delete','Usuń zamówienie',`<a class="yw-icon-button" href="${base}?tab=orders&amp;delete-order=${o.id}" aria-label="Usuń zamówienie">${icon('delete')}</a>`):'';
   const receive=active?action('receive','Przyjmij dostawę',`<a class="yw-icon-button" href="${base}?tab=stock&amp;order=${o.id}#yw-receipt" aria-label="Przyjmij dostawę">${icon('receive')}</a>`):'';
-  return `<tr data-yw-order-row data-yarn="${esc(filterYarn(o))}" data-status="${esc(statusLabels[o.status]?o.status:'unknown')}" data-supplier="${esc(norm(o.supplier))}"><td><strong>${esc(o.number)}</strong></td><td>${esc(dateLabel(o.date))}</td><td>${esc(o.supplier)}</td><td>${esc(o.yarn)}</td><td>${esc(o.quantity)}</td><td>${esc(o.price)}</td><td>${esc(dateLabel(o.eta))}</td><td><span class="yw-status yw-status--${esc(o.status)}">${esc(status)}</span></td><td><div class="yw-actions">${receive}${action('pdf','Zapisz PDF',`<a class="yw-icon-button" href="${base}?pdf=${o.id}" aria-label="Zapisz PDF">${icon('pdf')}</a>`)}${o.status!=='cancelled'?action('edit','Popraw',edit):''}${active?action('cancel','Anuluj',cancel):''}${remove}</div></td></tr>`;
+  return `<tr data-yw-order-row data-search="${esc(searchText)}" data-yarn="${esc(filterYarn(o))}" data-status="${esc(statusLabels[o.status]?o.status:'unknown')}" data-supplier="${esc(norm(o.supplier))}"><td><strong>${esc(o.number)}</strong></td><td>${esc(dateLabel(o.date))}</td><td>${esc(o.supplier)}</td><td>${esc(o.yarn)}</td><td>${esc(o.quantity)}</td><td>${esc(o.price)}</td><td>${esc(dateLabel(o.eta))}</td><td>${statusBadge}</td><td><div class="yw-actions">${receive}${action('pdf','Zapisz PDF',`<a class="yw-icon-button" href="${base}?pdf=${o.id}" aria-label="Zapisz PDF">${icon('pdf')}</a>`)}${o.status!=='cancelled'?action('edit','Popraw',edit):''}${active?action('cancel','Anuluj',cancel):''}${remove}</div></td></tr>`;
  });
  return `<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-orders.js"></script><div class="yw-order-toolbar"><button class="primary" type="button" data-yw-new>+ Nowe zamówienie</button></div>${filters}<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${['Numer','Data','Dostawca','Przędza','Ilość','Cena','ETA','Status','Akcje'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||'<tr><td colspan="9">Brak zamówień.</td></tr>'}<tr data-yw-no-results hidden><td colspan="9">Brak zamówień dla wybranych filtrów.</td></tr></tbody></table></div>${form}`;
 }

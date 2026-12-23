@@ -8,6 +8,17 @@ const path=require('node:path');
 const Y=require('../modules/yarn-warehouse');
 const O=require('../modules/yarn-order-support');
 const S=require('../modules/yarn-settings');
+test('podpowiedź dostarczono pokazuje datę ostatniego przyjęcia',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);
+  db.prepare("INSERT INTO yw_orders(number,data,status) VALUES('1/2026','{}','received')").run();
+  const row=db.prepare('SELECT * FROM yw_orders').get();
+  for(const date of ['2026-12-05','12.12.2026'])db.prepare('INSERT INTO yw_deliveries(data,order_id) VALUES(?,?)').run(JSON.stringify({date}),row.id);
+  const order=O.statusAndEta(db,row);
+  assert.equal(order.deliveredDate,'12.12.2026');
+  assert.match(O.render(db,[order],'/magazyn-przedzy','x',{id:1}),/title="Dostarczono, data: 12\.12\.2026"/);
+ }finally{db.close();}
+});
 test('kg i tekstowe ETA są opcjonalne w zamówieniu',()=>{
  const base={supplier:'KSO',yarn:'PA 22f1',price_value:'3,20',currency:'EUR'};
  const schedule=[{kind:'tarczówki',packages:10,kg:'',eta:'w połowie stycznia'},{kind:'tarczówki',packages:2,kg:'',eta:''}];
@@ -31,6 +42,8 @@ test('lista zamówień pokazuje najnowsze niezależnie od statusu i udostępnia 
   assert.ok(html.indexOf('<strong>2/2026</strong>')<html.indexOf('<strong>1/2026</strong>'));
   assert.ok(html.indexOf('<strong>1/2026</strong>')<html.indexOf('<strong>3/2026</strong>'));
   for(const key of ['yarn','status','supplier'])assert.ok(html.includes('data-yw-order-filter="'+key+'"'));
+  assert.ok(html.includes('data-yw-order-search'));
+  assert.match(html,/data-search="[^"]*KSO/);
   assert.ok(html.includes('data-yw-no-results'));
  }finally{db.close();}
 });
