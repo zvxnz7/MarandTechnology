@@ -10,6 +10,18 @@ const os=require('node:os');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 function fixture(db){Y.init(db);Y.importSeed(db,{stock:[{yarn:'PA test',supplier:'Test',owner:'Marand',kind:'tarczówki',qty:10,kg:1052.5}],orders:[],history:[],deliveries:[]});}
+
+test('brak dostępu do folderu PDF wyświetla komunikat i wycofuje zamówienie',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-pdf-failure-')),db=new DatabaseSync(':memory:');try{
+  Y.init(db,dir);O.addYarn(db,'PES 22f1');
+  const blocked=path.join(dir,'plik');fs.writeFileSync(blocked,'test');
+  db.prepare("INSERT INTO yw_meta(key,value) VALUES('pdf-folder',?)").run(blocked);
+  const form={submission_token:randomUUID(),supplier:'Test',yarn:'PES 22f1',price_value:'3',currency:'EUR',schedule:JSON.stringify([{kind:'tarczówki',packages:1}])};
+  assert.throws(()=>Y.handle({db,p:'/magazyn-przedzy/order',req:{method:'POST',session:{csrf:'x'},user:{id:1,name:'Test'}},res:{},form,redirect:()=>{}}),e=>e.code==='YARN_PDF_WRITE'&&/Zamówienie nie zostało zapisane/.test(e.message));
+  assert.equal(db.prepare('SELECT count(*) n FROM yw_orders').get().n,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM yw_order_submissions').get().n,0);
+ }finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('magazyn przędzy: import jest jednorazowy i wydanie zachowuje resztę',()=>{
  const db=new DatabaseSync(':memory:');try{
   fixture(db);const first=Y.stocks(db)[0];Y.init(db);

@@ -1799,6 +1799,10 @@ async function handle(req, res) {
       res.destroy();
       return;
     }
+    if (err?.code === 'YARN_PDF_WRITE') {
+      console.error('Nie udało się zapisać PDF zamówienia przędzy:', err.cause?.message || err.message);
+      return send(req, res, 503, V.errorPage({ user: req.user, csrf: req.session.csrf, flashes: getFlashes(req), error: err.message, returnTo: safeErrorReturnPath(req) }));
+    }
     if (err instanceof HttpError) return send(req, res, err.status, V.errorPage({ user: req.user, csrf: req.session.csrf, flashes: getFlashes(req), error: err.message, returnTo: safeErrorReturnPath(req) }));
     if (err && (String(err.code || '').startsWith('SQLITE_') || err.code === 'ERR_SQLITE_ERROR')) {
       const reference = crypto.randomBytes(4).toString('hex').toUpperCase();

@@ -7,7 +7,14 @@ const Settings=require('./yarn-settings');
 const Delete=require('./yarn-order-delete');
 const PdfStorage=require('./yarn-pdf-storage');
 const storage=new WeakMap();
-function savePdf(db,o){const year=String(o.number).split('/')[1],dir=path.join(PdfStorage.root(db,storage.get(db)),/^\d{4}$/.test(year||'')?year:'archiwum');fs.mkdirSync(dir,{recursive:true});const name=String(o.number).replace(/[^0-9]/g,'-')+'.pdf';const file=path.join(dir,name);fs.writeFileSync(file,PDF.create({...Orders.profile(db),...o}));return file;}
+function savePdf(db,o){
+ const year=String(o.number).split('/')[1],dir=path.join(PdfStorage.root(db,storage.get(db)),/^\d{4}$/.test(year||'')?year:'archiwum');
+ const name=String(o.number).replace(/[^0-9]/g,'-')+'.pdf',file=path.join(dir,name);
+ const pdf=PDF.create({...Orders.profile(db),...o});
+ try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,pdf);}
+ catch(cause){throw Object.assign(Error('Nie udało się zapisać PDF zamówienia przędzy w ustawionym folderze. Sprawdź ścieżkę w ustawieniach magazynu przędzy oraz uprawnienia konta serwera do zapisu.'),{status:503,code:'YARN_PDF_WRITE',cause});}
+ return file;
+}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date());
 const error=m=>{throw Object.assign(new Error(m),{status:400});};
@@ -148,7 +155,7 @@ function handle(ctx){
     const savedId=id||db.prepare('SELECT id FROM yw_orders WHERE number=?').get(saved.number).id;
     db.prepare('INSERT INTO yw_order_submissions(token,user_id,order_id,created_at) VALUES(?,?,?,?)').run(token,user,savedId,new Date().toISOString());
     db.exec('COMMIT');
-   }catch(e){db.exec('ROLLBACK');throw e;}
+   }catch(e){db.exec('ROLLBACK');if(e.code==='YARN_PDF_WRITE')e.message+=id?' Korekta nie została zapisana.':' Zamówienie nie zostało zapisane.';throw e;}
    return redirect(req,res,base+'?tab=orders',id?'Zapisano korektę i PDF.':'Zapisano zamówienie i PDF.'),true;
   }
   if(p===base+'/import'){
