@@ -1,6 +1,6 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
-const {legacyQuantity}=require('./yarn-packaging');
+const {legacyQuantity,packageLabel}=require('./yarn-packaging');
 const Colors=require('./yarn-colors');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const clean=(v,n=250)=>String(v??'').trim().slice(0,n);
@@ -245,6 +245,21 @@ function newestFirst(a,b){
  return y.year-x.year||y.number-x.number||orderDateKey(b.date).localeCompare(orderDateKey(a.date))||Number(b.id)-Number(a.id);
 }
 const statusLabels={open:'Oczekuje',partial:'Częściowo przyjęte',received:'Dostarczono',cancelled:'Anulowane',unknown:'Do ustalenia'};
+function orderQuantityLabel(order){
+ const schedule=Array.isArray(order.schedule)?order.schedule:[];
+ if(!schedule.some(s=>s.containerQty||String(s.container||'').trim()||s.kind==='kontenery'))return legacyQuantity(order.quantity);
+ return schedule.map(s=>{
+  let label;
+  if(s.containerQty)label=packageLabel(s.containerQty,'kontenery');
+  else if(s.kind==='kontenery')label=packageLabel(s.packages,'kontenery');
+  else if(String(s.container||'').trim()){
+   const container=String(s.container).trim();
+   label=/container|kontener/i.test(container)?container:'Container: '+container;
+   if(Number(s.packages)>0)label=packageLabel(s.packages,s.kind)+' · '+label;
+  }else label=s.packages?packageLabel(s.packages,s.kind):s.kind==='kopsy'?'cone':'beam';
+  return [label,s.size,s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join(' · ');
+ }).join('; ');
+}
 
 function render(db,orders,base,csrf,user){
  const catalog=yarnCatalog(db).map(r=>r.label),suppliers=db.prepare('SELECT * FROM yw_suppliers WHERE active=1 ORDER BY name').all(),defaults=profile(db);
@@ -270,7 +285,7 @@ function render(db,orders,base,csrf,user){
  const filters=`<div class="yw-order-filters" aria-label="Filtry zamówień"><label>Szukaj<input type="search" data-yw-order-search placeholder="Numer, przędza, dostawca…" autocomplete="off"></label>${filter('Rodzaj przędzy','yarn',yarns.map(y=>[y,y]))}${filter('Status','status',Object.entries(statusLabels))}${filter('Dostawca','supplier',supplierOptions)}<button type="button" class="button" data-yw-clear-filters>Wyczyść filtry</button></div>`;
  const rows=orders.slice().sort(newestFirst).map(o=>{
   const status=statusLabels[o.status]||statusLabels.unknown;
-  const quantity=legacyQuantity(o.quantity);
+  const quantity=orderQuantityLabel(o);
   const searchText=[o.number,o.date,o.supplier,o.yarn,o.quantity,quantity,o.price,o.eta,status,filterYarn(o)].join(' ');
   const action=(id,label,content)=>`<span class="yw-action" title="${esc(label)}">${content||''}</span>`;
   const edit=`<button type="button" class="yw-icon-button" data-yw-edit="${esc(JSON.stringify(o))}" aria-label="Popraw">${icon('edit')}</button>`;
@@ -285,4 +300,4 @@ function render(db,orders,base,csrf,user){
  });
  return `<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-orders.js"></script><div class="yw-order-toolbar"><button class="primary" type="button" data-yw-new>+ Nowe zamówienie</button></div>${filters}<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${['Numer','Data','Dostawca','Przędza','Ilość','Cena','ETA','Status','Akcje'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||'<tr><td colspan="9">Brak zamówień.</td></tr>'}<tr data-yw-no-results hidden><td colspan="9">Brak zamówień dla wybranych filtrów.</td></tr></tbody></table></div>${form}`;
 }
-module.exports={newestFirst,init,addYarn,findYarn,yarnCatalog,linkYarn,linkMany,undoLink,removeStandard,renameStandard,hideSource,saveSupplier,setSupplierActive,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};
+module.exports={newestFirst,orderQuantityLabel,init,addYarn,findYarn,yarnCatalog,linkYarn,linkMany,undoLink,removeStandard,renameStandard,hideSource,saveSupplier,setSupplierActive,norm,addSupplier,yarnLabel,parseOrder,profile,saveProfile,saveBuyer,receivedKg,receivedQty,complete,statusAndEta,render,today};

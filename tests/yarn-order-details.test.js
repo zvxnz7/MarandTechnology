@@ -38,6 +38,13 @@ test('ilość cone może być podana jako liczba kontenerów',()=>{
  assert.equal(o.schedule[0].packages,null);assert.equal(o.schedule[0].containerQty,2);
  assert.equal(o.orderedKg,480);assert.match(o.quantity,/2 containers/);
  assert.throws(()=>parse([{kind:'kopsy',packages:'0 container'}]),/kontenerów/);
+ assert.match(Orders.orderQuantityLabel(o),/2 containers/);
+ assert.doesNotMatch(Orders.orderQuantityLabel(o),/cone/);
+});
+test('lista zachowuje container także w starszych zamówieniach',()=>{
+ assert.match(Orders.orderQuantityLabel({schedule:[{kind:'kopsy',container:'1 container',packages:null,kg:120}],quantity:'cone'}),/1 container/);
+ assert.match(Orders.orderQuantityLabel({schedule:[{kind:'kontenery',packages:2}],quantity:'cone'}),/2 containers/);
+ assert.match(Orders.orderQuantityLabel({schedule:[{kind:'kopsy',packages:10}],quantity:'10 kopsy'}),/10 cones/);
 });
 test('zamówienie cone bez ilości może zakończyć się według masy',()=>{
  const db=new DatabaseSync(':memory:');try{
