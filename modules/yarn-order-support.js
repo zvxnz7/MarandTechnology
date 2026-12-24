@@ -199,10 +199,10 @@ function parseOrder(f){
  const total=schedule.every(s=>s.kg!==null)?schedule.reduce((n,s)=>n+s.kg,0):null,etas=schedule.map(s=>s.eta).filter(Boolean);
  return {...d,yarn:yarnLabel(d.yarn),schedule,orderedKg:total,quantity:schedule.map(s=>[s.containerQty?(s.containerLabel||s.containerQty+' '+(s.containerQty===1?'container':'containers')):s.packages===null?(s.kind==='kopsy'?'cone':'beam'):s.packages+' '+s.kind,s.size,s.kg===null?'':s.kg+' kg'].filter(Boolean).join(' · ')).join('; '),price_value:price,currency,price:`${price.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:4})} ${currency}`,eta:etas[0]||''};
 }
-function receivedKg(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>{const d=JSON.parse(r.data);return sum+(Number(d.kg)||0);},0);}
-function receivedQty(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>sum+(Number(JSON.parse(r.data).qty)||0),0);}
+function receivedKg(db,id){return db.prepare("SELECT data FROM yw_deliveries WHERE order_id=? AND coalesce(json_extract(data,'$.voided_at'),'')=''").all(id).reduce((sum,r)=>{const d=JSON.parse(r.data);return sum+(Number(d.kg)||0);},0);}
+function receivedQty(db,id){return db.prepare("SELECT data FROM yw_deliveries WHERE order_id=? AND coalesce(json_extract(data,'$.voided_at'),'')=''").all(id).reduce((sum,r)=>sum+(Number(JSON.parse(r.data).qty)||0),0);}
 function deliveredDate(db,id){
- return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id)
+ return db.prepare("SELECT data FROM yw_deliveries WHERE order_id=? AND coalesce(json_extract(data,'$.voided_at'),'')=''").all(id)
   .map(r=>JSON.parse(r.data).date||'').filter(d=>orderDateKey(d))
   .sort((a,b)=>orderDateKey(b).localeCompare(orderDateKey(a)))[0]||'';
 }

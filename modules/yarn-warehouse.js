@@ -11,6 +11,7 @@ const ReceiptCheck=require('./yarn-receipt-check');
 const ReceiptDialog=require('./yarn-receipt-dialog');
 const Nok=require('./yarn-receipt-nok');
 const Colors=require('./yarn-colors');
+const {stockGroup,stockGroupLabel}=require('./yarn-stock-group');
 const StockActions=require('./yarn-stock-actions');
 const Owners=require('./yarn-owners');
 const DeliveriesView=require('./yarn-deliveries-view');
@@ -50,6 +51,15 @@ function init(db,dataDir){
  if(!db.prepare('PRAGMA table_info(yw_stock)').all().some(c=>c.name==='archived_by'))db.exec('ALTER TABLE yw_stock ADD COLUMN archived_by INTEGER');
  Orders.init(db);
  Nok.init(db);
+ // Recover earlier stock deletions that left their receipts active.
+ const archived=db.prepare(`SELECT DISTINCT s.id,s.archived_at,s.archived_by FROM yw_stock s JOIN yw_deliveries d
+  ON CAST(json_extract(d.data,'$.stock_id') AS INTEGER)=s.id
+  WHERE s.archived_at IS NOT NULL AND coalesce(json_extract(d.data,'$.voided_at'),'')=''`).all();
+ if(archived.length){
+  db.exec('BEGIN IMMEDIATE');
+  try{for(const s of archived)voidStockDeliveries(db,s.id,s.archived_at,s.archived_by);db.exec('COMMIT');}
+  catch(e){db.exec('ROLLBACK');throw e;}
+ }
 }
 function importSeed(db,seed){
  if(db.prepare("SELECT 1 FROM yw_meta WHERE key='seed-v1'").get()||db.prepare('SELECT 1 FROM yw_stock LIMIT 1').get()||db.prepare('SELECT 1 FROM yw_orders LIMIT 1').get())error('Import jest dostępny tylko dla pustego magazynu.');
@@ -74,6 +84,27 @@ function stocks(db){
 }
 function audit(db,entity,id,action,previous,user){
  db.prepare('INSERT INTO yw_audit(entity,entity_id,action,previous,user_id,at) VALUES(?,?,?,?,?,?)').run(entity,id,action,JSON.stringify(previous||{}),user||null,new Date().toISOString());
+}
+function voidStockDeliveries(db,stockId,at,user){
+ const rows=db.prepare(`SELECT * FROM yw_deliveries WHERE CAST(json_extract(data,'$.stock_id') AS INTEGER)=?
+  AND coalesce(json_extract(data,'$.voided_at'),'')=''`).all(stockId);
+ const orderIds=new Set();
+ for(const row of rows){
+  const data={...JSON.parse(row.data),voided_at:at,voided_by:user||null};
+  db.prepare("UPDATE yw_deliveries SET data=?,review='Wycofano' WHERE id=?").run(JSON.stringify(data),row.id);
+  audit(db,'delivery',row.id,'wycofano po usunięciu partii',row,user);
+  if(row.order_id)orderIds.add(row.order_id);
+ }
+ for(const id of orderIds){
+  const order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(id);
+  if(!order||order.status==='cancelled')continue;
+  const data=JSON.parse(order.data);
+  const status=Orders.complete(db,id,data)?'received':Orders.receivedKg(db,id)>0||Orders.receivedQty(db,id)>0?'partial':'open';
+  if(status!==order.status){
+   db.prepare('UPDATE yw_orders SET status=? WHERE id=?').run(status,id);
+   audit(db,'order',id,'przeliczono po wycofaniu dostawy',order,user);
+  }
+ }
 }
 function move(db,f,user){
  const id=Number(f.stock_id),type=String(f.type),qty=number(f.qty),kg=number(f.kg);
@@ -143,7 +174,9 @@ function handle(ctx){
     const old=db.prepare('SELECT * FROM yw_stock WHERE id=? AND archived_at IS NULL').get(Number(form.id));
     if(!old)error('Nie znaleziono partii.');
     if(db.prepare('SELECT 1 FROM yw_moves WHERE stock_id=? AND cancelled=0 LIMIT 1').get(old.id))error('Partia ma aktywne wydania lub zwroty. Najpierw sprawdź historię.');
-    db.prepare('UPDATE yw_stock SET archived_at=?,archived_by=? WHERE id=?').run(new Date().toISOString(),user,old.id);
+    const at=new Date().toISOString();
+    db.prepare('UPDATE yw_stock SET archived_at=?,archived_by=? WHERE id=?').run(at,user,old.id);
+    voidStockDeliveries(db,old.id,at,user);
     audit(db,'stock',old.id,'usunięto ze stanu',old,user);db.exec('COMMIT');
    }catch(e){db.exec('ROLLBACK');throw e;}
    return redirect(req,res,base+'?tab=stock','Usunięto partię ze stanu.'),true;
@@ -302,14 +335,17 @@ function handle(ctx){
   const owner=requestedOwner==='all'?'all':activeOwners.find(n=>Owners.key(n)===Owners.key(requestedOwner))||(activeOwners.includes('Marand')?'Marand':'all'),family=url.searchParams.get('family')||'',requestedYarn=url.searchParams.get('yarn')||'';
   const familyOf=s=>/^PA/i.test(s)?'PA':/^PES/i.test(s)?'PES':/^LYCRA/i.test(s)?'Lycra':'Pozostałe';
   const yarn=available.some(s=>s.yarn===requestedYarn&&(owner==='all'||s.owner===owner)&&(!family||familyOf(s.yarn)===family))?requestedYarn:'';
+  const requestedGroup=url.searchParams.get('group')||'';
+  const group=available.some(s=>stockGroup(s.yarn)===requestedGroup)?requestedGroup:'';
   const search=url.searchParams.get('q')||'';
   const norm=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
-  const filtered=available.filter(s=>(owner==='all'||s.owner===owner)&&(!family||familyOf(s.yarn)===family)&&(!yarn||s.yarn===yarn)&&(!search||norm([s.yarn,s.supplier,s.lot,s.location,s.note].join(' ')).includes(norm(search))));
+  const filtered=available.filter(s=>(owner==='all'||s.owner===owner)&&(!family||familyOf(s.yarn)===family)&&(!yarn||s.yarn===yarn)&&(!group||stockGroup(s.yarn)===group)&&(!search||norm([s.yarn,s.supplier,s.lot,s.location,s.note].join(' ')).includes(norm(search))));
   const options=(name,arr,val)=>`<label>${({owner:"Właściciel",family:"Rodzaj",yarn:"Artykuł"})[name]}<select name="${name}">${arr.map(([k,l])=>`<option value="${esc(k)}" ${k===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
   const receiptForm=`<div class="yw-order-toolbar"><button type="button" class="primary" data-open-receipt>+ Przyjmij dostawę</button></div>`;
-  content=receiptForm+`<form class="yw-form" method="get" data-yw-filter>${field('Szukaj przędzy, LOT-u, dostawcy lub miejsca','q',search)}${options('owner',[...activeOwners.map(x=>[x,x]),['all','Wszyscy']],owner)}${options('family',[['','Wszystkie rodzaje'],...['PA','PES','Lycra','Pozostałe'].map(x=>[x,x])],family)}${options('yarn',[['','Wszystkie artykuły'],...[...new Set(available.filter(s=>(owner==='all'||s.owner===owner)&&(!family||familyOf(s.yarn)===family)).map(s=>s.yarn))].sort().map(x=>[x,x])],yarn)}<noscript><button class="button">Filtruj</button></noscript></form>
+  content=receiptForm+`<form class="yw-form" method="get" data-yw-filter><input type="hidden" name="group" value="${esc(group)}">${field('Szukaj przędzy, LOT-u, dostawcy lub miejsca','q',search)}${options('owner',[...activeOwners.map(x=>[x,x]),['all','Wszyscy']],owner)}${options('family',[['','Wszystkie rodzaje'],...['PA','PES','Lycra','Pozostałe'].map(x=>[x,x])],family)}${options('yarn',[['','Wszystkie artykuły'],...[...new Set(available.filter(s=>(owner==='all'||s.owner===owner)&&(!family||familyOf(s.yarn)===family)).map(s=>s.yarn))].sort().map(x=>[x,x])],yarn)}<noscript><button class="button">Filtruj</button></noscript></form>
+  <p data-yw-group-indicator ${group?'':'hidden'}>Grupa przędzy <strong data-yw-group-label>${esc(stockGroupLabel(group))}</strong> <button type="button" class="button" data-yw-clear-group>Wyczyść grupę</button></p>
   <p data-yw-totals><strong data-kg>${fmt(filtered.reduce((a,s)=>a+s.available_kg,0))} kg</strong> · <span data-kops>${fmt(filtered.filter(s=>s.kind==='kopsy').reduce((a,s)=>a+s.available_qty,0))} kopsów</span> · <span data-bream>${fmt(filtered.filter(s=>s.kind==='tarczówki').reduce((a,s)=>a+s.available_qty,0))} tarczówek</span></p>`
-+table(['Przędza','Dostawca','Właściciel','LOT','Szt.','Rodzaj','Kg / szt.','Kg razem','Nici / rozmiar / metry','Data','Miejsce','Uwagi'],available.map(s=>`<tr${Colors.rowAttr(db,s.yarn)} data-yw-row data-owner="${esc(s.owner)}" data-family="${esc(familyOf(s.yarn))}" data-yarn="${esc(s.yarn)}" data-search="${esc([s.yarn,s.supplier,s.lot,s.location,s.note].join(' '))}" data-kind="${esc(s.kind)}" data-qty="${s.available_qty}" data-kg="${s.available_kg}" ${filtered.includes(s)?'':'hidden'}>${[s.yarn,s.supplier,s.owner,s.lot,s.available_qty,packageType(s.package_kind||s.kind),fmt(s.available_kg/s.available_qty),fmt(s.available_kg),[s.threads,s.size,s.meters].filter(Boolean).join(' / '),stockDateLabel(s.date),s.location,s.note].map((v,i)=>`<td>${i===3?Colors.lotBadge(v):i===2?Owners.badge(v):esc(v)}</td>`).join('')}<td>${StockActions.stockButtons(s)}</td></tr>`))
++table(['Przędza','Dostawca','Właściciel','LOT','Szt.','Rodzaj','Kg / szt.','Kg razem','Nici / rozmiar / metry','Data','Miejsce','Uwagi'],available.map(s=>`<tr${Colors.rowAttr(db,s.yarn)} data-yw-row data-owner="${esc(s.owner)}" data-family="${esc(familyOf(s.yarn))}" data-yarn="${esc(s.yarn)}" data-group="${esc(stockGroup(s.yarn))}" data-search="${esc([s.yarn,s.supplier,s.lot,s.location,s.note].join(' '))}" data-kind="${esc(s.kind)}" data-qty="${s.available_qty}" data-kg="${s.available_kg}" ${filtered.includes(s)?'':'hidden'}>${[s.yarn,s.supplier,s.owner,s.lot,s.available_qty,packageType(s.package_kind||s.kind),fmt(s.available_kg/s.available_qty),fmt(s.available_kg),[s.threads,s.size,s.meters].filter(Boolean).join(' / '),stockDateLabel(s.date),s.location,s.note].map((v,i)=>`<td>${i===0?`<a class="yw-stock-group-link" data-yw-group-link="${esc(stockGroup(v))}" href="${esc(base+'?'+new URLSearchParams({tab:'stock',owner,family,group:stockGroup(v)}).toString())}" title="Filtruj grupę ${esc(stockGroupLabel(stockGroup(v)))}">${esc(v)}</a>`:i===3?Colors.lotBadge(v):i===2?Owners.badge(v):esc(v)}</td>`).join('')}<td>${StockActions.stockButtons(s)}</td></tr>`))
 
  }else if(tab==='orders'){
   const deleting=url.searchParams.get('delete-order');

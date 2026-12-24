@@ -5,7 +5,7 @@ function dateParts(value){
  return iso?[iso[1],iso[2]]:local?[local[2],local[1]]:['',''];
 }
 function render({db,base,all,table,post,esc,fmt,Colors,StockActions}){
- const deliveries=db.prepare('SELECT * FROM yw_deliveries').all().map(d=>({...d,entry:JSON.parse(d.data)}));
+ const deliveries=db.prepare("SELECT * FROM yw_deliveries WHERE coalesce(json_extract(data,'$.voided_at'),'')=''").all().map(d=>({...d,entry:JSON.parse(d.data)}));
  deliveries.sort((a,b)=>dateParts(b.entry.date).join('').localeCompare(dateParts(a.entry.date).join(''))||String(b.entry.date||'').localeCompare(String(a.entry.date||''))||b.id-a.id);
  const years=[...new Set(deliveries.map(d=>dateParts(d.entry.date)[0]).filter(Boolean))].sort().reverse();
  const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('pl-PL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]);

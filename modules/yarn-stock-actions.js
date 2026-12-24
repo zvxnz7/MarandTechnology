@@ -26,6 +26,6 @@ function dialogs(base,csrf,today){
  field('Ilość','qty','number','min="1" step="1" required')+field('Masa [kg]','kg','number','min="0.001" step="any" required')+
  field('Data','date','date','required')+field('Miejsce','location')+field('Liczba nici','threads')+field('Rozmiar','size')+field('Metry','meters')+field('Uwagi','note')+end('Zapisz korektę')+
  '<dialog class="form-dialog yw-small-dialog" data-stock-dialog="delete">'+head('Usuń ze stanu')+start('delete-stock')+
- '<p data-stock-description></p><p>Partia zostanie usunięta z bieżącego stanu. Historia pozostanie w bazie.</p><input type="hidden" name="confirm" value="1">'+end('Potwierdź usunięcie');
+ '<p data-stock-description></p><p>Partia zniknie ze stanów i dostaw. Powiązane zamówienie zostanie przeliczone. Historia pozostanie w bazie.</p><input type="hidden" name="confirm" value="1">'+end('Potwierdź usunięcie');
 }
 module.exports={stockButtons,editButton,dialogs};
