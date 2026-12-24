@@ -49,9 +49,10 @@ function columnIndex(reference) {
 }
 function parseSheet(xml,sharedStrings=[]) {
   const rows=[];
-  for(const rowMatch of String(xml).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)){
+  for(const rowMatch of String(xml).matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)){
     const row=[];
-    for(const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+    row.number=Number(attributes(rowMatch[1]).r)||rows.length+1;
+    for(const cellMatch of rowMatch[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
       const attr=attributes(cellMatch[1]),body=cellMatch[2]||'',index=columnIndex(attr.r);if(index<0)continue;
       const v=body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/)?.[1];let value='';
       if(attr.t==='inlineStr')value=textTags(body.match(/<is\b[^>]*>([\s\S]*?)<\/is>/)?.[1]||'');
@@ -78,7 +79,7 @@ function parseMoney(value) {
   return {value:Math.round(parsed*100)/100,error:''};
 }
 
-function readCalculationWorkbook(buffer) {
+function readWorkbook(buffer) {
   const files=unzip(buffer),workbook=files.get('xl/workbook.xml');
   if(!workbook)fail('Plik nie zawiera skoroszytu Excel.');
   const sharedXml=files.get('xl/sharedStrings.xml')||'';
@@ -91,6 +92,11 @@ function readCalculationWorkbook(buffer) {
   for(const match of workbook.matchAll(/<sheet\b([^>]*?)\/?\s*>/g)){
     const attr=attributes(match[1]),path=relations[attr['r:id']];if(path&&files.has(path))sheets.push({name:attr.name,rows:parseSheet(files.get(path),sharedStrings)});
   }
+  return sheets;
+}
+
+function readCalculationWorkbook(buffer) {
+  const sheets=readWorkbook(buffer);
   const preferred=sheets.find(sheet=>normalizeHeader(sheet.name)==='kalkulacja');
   const candidates=preferred?[preferred,...sheets.filter(sheet=>sheet!==preferred)]:sheets;
   let selected=null,header=null,indexes=null;
@@ -113,4 +119,4 @@ function readCalculationWorkbook(buffer) {
   return {sheet:selected.name,rows,duplicateCount};
 }
 
-module.exports={readCalculationWorkbook,normalizeHeader};
+module.exports={readWorkbook,readCalculationWorkbook,normalizeHeader};

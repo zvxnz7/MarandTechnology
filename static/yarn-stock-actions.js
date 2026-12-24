@@ -13,6 +13,8 @@ if(issueDialog){
  const stock=JSON.parse(issueDialog.querySelector('[data-issue-stock-data]').value);
  const owner=el('owner_filter'),party=el('stock_id'),qty=el('qty'),kg=el('kg');
  const available=issueDialog.querySelector('[data-issue-available]');
+ const search=issueDialog.querySelector('[data-issue-search]'),count=issueDialog.querySelector('[data-issue-count]');
+ const normalize=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
  const selected=()=>stock.find(s=>String(s.id)===party.value);
  function showAvailable(){
   const s=selected();
@@ -21,11 +23,15 @@ if(issueDialog){
  }
  function parties(id=''){
   party.replaceChildren(new Option('Wybierz partię',''));
-  for(const s of stock.filter(s=>s.owner===owner.value)){
+  const words=normalize(search.value).trim().split(/\s+/).filter(w=>w.length>=2);
+  const matches=stock.filter(s=>(owner.value==='all'||s.owner===owner.value)&&
+   words.every(w=>normalize([s.yarn,s.supplier,s.owner,s.lot,s.size,s.location].join(' ')).includes(w)));
+  for(const s of matches){
    const label=[s.supplier,s.yarn,s.lot,s.size,s.meters?s.meters+' m':'',s.available_qty+' szt.',s.location].filter(Boolean).join(' · ');
    party.add(new Option(label,String(s.id)));
   }
-  party.value=String(id||'');showAvailable();
+  party.value=matches.some(s=>String(s.id)===String(id))?String(id):'';
+  count.textContent='Znaleziono partii: '+matches.length;showAvailable();
  }
  function weight(){
   const s=selected(),count=number(qty.value),total=number(s?.available_kg),pieces=number(s?.available_qty);
@@ -34,12 +40,13 @@ if(issueDialog){
  function open(id=''){
   form.reset();
   const owners=[...new Set(stock.map(s=>s.owner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
-  owner.replaceChildren(...owners.map(x=>new Option(x,x)));
+  owner.replaceChildren(new Option('Wszyscy','all'),...owners.map(x=>new Option(x,x)));
   const chosen=stock.find(s=>String(s.id)===String(id));
-  owner.value=chosen?.owner||(owners.includes('Marand')?'Marand':owners[0]||'');
+  owner.value=chosen?.owner||'all';search.value='';
   parties(chosen?.id);issueDialog.showModal();
  }
  owner.addEventListener('change',()=>{parties();qty.value='';kg.value='';});
+ search.addEventListener('input',()=>{const id=party.value;parties(id);if(!party.value){qty.value='';kg.value='';}});
  party.addEventListener('change',()=>{qty.value='';kg.value='';showAvailable();});
  qty.addEventListener('input',weight);
  document.querySelectorAll('[data-yw-open-issue]').forEach(b=>b.addEventListener('click',()=>open()));

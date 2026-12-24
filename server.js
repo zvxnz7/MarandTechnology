@@ -864,7 +864,10 @@ async function handle(req, res) {
       }
     }
     if (req.method === 'POST' && !p.startsWith('/static/')) {
-      form = await readBody(req);
+      if(p==='/magazyn-przedzy/stock-workbook'){
+        if(!req.user||req.user.role!=='admin')fail(403,'Import jest dostępny dla administratora.');
+        try{form=JSON.parse((await readImportBody(req)).toString('utf8'));}catch(e){if(e.status)throw e;fail(400,'Nieprawidłowe dane importu.');}
+      }else form = await readBody(req);
       const csrfExpected = Buffer.from(String(req.session.csrf));
       const csrfProvided = Buffer.from(String(form.csrf || ''));
       if (csrfExpected.length !== csrfProvided.length || !crypto.timingSafeEqual(csrfExpected, csrfProvided)) fail(400, 'Sesja formularza wygasła. Odśwież stronę.');
