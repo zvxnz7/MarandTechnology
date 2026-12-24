@@ -11,6 +11,7 @@ test('nagłówek stanów umożliwia sortowanie przędzy',()=>{
   Y.init(db);let html='';
   Y.handle({db,p:'/magazyn-przedzy',req:{method:'GET',session:{csrf:'x'},user:{id:1,role:'admin'}},res:{},url:new URL('http://localhost/magazyn-przedzy?tab=stock'),send:(a,b,c,body)=>{html=body;},getFlashes:()=>[]});
   for(const key of ['yarn','supplier','lot','date'])assert.match(html,new RegExp('aria-sort="none"><button[^>]*data-yw-sort="'+key+'"'));
+  assert.match(html,/class="panel scroll yw-stock-table-scroll"/);
   assert.doesNotMatch(html,/data-yw-group-link/);
  }finally{db.close();}
 });

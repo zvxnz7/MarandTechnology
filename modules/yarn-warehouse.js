@@ -327,7 +327,7 @@ function handle(ctx){
  const table=(headers,rows)=>{
   const sortKeys={'Przędza':'yarn','Dostawca':'supplier','LOT':'lot','Data':'date'};
   const stockTable=headers[0]==='Przędza'&&headers[1]==='Dostawca';
-  return `<div class="panel scroll"><table class="listing compact yw-list"><thead><tr>${headers.map(h=>stockTable&&sortKeys[h]?`<th scope="col" aria-sort="none"><button type="button" class="yw-stock-sort" data-yw-sort="${sortKeys[h]}">${esc(h)} <span aria-hidden="true">↕</span></button></th>`:`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}">Brak wpisów</td></tr>`}</tbody></table></div>`;
+  return `<div class="panel scroll${stockTable?' yw-stock-table-scroll':''}"><table class="listing compact yw-list"><thead><tr>${headers.map(h=>stockTable&&sortKeys[h]?`<th scope="col" aria-sort="none"><button type="button" class="yw-stock-sort" data-yw-sort="${sortKeys[h]}">${esc(h)} <span aria-hidden="true">↕</span></button></th>`:`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}">Brak wpisów</td></tr>`}</tbody></table></div>`;
  };
  const tr=values=>`<tr>${values.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
  let content='';
