@@ -4,6 +4,7 @@ const panel=document.querySelector('[data-stock-workbook]');if(!panel)return;
 const file=panel.querySelector('[data-workbook-file]'),preview=panel.querySelector('[data-workbook-preview]'),
  apply=panel.querySelector('[data-workbook-apply]'),result=panel.querySelector('[data-workbook-result]'),
  csrf=panel.querySelector('[data-workbook-csrf]').value;
+const moves=panel.dataset.workbookTarget==='moves';
 let verifiedFile=null,busy=false;
 function read(selected){
  return new Promise((resolve,reject)=>{
@@ -14,13 +15,14 @@ function read(selected){
 function show(data){
  result.replaceChildren();
  const p=document.createElement('p'),c=data.counts||{};
- p.textContent=data.applied
-  ?'Dodano partii: '+data.added+' · Do sprawdzenia: '+(c['do sprawdzenia']||0)
-  :'Do dodania: '+(c['do dodania']||0)+' · Istniejące: '+(c.istnieje||0)+' · Do sprawdzenia: '+(c['do sprawdzenia']||0);
+ p.textContent=(data.applied
+  ?(moves?'Dodano rekordów: ':'Dodano partii: ')+data.added+' · Do sprawdzenia: '+(c['do sprawdzenia']||0)
+  :'Do dodania: '+(c['do dodania']||0)+' · Istniejące: '+(c.istnieje||0)+' · Do sprawdzenia: '+(c['do sprawdzenia']||0))+
+  (moves?' · Pominięte niepełne wiersze: '+(data.skipped||0):'');
  result.append(p);
  if(data.applied||!c['do dodania']){
-  const link=document.createElement('a');link.className='button';link.href='/magazyn-przedzy?tab=stock&owner=all';
-  link.textContent='Pokaż stany wszystkich właścicieli';result.append(link);
+  const link=document.createElement('a');link.className='button';link.href=moves?'/magazyn-przedzy?tab=moves':'/magazyn-przedzy?tab=stock&owner=all';
+  link.textContent=moves?'Pokaż wydania':'Pokaż stany wszystkich właścicieli';result.append(link);
  }
  if(!data.applied&&data.entries?.length){
   const list=document.createElement('ul');
@@ -39,7 +41,7 @@ async function run(commit){
  busy=true;preview.disabled=true;apply.disabled=true;file.disabled=true;
  try{
   result.textContent='Sprawdzanie arkusza…';
-  const response=await fetch('/magazyn-przedzy/stock-workbook',{method:'POST',headers:{'content-type':'application/json'},
+  const response=await fetch(panel.dataset.workbookEndpoint||'/magazyn-przedzy/stock-workbook',{method:'POST',headers:{'content-type':'application/json'},
    body:JSON.stringify({csrf,file_base64:await read(selected),apply:commit?'1':''})});
   const data=await response.json().catch(()=>{throw Error('Serwer nie zapisał zmian. Odśwież stronę i sprawdź sesję.');});
   if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać arkusza.');

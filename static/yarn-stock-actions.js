@@ -39,7 +39,8 @@ if(issueDialog){
    const title=document.createElement('strong');title.textContent=s.yarn;
    const detail=document.createElement('span');detail.textContent=[s.owner,s.supplier,s.lot?'LOT '+s.lot:'Bez LOT',s.size,s.location].filter(Boolean).join(' · ');
    const amount=document.createElement('span');amount.className='yw-issue-lot-amount';
-   amount.textContent=s.available_qty+' szt. · '+number(s.available_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg';
+   const unit=number(s.available_kg)/number(s.available_qty);
+   amount.textContent=s.available_qty+' szt. · '+number(s.available_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg · '+unit.toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg/szt.';
    button.append(title,detail,amount);button.addEventListener('click',()=>selectParty(s.id));lots.append(button);
   }
   if(!matches.length){const empty=document.createElement('p');empty.textContent='Brak partii pasujących do wyszukiwania.';lots.append(empty);}

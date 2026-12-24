@@ -61,10 +61,13 @@ test('PDF zamówienia ma poprawną strukturę',()=>{
 });
 test('widoki modułu renderują się',()=>{
  const db=new DatabaseSync(':memory:');try{fixture(db);
- for(const tab of ['stock','orders','deliveries','moves','history','nok']){
+ for(const tab of ['stock','orders','deliveries','moves','nok']){
   let html='';const handled=Y.handle({db,req:{method:'GET',session:{csrf:'test'},user:{id:1,role:'admin'}},res:{},p:'/magazyn-przedzy',url:new URL('http://localhost/magazyn-przedzy?tab='+tab),send:(a,b,c,body)=>{html=body;},getFlashes:()=>[]});
   assert.equal(handled,true);assert.match(html,/class="eyebrow">MAGAZYN PRZĘDZY/);assert.match(html,/data-yarn-nok-bubble/);if(tab==="orders")assert.match(html,/<h1>Zamówienia przędzy<\/h1>/);
  }
+ let target='';assert.equal(Y.handle({db,req:{method:'GET',session:{csrf:'test'},user:{id:1,role:'admin'}},res:{},
+  p:'/magazyn-przedzy',url:new URL('http://localhost/magazyn-przedzy?tab=history'),redirect:(req,res,url)=>{target=url;}}),true);
+ assert.equal(target,'/magazyn-przedzy?tab=stock');
  }finally{db.close();}
 });
 

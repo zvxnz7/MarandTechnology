@@ -864,7 +864,7 @@ async function handle(req, res) {
       }
     }
     if (req.method === 'POST' && !p.startsWith('/static/')) {
-      if(p==='/magazyn-przedzy/stock-workbook'){
+      if(p==='/magazyn-przedzy/stock-workbook'||p==='/magazyn-przedzy/moves-workbook'){
         if(!req.user||req.user.role!=='admin')fail(403,'Import jest dostępny dla administratora.');
         try{form=JSON.parse((await readImportBody(req)).toString('utf8'));}catch(e){if(e.status)throw e;fail(400,'Nieprawidłowe dane importu.');}
       }else form = await readBody(req);
