@@ -14,15 +14,24 @@ function editButton(s,deliveryId,entry={}){return button('edit','Edytuj dostawę
 function dialogs(base,csrf,today,suggestions={}){
  const field=(label,name,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
  const head=title=>'<div class="yw-dialog-head" data-dialog-drag-handle><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>'+title+'</h2></div><button type="button" data-stock-close aria-label="Zamknij">×</button></div>';
- const start=action=>'<form method="post" action="'+base+'/'+action+'"><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="id"><input type="hidden" name="stock_id"><input type="hidden" name="delivery_id">';
+ const start=action=>'<form method="post" action="'+base+'/'+action+'"><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="id">'+(action==='move'?'':'<input type="hidden" name="stock_id">')+'<input type="hidden" name="delivery_id">';
  const end=label=>'<div class="yw-dialog-actions"><button type="button" data-stock-close>Anuluj</button><button class="primary">'+label+'</button></div></form></dialog>';
  const input=(name,label,type='text',extra='')=>'<input name="'+name+'" type="'+type+'" aria-label="'+esc(label)+'" '+extra+'>';
  const row=(label,control,extra='')=>'<tr '+extra+'><th scope="row">'+esc(label)+'</th><td>'+control+'</td></tr>';
  const list=(id,values)=>'<datalist id="'+id+'">'+(values||[]).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>';
  return '<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-stock-actions.js"></script>'+
- '<dialog class="form-dialog yw-small-dialog" data-stock-dialog="send">'+head('Wydanie przędzy')+start('move')+
- '<input type="hidden" name="type" value="wydanie"><p data-stock-description></p><label>Rodzaj wydania<select name="purpose"><option value="Snucie">Snucie</option><option value="Osnowy">Na maszynę</option></select></label>'+
- field('Ilość','qty','number','min="1" step="1" required')+field('Rzeczywista masa [kg]','kg','number','min="0.001" step="any" required')+field('Data','date','date','value="'+esc(today)+'" required')+field('Przeznaczenie','destination')+field('Uwagi','note')+end('Wydaj')+
+ '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-stock-dialog="send">'+head('Wydanie do snucia / na maszynę')+start('move')+
+ '<input type="hidden" name="type" value="wydanie"><textarea hidden data-issue-stock-data>'+esc(JSON.stringify((suggestions.stock||[]).map(s=>data(s))))+'</textarea>'+
+ '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th>Dane wydania</th></tr></thead><tbody>'+
+ row('Właściciel','<select name="owner_filter" aria-label="Właściciel"></select>')+
+ row('Partia / dostawca','<select name="stock_id" aria-label="Partia / dostawca" required></select>')+
+ row('Dostępny stan','<output data-issue-available>—</output>')+
+ row('Rodzaj wydania','<select name="purpose" aria-label="Rodzaj wydania"><option value="Snucie">Snucie</option><option value="Osnowy">Na maszynę</option></select>')+
+ row('Ilość',input('qty','Ilość','number','min="1" step="1" required'))+
+ row('Rzeczywista masa [kg]',input('kg','Rzeczywista masa [kg]','number','min="0.001" step="any" required'))+
+ row('Data',input('date','Data','date','value="'+esc(today)+'" required'))+
+ row('Przeznaczenie',input('destination','Przeznaczenie'))+row('Uwagi','<textarea name="note" aria-label="Uwagi" rows="2"></textarea>')+
+ '</tbody></table>'+end('Wydaj')+
  '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-stock-dialog="edit">'+head('Korekta dostawy')+start('edit-stock')+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th>Dane dostawy</th></tr></thead><tbody>'+
  row('Dostawca',input('supplier','Dostawca','text','list="yw-edit-suppliers" autocomplete="off"'))+

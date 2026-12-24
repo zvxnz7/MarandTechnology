@@ -311,7 +311,7 @@ function handle(ctx){
    db.prepare("UPDATE yw_deliveries SET review='Potwierdzona',review_by=?,review_at=? WHERE id=?").run(user,new Date().toISOString(),Number(form.id));
    return redirect(req,res,base+'?tab=deliveries','Potwierdzono dostawę.'),true;
   }else fail(404,'Nie znaleziono operacji.');
-  return redirect(req,res,base+(p.endsWith('/receive')?(form.return_tab==='deliveries'?'?tab=deliveries':'?tab=stock'):p.endsWith('/edit-stock')?'?tab=deliveries':'?tab=moves'),'Zapisano zmianę.'),true;
+  return redirect(req,res,base+(p.endsWith('/receive')?(form.return_tab==='deliveries'?'?tab=deliveries':form.return_tab==='moves'?'?tab=moves':'?tab=stock'):p.endsWith('/edit-stock')?'?tab=deliveries':'?tab=moves'),'Zapisano zmianę.'),true;
  }
  if(req.method==='GET'&&p===base+'/nok-count'){
   send(req,res,200,JSON.stringify({count:Nok.count(db,req.user)}),'application/json; charset=utf-8');return true;
@@ -364,10 +364,8 @@ function handle(ctx){
   }else content=Orders.render(db,orders,base,csrf,req.user);
  }else if(tab==='moves'){
   const moves=db.prepare('SELECT m.*,s.data FROM yw_moves m JOIN yw_stock s ON s.id=m.stock_id ORDER BY m.date DESC,m.id DESC').all();
-  content=`<details class="panel padded"><summary>Wydanie do snucia / na maszynę</summary>${post('move','<input type="hidden" name="type" value="wydanie">'+select('Właściciel','owner_filter',ownerNames.map(x=>[x,x]),'Marand')+ `<label>Partia / dostawca<select name="stock_id" data-yw-parties>${available.map(s=>`<option value="${s.id}" data-owner="${esc(s.owner)}" data-kind="${esc(s.kind)}" data-qty="${s.available_qty}" data-kg="${s.available_kg}" ${s.owner==='Marand'?'':'hidden disabled'}>${esc([s.supplier,s.yarn,s.lot,s.size,s.meters?s.meters+' m':'',s.available_qty+' szt.',s.location].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>`+field('Sztuki','qty','','number','min="1"')+field('Rzeczywiste kg','kg','','number','step="any" min="0"')+field('Data','date',today(),'date')+select('Rodzaj wydania','purpose',[['Snucie','Snucie'],['Osnowy','Osnowy na maszynę']])+field('Przeznaczenie','destination')+field('Uwagi','note'),'Wydaj')}</details>
-  <details class="panel padded"><summary>Cofnij ze snowalni do magazynu</summary><p>Przyjmij przędzę ponownie. LOT może pozostać pusty.</p><a class="button" href="${base}?tab=stock&amp;return=1">Cofnij ze snowalni do magazynu</a></details>`
+  content=`<div class="yw-order-toolbar yw-issue-toolbar"><button type="button" class="primary" data-yw-open-issue>+ Wydanie do snucia / na maszynę</button><button type="button" class="button" data-open-receipt>Cofnij ze snowalni do magazynu</button></div>`
    +table(['Data','Przędza','Właściciel','LOT','Typ','Szt.','Kg','Przeznaczenie','Uwagi',''],moves.map(m=>{const s=JSON.parse(m.data);return `<tr>${[m.date,s.yarn,s.owner,s.lot,m.type+' · '+(m.purpose||'Snucie'),m.qty,fmt(m.kg),m.destination,m.note].map((v,i)=>`<td>${i===2?Owners.badge(v):esc(v)}</td>`).join('')}<td>${m.cancelled?'Anulowane':post('cancel-move',`<input type="hidden" name="id" value="${m.id}">`,'Anuluj')+`<details><summary>Popraw</summary>${post('edit-move',`<input type="hidden" name="id" value="${m.id}">`+field('Sztuki','qty',m.qty,'number','min="1"')+field('Kg','kg',m.kg,'number','step="any"')+field('Data','date',m.date,'date')+field('Przeznaczenie','destination',m.destination)+field('Uwagi','note',m.note),'Zapisz')}</details>`}</td></tr>`;}));
-  content+=`<details class="panel padded"><summary>Wydanie tarczówek na maszynę</summary><p>Wybierz partię w formularzu wydania i wpisz przeznaczenie ręcznie.</p></details>`;
  }else if(tab==='deliveries'){
   content=DeliveriesView.render({db,base,all,table,post,esc,fmt,Colors,StockActions});
  }else if(tab==='settings'){
@@ -378,11 +376,11 @@ function handle(ctx){
   content=`<div class="yw-tabs">${['Snucie','Osnowy','Kopia arkusza Poliamid','Kopia arkusza Poliester','Arkusz3','Powtórzone numery zamówień'].map(s=>`<a class="button" href="${base}?tab=history&amp;section=${encodeURIComponent(s)}">${esc(s)}</a>`).join('')}</div>`
   +table(['Wiersz źródłowy / dane'],db.prepare('SELECT data FROM yw_history WHERE section=? ORDER BY id DESC').all(section).map(h=>tr([Object.values(JSON.parse(h.data)).join(' · ')])));
  }
- if(['stock','deliveries'].includes(tab))content+=StockActions.dialogs(base,csrf,today(),{
+ if(['stock','deliveries','moves'].includes(tab))content+=StockActions.dialogs(base,csrf,today(),{
   suppliers:db.prepare('SELECT name FROM yw_suppliers WHERE active=1 ORDER BY name').all().map(s=>s.name),
-  yarns:Orders.yarnCatalog(db).map(y=>y.label),owners:ownerNames
+  yarns:Orders.yarnCatalog(db).map(y=>y.label),owners:ownerNames,stock:available
  });
- if(['stock','orders','deliveries'].includes(tab))content+=ReceiptDialog.render(db,base,csrf,orders,today(),{tab,order:url.searchParams.get('order'),open:url.searchParams.has('return')||url.searchParams.has('order'),owner:url.searchParams.get('owner')||'Marand',owners:ownerNames});
+ if(['stock','orders','deliveries','moves'].includes(tab))content+=ReceiptDialog.render(db,base,csrf,orders,today(),{tab,order:url.searchParams.get('order'),open:url.searchParams.has('return')||url.searchParams.has('order'),owner:url.searchParams.get('owner')||'Marand',owners:ownerNames});
  send(req,res,200,V.layout({title:'Magazyn przędzy',user:req.user,csrf,flashes:ctx.getFlashes(req),body:`<script defer src="/static/yarn-import.js"></script><style>[data-yw-row][hidden]{display:none!important}.yw-module .yw-list{width:100%;border-collapse:collapse;text-align:left}.yw-module .yw-list th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#747a80;background:#fafbfc;font-weight:600;padding:12px;border:0;border-bottom:1px solid var(--line)}.yw-module .yw-list td{padding:12px;font-size:13px;vertical-align:top;border:0;border-bottom:1px solid #eee;max-width:260px;overflow-wrap:anywhere}.yw-module .yw-list tr:last-child td{border-bottom:0}.yw-tabs,.yw-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}.yw-form label{display:flex;flex-direction:column;gap:4px}.yw-form input,.yw-form select{max-width:260px;padding:8px}.yw-tabs .button{margin:0}details.panel{margin:14px 0}details summary{cursor:pointer}</style><div class="yw-module">${nav}<div class="pagehead"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h1>${esc(({stock:"Stany przędzy",orders:"Zamówienia przędzy",deliveries:"Dostawy przędzy",moves:"Wydania przędzy",nok:"Zgłoszenia NOK",history:"Archiwum",settings:"Ustawienia magazynu przędzy"})[tab]||"Stany przędzy")}</h1></div></div>${req.user.role==='admin'&&!all.length&&!orders.length?`<details class="panel padded"><summary>Import danych początkowych</summary><p>Wybierz przygotowany plik JSON magazynu przędzy.</p><form method="post" action="${base}/import" class="yw-form"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="file" accept=".json,application/json" data-yarn-import><textarea name="seed" hidden required></textarea><button class="button">Importuj</button></form></details>`:''}${content}</div>`}));return true;
 }
 module.exports={init,importSeed,handle,stocks,move,receive};

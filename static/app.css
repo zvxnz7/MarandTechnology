@@ -1136,6 +1136,7 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 .yw-stock-sort:hover,.yw-stock-sort:focus-visible{color:#174c77}
 .yw-delivery-edit{padding:5px 9px;font-size:12px;gap:5px}
 .yw-delivery-edit svg{width:15px;height:15px}
+.yw-issue-toolbar{gap:10px;flex-wrap:wrap}
 [data-delivery-only][hidden]{display:none!important}
 [data-edit-beam][hidden]{display:none!important}
 .yw-module .yw-stock-table-scroll{max-height:clamp(280px,72vh,900px);overflow:auto}
