@@ -12,17 +12,32 @@ const filter=document.querySelector('[data-yw-filter]');
 if(filter){
  const rows=[...document.querySelectorAll('[data-yw-row]')];
  const totals=document.querySelector('[data-yw-totals]');
- const sortButton=document.querySelector('[data-yw-sort-yarn]');
- if(sortButton&&rows.length){
-  const heading=sortButton.closest('th'),body=rows[0].parentElement;
-  const collator=new Intl.Collator('pl',{numeric:true,sensitivity:'base'});
-  sortButton.addEventListener('click',()=>{
+ const sortButtons=[...document.querySelectorAll('[data-yw-sort]')];
+ const collator=new Intl.Collator('pl',{numeric:true,sensitivity:'base'});
+ function dateKey(value){
+  const s=String(value||'').trim(),iso=s.match(/^(\d{4})-(\d{2})-(\d{2})/),local=s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$/);
+  if(!iso&&!local)return null;
+  const year=iso?Number(iso[1]):Number(local[3])+(local[3].length===2?(Number(local[3])>=70?1900:2000):0);
+  const month=Number(iso?iso[2]:local[2]),day=Number(iso?iso[3]:local[1]);
+  const date=new Date(Date.UTC(year,month-1,day));
+  return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day?date.getTime():null;
+ }
+ if(rows.length){
+  const body=rows[0].parentElement;
+  sortButtons.forEach(button=>button.addEventListener('click',()=>{
+   const heading=button.closest('th'),key=button.dataset.ywSort;
    const ascending=heading.getAttribute('aria-sort')!=='ascending';
-   heading.setAttribute('aria-sort',ascending?'ascending':'descending');
-   sortButton.querySelector('span').textContent=ascending?'↑':'↓';
-   rows.slice().sort((a,b)=>(ascending?1:-1)*collator.compare(a.dataset.yarn,b.dataset.yarn))
-    .forEach(row=>body.appendChild(row));
-  });
+   for(const other of sortButtons){
+    other.closest('th').setAttribute('aria-sort',other===button?(ascending?'ascending':'descending'):'none');
+    other.querySelector('span').textContent=other===button?(ascending?'↑':'↓'):'↕';
+   }
+   rows.slice().sort((a,b)=>{
+    const av=key==='date'?dateKey(a.dataset.date):String(a.dataset[key]||'').trim()||null;
+    const bv=key==='date'?dateKey(b.dataset.date):String(b.dataset[key]||'').trim()||null;
+    if(av===null||bv===null)return av===bv?0:av===null?1:-1;
+    return (ascending?1:-1)*(key==='date'?av-bv:collator.compare(av,bv));
+   }).forEach(row=>body.appendChild(row));
+  }));
  }
  const norm=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').trim();
  const fmt=n=>n.toLocaleString('pl-PL',{maximumFractionDigits:3});
