@@ -66,6 +66,7 @@ function row(data={}){
  let edited=['packages','unitKg','kg'].filter(k=>get(k).value!=='').slice(0,2);
  function updateKind(){
   const cone=get('kind').value==='kopsy';
+  el.classList.toggle('is-beam',!cone);
   el.querySelectorAll('[data-beam-field]').forEach(x=>{x.hidden=cone;x.querySelectorAll('input,select').forEach(i=>i.disabled=cone);});
   el.querySelectorAll('[data-cone-field]').forEach(x=>{x.hidden=!cone;x.querySelectorAll('input,select').forEach(i=>i.disabled=!cone);});
   get('packages').required=!cone;
