@@ -32,6 +32,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date());
 const error=m=>{throw Object.assign(new Error(m),{status:400});};
 const number=v=>Number(String(v??'').replace(',','.'));
+const roundMass=v=>Math.round((v+Number.EPSILON)*10)/10;
 const fmt=v=>Number(v||0).toLocaleString('pl-PL',{maximumFractionDigits:3});
 function stockDateLabel(value){
  const s=String(value||'').trim(),iso=s.match(/^(\d{4})-(\d{2})-(\d{2})/),local=s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$/);
@@ -130,11 +131,14 @@ function recalculateOrder(db,id,user){
   }
 }
 function move(db,f,user){
- const id=Number(f.stock_id),type=String(f.type),qty=number(f.qty),kg=number(f.kg);
+ const id=Number(f.stock_id),type=String(f.type),qty=number(f.qty);let kg=number(f.kg);
  if(!['wydanie','zwrot'].includes(type)||!Number.isInteger(qty)||qty<=0||!Number.isFinite(kg)||kg<=0)error('Podaj poprawną liczbę sztuk i wagę.');
+ if(type==='wydanie')kg=roundMass(kg);
+ if(kg<=0)error('Podaj poprawną wagę.');
  db.exec('BEGIN IMMEDIATE');
  try{
   const s=stocks(db).find(x=>x.id===id);if(!s)error('Nie znaleziono partii.');
+  if(type==='wydanie'&&qty===s.available_qty&&kg===roundMass(s.available_kg))kg=s.available_kg;
   if(type==='wydanie'&&(qty>s.available_qty||kg>s.available_kg+0.001))error('Wydanie przekracza dostępny stan.');
   if(type==='wydanie'&&qty===s.available_qty&&Math.abs(kg-s.available_kg)>0.001)error('Przy wydaniu całej partii sprawdź wagę pozostałego stanu.');
   const result=db.prepare('INSERT INTO yw_moves(stock_id,type,qty,kg,date,destination,note,user_id,purpose) VALUES(?,?,?,?,?,?,?,?,?)').run(id,type,qty,kg,f.date||today(),String(f.destination||''),String(f.note||''),user,f.purpose==='Osnowy'?'Osnowy':'Snucie');

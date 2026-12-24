@@ -32,10 +32,11 @@ test('okno wydania pokazuje partie od razu i filtruje je podczas pisania',()=>{
  open.fire('click');assert.equal(lots.children.length,3);
  search.value='PES 167';search.fire('input');assert.equal(lots.children.length,1);
  lots.children[0].fire('click');assert.equal(fields.stock_id.value,'2');assert.equal(lots.children[0].attrs['aria-pressed'],'true');
- fields.qty.value='2';fields.qty.fire('input');assert.equal(fields.kg.value,'12');
- fields.qty.value='200';fields.qty.fire('change');assert.equal(fields.kg.value,'1200');
+ fields.qty.value='2';fields.qty.fire('input');assert.equal(fields.kg.value,'12.0');
+ fields.qty.value='200';fields.qty.fire('change');assert.equal(fields.kg.value,'1200.0');
  search.value='PA 22';search.fire('input');assert.equal(fields.stock_id.value,'');assert.equal(fields.qty.value,'');
  search.value='PA 44';search.fire('input');lots.children[0].fire('click');
- fields.qty.value='8';fields.qty.fire('input');assert.equal(fields.kg.value,'842');
+ fields.qty.value='8';fields.qty.fire('input');assert.equal(fields.kg.value,'842.0');
  fields.qty.value='10';fields.qty.fire('change');assert.equal(fields.kg.value,'1052.5');
+ fields.kg.value='1052.456';fields.kg.fire('change');assert.equal(fields.kg.value,'1052.5');
 });

@@ -7,6 +7,16 @@ function post(db,path,form){
  Y.handle({db,p:'/magazyn-przedzy/'+path,req:{method:'POST',session:{csrf:'x'},user:{id:1,role:'admin'}},
   res:{},form,redirect:()=>{},send:()=>{},fail:(n,m)=>{throw Error(m);}});
 }
+test('masa wydania jest zaokrąglana, a pełne wydanie zeruje stan',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);Y.receive(db,{yarn:'PA 22',kind:'beam',qty:4,kg:100.16,lot:'L1'},1);
+  const id=Y.stocks(db)[0].id;
+  Y.move(db,{type:'wydanie',stock_id:id,qty:1,kg:25.04},1);
+  assert.equal(db.prepare('SELECT kg FROM yw_moves').get().kg,25);
+  Y.move(db,{type:'wydanie',stock_id:id,qty:3,kg:75.2},1);
+  assert.ok(Math.abs(Y.stocks(db)[0].available_kg)<0.00001);
+ }finally{db.close();}
+});
 test('korekta stanu dotyczy dostępnej ilości po wydaniach',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);Y.receive(db,{yarn:'PES 22/1',supplier:'KSO',owner:'Marand',kind:'cone',qty:10,kg:60,lot:'L1'},1);

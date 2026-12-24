@@ -50,8 +50,10 @@ if(issueDialog){
  }
  function weight(){
   const s=selected(),count=number(qty.value),total=number(s?.available_kg),pieces=number(s?.available_qty);
-  kg.value=s&&count>0&&count<=pieces&&pieces>0?String(count===pieces?total:Math.round(count*total/pieces*1000)/1000):'';
+  kg.value=s&&count>0&&count<=pieces&&pieces>0?roundMass(count===pieces?total:count*total/pieces):'';
  }
+ function roundMass(value){return (Math.round((value+Number.EPSILON)*10)/10).toFixed(1);}
+ function formatMass(){if(kg.value!==''&&Number.isFinite(number(kg.value)))kg.value=roundMass(number(kg.value));}
  function open(id=''){
   form.reset();
   const owners=[...new Set(stock.map(s=>s.owner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
@@ -65,10 +67,12 @@ if(issueDialog){
  owner.addEventListener('change',()=>{parties();qty.value='';kg.value='';});
  search.addEventListener('input',()=>{search.setCustomValidity('');parties(party.value);});
  form.addEventListener('submit',e=>{
+  formatMass();
   if(!party.value){e.preventDefault();search.setCustomValidity('Wybierz partię z listy.');search.reportValidity();}
  });
  qty.addEventListener('input',weight);
  qty.addEventListener('change',weight);
+ kg.addEventListener('change',formatMass);
  el('purpose').addEventListener('change',weight);
  document.querySelectorAll('[data-yw-open-issue]').forEach(b=>b.addEventListener('click',()=>open()));
  issueDialog.openIssue=open;
