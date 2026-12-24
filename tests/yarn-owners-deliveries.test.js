@@ -10,7 +10,7 @@ test('kolory właścicieli są stałe, Baltex jest niebieski',()=>{
  assert.notEqual(Owners.color('Marand'),Owners.color('Baltex'));
  assert.equal(Owners.inLabel('WT Baltex 22'),'Baltex');
  assert.equal(Owners.inLabel('Baltexabc'),'');
- assert.match(Owners.badge('Baltex'),/--owner-hue:215/);
+ assert.match(Owners.badge('Baltex'),/yw-owner-logo--baltex/);
 });
 test('przyjęcie bez zamówienia nie tworzy NOK ani ceny',()=>{
  const db=new DatabaseSync(':memory:');try{

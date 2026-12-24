@@ -19,7 +19,8 @@ if(issueDialog){
  const selected=()=>stock.find(s=>String(s.id)===party.value);
  function showAvailable(){
   const s=selected();
-  available.textContent=s?[s.available_qty+' szt.',number(s.available_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg',s.location].filter(Boolean).join(' · '):'—';
+  const unit=s&&number(s.available_qty)>0?(number(s.available_kg)/number(s.available_qty)).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:3})+' kg/szt.':'';
+  available.textContent=s?[s.available_qty+' szt.',number(s.available_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg',unit,s.location].filter(Boolean).join(' · '):'—';
   qty.max=s?String(s.available_qty):'';kg.max=s?String(s.available_kg):'';
  }
  function selectParty(id){
@@ -49,7 +50,8 @@ if(issueDialog){
  }
  function weight(){
   const s=selected(),count=number(qty.value),total=number(s?.available_kg),pieces=number(s?.available_qty);
-  kg.value=s&&count>0&&count<=pieces&&(s.kind==='kopsy'||count===pieces)?String(count===pieces?total:Math.round(count*total/pieces*1000)/1000):'';
+  const cones=s&&['kopsy','cone','cones','container','kontenery'].some(k=>k===s.kind||k===s.package_kind);
+  kg.value=s&&count>0&&count<=pieces&&(cones||count===pieces)?String(count===pieces?total:Math.round(count*total/pieces*1000)/1000):'';
  }
  function open(id=''){
   form.reset();
@@ -67,6 +69,8 @@ if(issueDialog){
   if(!party.value){e.preventDefault();search.setCustomValidity('Wybierz partię z listy.');search.reportValidity();}
  });
  qty.addEventListener('input',weight);
+ qty.addEventListener('change',weight);
+ el('purpose').addEventListener('change',weight);
  document.querySelectorAll('[data-yw-open-issue]').forEach(b=>b.addEventListener('click',()=>open()));
  issueDialog.openIssue=open;
 }
@@ -92,11 +96,17 @@ document.querySelectorAll('[data-yw-stock-action]').forEach(button=>button.addEv
  const description=dialog.querySelector('[data-stock-description]');
  if(description)description.textContent=[s.yarn,s.supplier,s.owner,s.lot,s.size].filter(Boolean).join(' · ');
  if(action==='edit'){
+  const stockEdit=s.edit_scope==='stock';
+  el('edit_scope').value=stockEdit?'stock':'';
+  dialog.querySelector('h2').textContent=stockEdit?'Edytuj stan':'Korekta dostawy';
   const extra=dialog.querySelector('[data-delivery-only]');extra.hidden=!s.delivery_id;
   extra.querySelectorAll('input,select').forEach(x=>x.disabled=!s.delivery_id);
   for(const name of ['yarn','supplier','owner','lot','kind','qty','kg','date','location','threads','size','meters','note','wz','price_value','currency']){
    if(el(name))el(name).value=name==='date'?isoDate(s[name]):name==='kind'?(s.package_kind==='container'||['container','kontenery'].includes(s[name])?'container':['beam','beams','tarczówki'].includes(s[name])?'tarczówki':'kopsy'):s[name]??'';
   }
+  if(stockEdit){el('qty').value=s.available_qty;el('kg').value=s.available_kg;}
+  el('qty').closest('tr').querySelector('th').textContent=stockEdit?'Dostępna ilość':'Ilość';
+  el('kg').closest('tr').querySelector('th').textContent=stockEdit?'Dostępna masa [kg]':'Masa łączna [kg]';
   updateEdit();
  }
  dialog.showModal();

@@ -17,7 +17,7 @@ test('okno wydania pokazuje partie od razu i filtruje je podczas pisania',()=>{
   querySelector(){return this.children.find(c=>c.attrs['aria-pressed']==='true');}
   getBoundingClientRect(){return {top:0};}
  }
- const fields=Object.fromEntries(['owner_filter','stock_id','qty','kg'].map(k=>[k,new Element()]));
+ const fields=Object.fromEntries(['owner_filter','stock_id','qty','kg','purpose'].map(k=>[k,new Element()]));
  const form=new Element();form.elements={namedItem:k=>fields[k]};form.reset=()=>{};
  const search=new Element(),count=new Element(),lots=new Element(),available=new Element(),open=new Element(),dialog=new Element();
  const stock=[{id:1,yarn:'PA 22',owner:'Marand',lot:'A1',kind:'kopsy',available_qty:10,available_kg:50},
@@ -32,5 +32,6 @@ test('okno wydania pokazuje partie od razu i filtruje je podczas pisania',()=>{
  search.value='PES 167';search.fire('input');assert.equal(lots.children.length,1);
  lots.children[0].fire('click');assert.equal(fields.stock_id.value,'2');assert.equal(lots.children[0].attrs['aria-pressed'],'true');
  fields.qty.value='2';fields.qty.fire('input');assert.equal(fields.kg.value,'12');
+ fields.qty.value='200';fields.qty.fire('change');assert.equal(fields.kg.value,'1200');
  search.value='PA 22';search.fire('input');assert.equal(fields.stock_id.value,'');assert.equal(fields.qty.value,'');
 });

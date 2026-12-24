@@ -9,7 +9,7 @@ function button(action,label,data,caption=''){
  return '<button type="button" class="'+(caption?'button yw-delivery-edit':'yw-icon-button')+'" data-yw-stock-action="'+action+'" data-yw-stock="'+esc(JSON.stringify(data))+'" title="'+esc(label)+'" aria-label="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[action]+'</svg>'+esc(caption)+'</button>';
 }
 function data(s,deliveryId){return {id:s.id,delivery_id:deliveryId||'',yarn:s.yarn,supplier:s.supplier,owner:s.owner,lot:s.lot,kind:s.kind,package_kind:s.package_kind,qty:s.qty,kg:s.kg,available_qty:s.available_qty,available_kg:s.available_kg,threads:s.threads,size:s.size,meters:s.meters,date:s.date,location:s.location,note:s.note};}
-function stockButtons(s){return '<div class="yw-actions">'+button('send','Wyślij do snucia / na maszynę',data(s))+button('delete','Usuń ze stanu',data(s))+'</div>';}
+function stockButtons(s){return '<div class="yw-actions">'+button('send','Wyślij do snucia / na maszynę',data(s))+button('edit','Edytuj stan',{...data(s),edit_scope:'stock'})+button('delete','Usuń ze stanu',data(s))+'</div>';}
 function editButton(s,deliveryId,entry={}){return button('edit','Edytuj dostawę',{...data(s,deliveryId),wz:entry.wz,price_value:entry.price_value,currency:entry.currency},'Edytuj');}
 function dialogs(base,csrf,today,suggestions={}){
  const field=(label,name,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
@@ -34,6 +34,7 @@ function dialogs(base,csrf,today,suggestions={}){
  row('Przeznaczenie',input('destination','Przeznaczenie'))+row('Uwagi','<textarea name="note" aria-label="Uwagi" rows="2"></textarea>')+
  '</tbody></table>'+end('Wydaj')+
  '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-stock-dialog="edit">'+head('Korekta dostawy')+start('edit-stock')+
+ '<input type="hidden" name="edit_scope" value="">'+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th>Dane dostawy</th></tr></thead><tbody>'+
  row('Dostawca',input('supplier','Dostawca','text','list="yw-edit-suppliers" autocomplete="off"'))+
  row('Przędza',input('yarn','Przędza','text','list="yw-edit-yarns" required'))+

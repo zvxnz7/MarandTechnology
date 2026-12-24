@@ -21,6 +21,10 @@ test('import wydań zapisuje niezależne rekordy bez zmiany stanów i duplikató
   assert.equal(call('').counts['do dodania'],2);assert.equal(call('1').added,2);assert.equal(call('1').added,0);
   assert.equal(db.prepare('SELECT count(*) n FROM yw_moves WHERE stock_id IS NULL').get().n,2);
   assert.equal(Y.stocks(db)[0].available_qty,10);assert.equal(Y.stocks(db)[0].available_kg,60);
+  db.prepare("UPDATE yw_moves SET date='2026-12-24'").run();
+  let html='';Y.handle({db,p:'/magazyn-przedzy',req:{method:'GET',session:{csrf:'x'},user:{id:1,role:'admin'}},res:{},
+   url:new URL('http://localhost/magazyn-przedzy?tab=moves'),send:(a,b,c,body)=>html=body,getFlashes:()=>[]});
+  assert.match(html,/<td class="yw-date-cell">24\.12\.26<\/td>/);assert.doesNotMatch(html,/rekord z Excela/);
  }finally{db.close();}
 });
 test('wydania z Excela są dostępne w interfejsie tylko administratorowi',()=>{

@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const Owners=require('../modules/yarn-owners');
 test('MARAND ma małe logo, pozostali właściciele zachowują oznaczenia',()=>{
  assert.match(Owners.badge(' marand '),/<img[^>]*alt="MARAND"/);
- assert.match(Owners.badge('Baltex'),/yw-owner-badge/);
+ assert.match(Owners.badge('Baltex'),/<img[^>]*alt="Baltex"/);
 });
 test('nagłówek przesuwa okno i przy zamknięciu przywraca położenie',()=>{
  const source=fs.readFileSync(require.resolve('../static/app.js'),'utf8');
