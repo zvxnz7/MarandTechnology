@@ -1137,6 +1137,7 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 .yw-delivery-edit{padding:5px 9px;font-size:12px;gap:5px}
 .yw-delivery-edit svg{width:15px;height:15px}
 [data-delivery-only][hidden]{display:none!important}
+[data-edit-beam][hidden]{display:none!important}
 .yw-module .yw-stock-table-scroll{max-height:clamp(280px,72vh,900px);overflow:auto}
 .yw-module .yw-stock-table-scroll thead th{position:sticky;top:0;z-index:2;background:#fafbfc;box-shadow:inset 0 -1px 0 #d5dce3}
 @media print{.yw-module .yw-stock-table-scroll{max-height:none;overflow:visible}.yw-module .yw-stock-table-scroll thead th{position:static;box-shadow:none}}

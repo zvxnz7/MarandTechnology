@@ -3,8 +3,21 @@
 const dialogs=new Map([...document.querySelectorAll('[data-stock-dialog]')].map(d=>[d.dataset.stockDialog,d]));
 const number=v=>Number(String(v??'').replace(',','.'));
 function isoDate(v){
- const s=String(v||''),m=s.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/);
- return m?m[3]+'-'+m[2]+'-'+m[1]:s.slice(0,10);
+ const s=String(v||''),m=s.match(/^(\d{2})[./-](\d{2})[./-](\d{4}|\d{2})$/);
+ return m?((m[3].length===2?(Number(m[3])>=70?'19':'20'):'')+m[3])+'-'+m[2]+'-'+m[1]:s.slice(0,10);
+}
+const editDialog=dialogs.get('edit');
+function updateEdit(){
+ if(!editDialog)return;
+ const form=editDialog.querySelector('form'),el=n=>form.elements.namedItem(n);
+ const beam=el('kind').value==='tarczówki';
+ editDialog.querySelectorAll('[data-edit-beam]').forEach(row=>row.hidden=!beam);
+ const qty=number(el('qty').value),kg=number(el('kg').value);
+ editDialog.querySelector('[data-edit-unit]').textContent=qty>0&&kg>0?(kg/qty).toLocaleString('pl-PL',{maximumFractionDigits:4})+' kg':'—';
+}
+if(editDialog){
+ editDialog.addEventListener('input',updateEdit);
+ editDialog.addEventListener('change',updateEdit);
 }
 document.querySelectorAll('[data-yw-stock-action]').forEach(button=>button.addEventListener('click',()=>{
  const action=button.dataset.ywStockAction,dialog=dialogs.get(action),s=JSON.parse(button.dataset.ywStock);
@@ -20,6 +33,7 @@ document.querySelectorAll('[data-yw-stock-action]').forEach(button=>button.addEv
   for(const name of ['yarn','supplier','owner','lot','kind','qty','kg','date','location','threads','size','meters','note','wz','price_value','currency']){
    if(el(name))el(name).value=name==='date'?isoDate(s[name]):name==='kind'?(s.package_kind==='container'||['container','kontenery'].includes(s[name])?'container':['beam','beams','tarczówki'].includes(s[name])?'tarczówki':'kopsy'):s[name]??'';
   }
+  updateEdit();
  }
  if(action==='send'){
   const qty=el('qty'),kg=el('kg');

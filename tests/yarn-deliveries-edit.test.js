@@ -18,6 +18,10 @@ test('dostawy mają przyjęcie i edycję, korekta aktualizuje stan oraz zamówie
   let html='';Y.handle({db,p:'/magazyn-przedzy',req:{method:'GET',session:{csrf:'x'},user:{id:1,role:'admin'}},res:{},url:new URL('http://localhost/magazyn-przedzy?tab=deliveries'),send:(a,b,c,body)=>{html=body;},getFlashes:()=>[]});
   assert.match(html,/data-open-receipt/);assert.match(html,/data-yw-receipt-dialog/);
   assert.match(html,/aria-label="Edytuj dostawę"/);assert.match(html,/name="return_tab" value="deliveries"/);
+  assert.match(html,/data-stock-dialog="edit"/);assert.match(html,/data-edit-unit/);
+  assert.match(html,/<datalist id="yw-edit-suppliers"><option value="KSO"/);
+  assert.match(html,/<datalist id="yw-edit-yarns"><option value="PA 22f1/);
+  assert.match(html,/<datalist id="yw-edit-owners">[\s\S]*?Marand/);
   const target=post(db,'edit-stock',{id:entry.stock_id,delivery_id:delivery.id,yarn:'PA 22f1',supplier:'KSO',owner:'Marand',lot:'L1',kind:'tarczówki',qty:5,kg:500,wz:'WZ/1',price_value:'3,20',currency:'EUR'});
   assert.match(target,/tab=deliveries/);assert.equal(Y.stocks(db)[0].qty,5);
   assert.equal(db.prepare('SELECT status FROM yw_orders WHERE id=1').get().status,'partial');

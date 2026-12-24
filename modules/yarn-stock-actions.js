@@ -11,21 +11,36 @@ function button(action,label,data,caption=''){
 function data(s,deliveryId){return {id:s.id,delivery_id:deliveryId||'',yarn:s.yarn,supplier:s.supplier,owner:s.owner,lot:s.lot,kind:s.kind,package_kind:s.package_kind,qty:s.qty,kg:s.kg,available_qty:s.available_qty,available_kg:s.available_kg,threads:s.threads,size:s.size,meters:s.meters,date:s.date,location:s.location,note:s.note};}
 function stockButtons(s){return '<div class="yw-actions">'+button('send','Wyślij do snucia / na maszynę',data(s))+button('delete','Usuń ze stanu',data(s))+'</div>';}
 function editButton(s,deliveryId,entry={}){return button('edit','Edytuj dostawę',{...data(s,deliveryId),wz:entry.wz,price_value:entry.price_value,currency:entry.currency},'Edytuj');}
-function dialogs(base,csrf,today){
+function dialogs(base,csrf,today,suggestions={}){
  const field=(label,name,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
  const head=title=>'<div class="yw-dialog-head"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>'+title+'</h2></div><button type="button" data-stock-close aria-label="Zamknij">×</button></div>';
  const start=action=>'<form method="post" action="'+base+'/'+action+'"><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="id"><input type="hidden" name="stock_id"><input type="hidden" name="delivery_id">';
  const end=label=>'<div class="yw-dialog-actions"><button type="button" data-stock-close>Anuluj</button><button class="primary">'+label+'</button></div></form></dialog>';
+ const input=(name,label,type='text',extra='')=>'<input name="'+name+'" type="'+type+'" aria-label="'+esc(label)+'" '+extra+'>';
+ const row=(label,control,extra='')=>'<tr '+extra+'><th scope="row">'+esc(label)+'</th><td>'+control+'</td></tr>';
+ const list=(id,values)=>'<datalist id="'+id+'">'+(values||[]).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>';
  return '<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-stock-actions.js"></script>'+
  '<dialog class="form-dialog yw-small-dialog" data-stock-dialog="send">'+head('Wydanie przędzy')+start('move')+
  '<input type="hidden" name="type" value="wydanie"><p data-stock-description></p><label>Rodzaj wydania<select name="purpose"><option value="Snucie">Snucie</option><option value="Osnowy">Na maszynę</option></select></label>'+
  field('Ilość','qty','number','min="1" step="1" required')+field('Rzeczywista masa [kg]','kg','number','min="0.001" step="any" required')+field('Data','date','date','value="'+esc(today)+'" required')+field('Przeznaczenie','destination')+field('Uwagi','note')+end('Wydaj')+
- '<dialog class="form-dialog yw-small-dialog" data-stock-dialog="edit">'+head('Popraw przyjęcie')+start('edit-stock')+
- field('Przędza','yarn','text','required')+field('Dostawca','supplier')+field('Właściciel','owner')+field('LOT','lot')+
- '<label>Rodzaj<select name="kind"><option value="tarczówki">beam</option><option value="kopsy">cone</option><option value="container">container</option></select></label>'+
- field('Ilość','qty','number','min="1" step="1" required')+field('Masa [kg]','kg','number','min="0.001" step="any" required')+
- field('Data','date','date','required')+field('Miejsce','location')+field('Liczba nici','threads')+field('Rozmiar','size')+field('Metry','meters')+field('Uwagi','note')+
- '<div data-delivery-only hidden>'+field('WZ','wz')+field('Cena za 1 kg','price_value')+'<label>Waluta<select name="currency"><option value="">Wybierz</option><option>EUR</option><option>PLN</option><option>USD</option><option>GBP</option></select></label></div>'+end('Zapisz korektę')+
+ '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-stock-dialog="edit">'+head('Korekta dostawy')+start('edit-stock')+
+ '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th>Dane dostawy</th></tr></thead><tbody>'+
+ row('Dostawca',input('supplier','Dostawca','text','list="yw-edit-suppliers" autocomplete="off"'))+
+ row('Przędza',input('yarn','Przędza','text','list="yw-edit-yarns" required'))+
+ row('Właściciel',input('owner','Właściciel','text','list="yw-edit-owners"'))+
+ row('Rodzaj','<select name="kind" aria-label="Rodzaj"><option value="tarczówki">beam</option><option value="kopsy">cone</option><option value="container">container</option></select>')+
+ row('Ilość',input('qty','Ilość','number','min="1" step="1" required'))+
+ row('Masa łączna [kg]',input('kg','Masa łączna [kg]','number','min="0.001" step="any" required'))+
+ row('Waga jednej sztuki','<output data-edit-unit>—</output>')+
+ row('Rozmiar',input('size','Rozmiar','text','list="yw-edit-sizes"'),'data-edit-beam')+
+ row('Liczba nici',input('threads','Liczba nici'),'data-edit-beam')+
+ row('Liczba metrów',input('meters','Liczba metrów'),'data-edit-beam')+
+ '</tbody><tbody data-delivery-only hidden>'+row('WZ',input('wz','WZ'))+
+ row('Cena za 1 kg','<div class="yw-pair">'+input('price_value','Cena za 1 kg','text','inputmode="decimal"')+'<select name="currency" aria-label="Waluta"><option value="">Wybierz</option><option>EUR</option><option>PLN</option><option>USD</option><option>GBP</option></select></div>')+
+ '</tbody><tbody>'+row('LOT',input('lot','LOT'))+row('Miejsce magazynowe',input('location','Miejsce magazynowe'))+
+ row('Data przyjęcia',input('date','Data przyjęcia','date','required'))+
+ row('Uwagi','<textarea name="note" aria-label="Uwagi" rows="2"></textarea>')+'</tbody></table>'+
+ list('yw-edit-suppliers',suggestions.suppliers)+list('yw-edit-yarns',suggestions.yarns)+list('yw-edit-owners',suggestions.owners)+list('yw-edit-sizes',['21x21','30x21','21x42','30x42'])+end('Zapisz korektę')+
  '<dialog class="form-dialog yw-small-dialog" data-stock-dialog="delete">'+head('Usuń ze stanu')+start('delete-stock')+
  '<p data-stock-description></p><p>Partia zniknie ze stanów i dostaw. Powiązane zamówienie zostanie przeliczone. Historia pozostanie w bazie.</p><input type="hidden" name="confirm" value="1">'+end('Potwierdź usunięcie');
 }
