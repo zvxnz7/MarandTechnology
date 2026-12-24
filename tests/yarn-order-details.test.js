@@ -27,6 +27,12 @@ test('starszy kontener przy korekcie przechodzi na cone z informacją',()=>{
  assert.equal(o.schedule[0].kind,'kopsy');assert.equal(o.schedule[0].packages,null);
  assert.match(o.schedule[0].info,/kontener/);assert.match(o.schedule[0].info,/ASAP/);
 });
+test('container jest opcjonalną informacją dla cone',()=>{
+ const o=parse([{kind:'kopsy',packages:10,unitKg:2,container:'MSCU 1234567'}]);
+ assert.equal(o.schedule[0].container,'MSCU 1234567');
+ assert.equal(o.schedule[0].kg,20);
+ assert.equal(parse([{kind:'tarczówki',packages:2,container:'MSCU'}]).schedule[0].container,'');
+});
 test('zamówienie cone bez ilości może zakończyć się według masy',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);

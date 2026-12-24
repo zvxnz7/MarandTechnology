@@ -43,7 +43,7 @@ function create(o){
   header();let y=head(345),start=index;
   for(;index<schedule.length&&index-start<12;index++){
    const s=schedule[index],qty=s.legacy?legacyQuantity(s.legacy):[packageLabel(s.packages,s.kind),s.size,s.threads?s.threads+' nici':'',s.meters?s.meters+' m':'',s.unitKg==null?'':s.unitKg+' kg / cone',s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join('\n');
-   const info=[s.info,date(s.eta)].filter(Boolean).join('\n'),cells=[String(index+1),index===0?o.yarn:'',qty,index===0?(o.price||''):'',info];
+   const info=[s.container?'Container: '+s.container:'',s.info,date(s.eta)].filter(Boolean).join('\n'),cells=[String(index+1),index===0?o.yarn:'',qty,index===0?(o.price||''):'',info];
    const widths=[23,137,91,65,170],lines=cells.map((v,i)=>wrap(v,widths[i]-8,8.5)),h=Math.max(24,...lines.map(l=>l.length*10+5));
    if(y+h>700&&index>start)break;
    let x=64;lines.forEach((ls,i)=>{const offset=(h-((ls.length-1)*10+8.5))/2;ls.forEach((v,j)=>center(x,y+offset+j*10,widths[i],v,8.5,i>0));x+=widths[i];});ops+=`64 ${842-y-h} m 550 ${842-y-h} l S\n`;y+=h;

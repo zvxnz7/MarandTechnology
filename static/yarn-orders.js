@@ -53,11 +53,12 @@ function row(data={}){
   '<span data-beam-field>'+input('threads','Liczba nici','inputmode="numeric"')+'</span>'+
   '<span data-beam-field>'+input('meters','Liczba metrów','inputmode="numeric"')+'</span>'+
   '<span data-cone-field>'+input('unitKg','Waga cone [kg]','inputmode="decimal"')+'</span>'+
+  '<span data-cone-field>'+input('container','Container','maxlength="100" placeholder="Opcjonalnie"')+'</span>'+
   input('kg','Waga łączna [kg]','inputmode="decimal"')+
   input('eta','ETA','maxlength="100" placeholder="np. styczeń"')+input('info','Info','maxlength="400"')+'</div>';
  const get=k=>el.querySelector('[data-'+k+']');
  const legacyContainer=data.kind==='kontenery';
- for(const key of ['kind','packages','size','threads','meters','unitKg','kg','eta','info'])if(data[key]!==undefined&&data[key]!==null&&!legacyContainer) {
+ for(const key of ['kind','packages','size','threads','meters','unitKg','container','kg','eta','info'])if(data[key]!==undefined&&data[key]!==null&&!legacyContainer) {
   if(key==='size'&&data[key]&&![...get('size').options].some(o=>o.value===data[key]))get('size').append(new Option(data[key],data[key]));
   get(key).value=data[key];
  }
@@ -150,7 +151,7 @@ form.addEventListener('submit',e=>{
  if(submitting){e.preventDefault();return;}
  const yarn=form.elements.namedItem('yarn'),list=document.getElementById('yw-yarns');
  if(![...list.options].some(o=>yarnKey(o.value)===yarnKey(yarn.value))){e.preventDefault();yarn.setCustomValidity('Dodaj tę przędzę do kartoteki przyciskiem „+ Nowa przędza”.');yarn.reportValidity();return;}
- const rows=[...schedule.children].map(r=>Object.fromEntries(['kind','packages','size','threads','meters','unitKg','kg','eta','info'].map(k=>{
+ const rows=[...schedule.children].map(r=>Object.fromEntries(['kind','packages','size','threads','meters','unitKg','container','kg','eta','info'].map(k=>{
   const field=r.querySelector('[data-'+k+']');return [k,field.disabled?'':field.value];
  })));
  form.elements.namedItem('schedule').value=JSON.stringify(rows);

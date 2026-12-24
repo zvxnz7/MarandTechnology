@@ -172,7 +172,7 @@ function parseOrder(f){
  const optional=v=>clean(v)===''?null:num(v);
  schedule=schedule.slice(0,30).map(s=>{
   const kind=s.kind==='kopsy'?'kopsy':'tarczówki',legacyContainer=s.kind==='kontenery';
-  return {kind,packages:optional(s.packages),kg:optional(s.kg),unitKg:optional(s.unitKg),size:clean(s.size,80),threads:clean(s.threads,80),meters:clean(s.meters,80),eta:clean(s.eta,100),info:clean(s.info,400),
+  return {kind,packages:optional(s.packages),kg:optional(s.kg),unitKg:optional(s.unitKg),container:kind==='kopsy'?clean(s.container,100):'',size:clean(s.size,80),threads:clean(s.threads,80),meters:clean(s.meters,80),eta:clean(s.eta,100),info:clean(s.info,400),
    ...(legacyContainer?{kind:'kopsy',packages:null,info:[clean(s.info,400),'kontener'+(s.packages?' · '+s.packages+' szt.':'')].filter(Boolean).join(' · ').slice(0,400)}:{})};
  });
  if(!schedule.length||schedule.some(s=>
