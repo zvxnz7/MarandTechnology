@@ -1012,7 +1012,12 @@ async function handle(req, res) {
       return send(req,res,200,V.archivePage({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),records,projects,articles}));
     }
     if (Photos.handle(context) || res.writableEnded) return;
-    if (YarnWarehouse.handle(context) || res.writableEnded) return;
+    try {
+      if (YarnWarehouse.handle(context) || res.writableEnded) return;
+    } catch (error) {
+      if (error.status === 400 || error.status === 503) fail(error.status, error.message);
+      throw error;
+    }
     if (Warehouse.handle(context) || res.writableEnded) return;
     if (Finishing.handle(context) || res.writableEnded) return;
     if (await Production.handle(context) || res.writableEnded) return;

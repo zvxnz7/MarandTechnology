@@ -63,7 +63,7 @@ function row(data={}){
   if(key==='size'&&data[key]&&![...get('size').options].some(o=>o.value===data[key]))get('size').append(new Option(data[key],data[key]));
   get(key).value=data[key];
  }
- if(data.kind==='kopsy'&&data.containerQty)get('packages').value=data.containerQty+(Number(data.containerQty)===1?' container':' containers');
+ if(data.kind==='kopsy'&&data.containerQty)get('packages').value=data.containerLabel||data.containerQty+(Number(data.containerQty)===1?' container':' containers');
  if(legacyContainer){get('kind').value='kopsy';get('kg').value=data.kg??'';get('eta').value=data.eta||'';get('info').value=[data.info,'kontener'+(data.packages?' · '+data.packages+' szt.':'')].filter(Boolean).join(' · ');}
  let edited=['packages','unitKg','kg'].filter(k=>get(k).value!=='').slice(0,2);
  function updateKind(){

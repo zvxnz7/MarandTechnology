@@ -7,6 +7,7 @@ const Y=require('../modules/yarn-warehouse'),O=require('../modules/yarn-order-su
 const V=require('../views');
 const root=path.resolve(__dirname,'..'),chrome=process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const containerText="container 40'";
 async function main(){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-browser-')),db=new DatabaseSync(':memory:');
  Y.init(db,dir);O.addYarn(db,'PES 22f1');
@@ -41,18 +42,18 @@ async function main(){
   await call('Runtime.enable');for(let i=0;i<60;i++){if((await evaluate("document.readyState==='complete' && !!document.querySelector('[data-yw-new]')")).value)break;await sleep(100);}
   if(process.env.NEW_ORDER==='1'){
    await evaluate("document.querySelector('[data-yw-new]').click();const f=document.querySelector('[data-yw-order-form]');f.elements.supplier.value='KSO';f.elements.yarn.value='PES 22f1 dtex';f.elements.price_value.value='3,47';"+
-    (process.env.CONTAINER_ORDER==='1'?"const k=f.querySelector('[data-kind]');k.value='kopsy';k.dispatchEvent(new Event('change',{bubbles:true}));f.querySelector('[data-packages]').value='container';f.querySelector('[data-packages]').dispatchEvent(new Event('input',{bubbles:true}));f.querySelector('[data-kg]').value='120';":"f.querySelector('[data-packages]').value='9';")+"f.requestSubmit()");
+    (process.env.CONTAINER_ORDER==='1'?"const k=f.querySelector('[data-kind]');k.value='kopsy';k.dispatchEvent(new Event('change',{bubbles:true}));f.querySelector('[data-packages]').value="+JSON.stringify(containerText)+";f.querySelector('[data-packages]').dispatchEvent(new Event('input',{bubbles:true}));":"f.querySelector('[data-packages]').value='9';")+"f.requestSubmit()");
    if(process.env.FAIL_ORDER==='1'){
     for(let i=0;i<60;i++){if((await evaluate("!document.querySelector('[data-yw-save-error]').hidden")).value)break;await sleep(100);}
     const state=await evaluate("({open:document.querySelector('[data-yw-order-dialog]').open,qty:document.querySelector('[data-packages]').value,error:document.querySelector('[data-yw-save-error]').textContent})");
-    if(!state.value?.open||state.value.qty!=='container'||!state.value.error)throw Error('Failed save lost form data: '+JSON.stringify(state.value));
+    if(!state.value?.open||state.value.qty!==containerText||!state.value.error)throw Error('Failed save lost form data: '+JSON.stringify(state.value));
     await evaluate("document.querySelector('[data-yw-order-form]').requestSubmit()");
    }
    for(let i=0;i<60;i++){if(db.prepare('SELECT count(*) n FROM yw_orders').get().n&&((await evaluate("document.readyState==='complete' && !!document.querySelector('[data-yw-edit]')")).value))break;await sleep(100);}
    if(!db.prepare('SELECT count(*) n FROM yw_orders').get().n)throw Error('New order failed: '+JSON.stringify(errors));
    if(process.env.CONTAINER_ORDER==='1'){
     const saved=JSON.parse(db.prepare('SELECT data FROM yw_orders WHERE id=1').get().data);
-    if(saved.schedule[0].containerQty!==1)throw Error('Container quantity was not saved');
+    if(saved.schedule[0].containerQty!==1||saved.schedule[0].containerLabel!==containerText)throw Error('Container quantity was not saved');
    }
   }
   await evaluate("document.querySelector('[data-yw-edit]').click()");await sleep(200);
