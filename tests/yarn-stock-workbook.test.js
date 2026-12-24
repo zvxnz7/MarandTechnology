@@ -21,8 +21,8 @@ test('odczyt PES z nagłówkiem właściciela i bez podwójnego importu',()=>{
    return response;
   };
   assert.equal(call('').counts['do dodania'],1);assert.equal(Y.stocks(db).length,0);
-  assert.equal(call('1').counts['do dodania'],1);assert.equal(Y.stocks(db)[0].owner,'Kambra');
-  assert.equal(call('1').counts.istnieje,1);assert.equal(Y.stocks(db).length,1);
+  const saved=call('1');assert.equal(saved.added,1);assert.equal(Y.stocks(db)[0].owner,'Kambra');
+  const repeated=call('1');assert.equal(repeated.added,0);assert.equal(repeated.counts.istnieje,1);assert.equal(Y.stocks(db).length,1);
   db.prepare("UPDATE yw_stock SET archived_at='2026-01-01'").run();
   assert.equal(W.plan(db,rows)[0].status,'istnieje');
  }finally{db.close();}

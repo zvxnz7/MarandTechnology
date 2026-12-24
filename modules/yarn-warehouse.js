@@ -172,7 +172,7 @@ function handle(ctx){
     const encoded=String(form.file_base64||'');
     if(!encoded||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))error('Wybierz plik XLSX.');
     const rows=StockWorkbook.rowsFromWorkbook(Buffer.from(encoded,'base64'));
-    let entries;
+    let entries,added=0;
     if(form.apply==='1'){
      db.exec('BEGIN IMMEDIATE');
      try{
@@ -181,12 +181,13 @@ function handle(ctx){
        const s=entry.row,result=db.prepare('INSERT INTO yw_stock(data,qty,kg) VALUES(?,?,?)').run(JSON.stringify(s),s.qty,s.kg);
        Orders.addYarn(db,s.yarn,false);Orders.addSupplier(db,s);
        audit(db,'stock',Number(result.lastInsertRowid),'uzupełniono z arkusza', {source:s.source},user);
+       added++;
       }
       db.exec('COMMIT');
      }catch(e){db.exec('ROLLBACK');throw e;}
     }else entries=StockWorkbook.plan(db,rows);
     const counts=entries.reduce((a,e)=>(a[e.status]=(a[e.status]||0)+1,a),{});
-    send(req,res,200,JSON.stringify({ok:true,applied:form.apply==='1',counts,entries:entries.filter(e=>e.status!=='istnieje').map(e=>({source:e.row.source,yarn:e.row.yarn,owner:e.row.owner,lot:e.row.lot,qty:e.row.qty,kg:e.row.kg,status:e.status}))}),'application/json; charset=utf-8');
+    send(req,res,200,JSON.stringify({ok:true,applied:form.apply==='1',added,counts,entries:entries.filter(e=>e.status!=='istnieje').map(e=>({source:e.row.source,yarn:e.row.yarn,owner:e.row.owner,lot:e.row.lot,qty:e.row.qty,kg:e.row.kg,status:e.status}))}),'application/json; charset=utf-8');
    }catch(e){send(req,res,400,JSON.stringify({ok:false,error:e.message||'Nie udało się odczytać arkusza.'}),'application/json; charset=utf-8');}
    return true;
   }

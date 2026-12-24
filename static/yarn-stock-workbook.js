@@ -14,8 +14,14 @@ function read(selected){
 function show(data){
  result.replaceChildren();
  const p=document.createElement('p'),c=data.counts||{};
- p.textContent=(data.applied?'Zakończono. ':'')+'Do dodania: '+(c['do dodania']||0)+' · Istniejące: '+(c.istnieje||0)+' · Do sprawdzenia: '+(c['do sprawdzenia']||0);
+ p.textContent=data.applied
+  ?'Dodano partii: '+data.added+' · Do sprawdzenia: '+(c['do sprawdzenia']||0)
+  :'Do dodania: '+(c['do dodania']||0)+' · Istniejące: '+(c.istnieje||0)+' · Do sprawdzenia: '+(c['do sprawdzenia']||0);
  result.append(p);
+ if(data.applied||!c['do dodania']){
+  const link=document.createElement('a');link.className='button';link.href='/magazyn-przedzy?tab=stock&owner=all';
+  link.textContent='Pokaż stany wszystkich właścicieli';result.append(link);
+ }
  if(!data.applied&&data.entries?.length){
   const list=document.createElement('ul');
   for(const entry of data.entries){
@@ -35,12 +41,13 @@ async function run(commit){
   result.textContent='Sprawdzanie arkusza…';
   const response=await fetch('/magazyn-przedzy/stock-workbook',{method:'POST',headers:{'content-type':'application/json'},
    body:JSON.stringify({csrf,file_base64:await read(selected),apply:commit?'1':''})});
-  const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się sprawdzić arkusza.');
+  const data=await response.json().catch(()=>{throw Error('Serwer nie zapisał zmian. Odśwież stronę i sprawdź sesję.');});
+  if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać arkusza.');
   show(data);verifiedFile=commit?null:selected;apply.hidden=commit||!data.counts?.['do dodania'];
  }catch(e){result.textContent=e.message;verifiedFile=null;apply.hidden=true;}
  finally{busy=false;preview.disabled=false;apply.disabled=false;file.disabled=false;}
 }
 file.addEventListener('change',()=>{verifiedFile=null;apply.hidden=true;result.replaceChildren();});
 preview.addEventListener('click',()=>run(false));
-apply.addEventListener('click',()=>{if(window.confirm('Dodać brakujące partie ze sprawdzonego arkusza?'))run(true);});
+apply.addEventListener('click',()=>run(true));
 })();
