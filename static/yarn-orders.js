@@ -30,8 +30,9 @@ const norm=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\
 const yarnKey=v=>{const s=String(v||'').trim().replace(/\s+/g,' '),m=s.match(/^(pes|pa)\s*(\d+(?:[.,]\d+)?)\s*f\s*(\d+)\s*(?:dtex)?\s*(.*)$/i);return norm(m?`${m[1]} ${m[2].replace(',','.')}f${m[3]} dtex ${m[4]}`:s);};
 const number=v=>Number(String(v||'').replace(',','.'))||0;
 const saveButton=form.querySelector('[data-yw-save]'),saveLabel=saveButton.textContent;
+const saveError=form.querySelector('[data-yw-save-error]');
 let submitting=false,appliedSupplier='';
-function resetSubmission(){submitting=false;saveButton.disabled=false;saveButton.textContent=saveLabel;}
+function resetSubmission(){submitting=false;saveButton.disabled=false;saveButton.textContent=saveLabel;saveError.hidden=true;saveError.textContent='';}
 function newToken(){
  if(!globalThis.crypto?.getRandomValues)return;
  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
@@ -155,15 +156,29 @@ function fillSupplier(overwrite=true){
 form.elements.namedItem('supplier').addEventListener('input',()=>fillSupplier());
 form.elements.namedItem('supplier').addEventListener('change',()=>fillSupplier());
 form.elements.namedItem('yarn').addEventListener('input',e=>e.target.setCustomValidity(''));
-form.addEventListener('submit',e=>{
- if(submitting){e.preventDefault();return;}
+form.addEventListener('submit',async e=>{
+ e.preventDefault();if(submitting)return;
  const yarn=form.elements.namedItem('yarn'),list=document.getElementById('yw-yarns');
  if(![...list.options].some(o=>yarnKey(o.value)===yarnKey(yarn.value))){e.preventDefault();yarn.setCustomValidity('Dodaj tę przędzę do kartoteki przyciskiem „+ Nowa przędza”.');yarn.reportValidity();return;}
  const rows=[...schedule.children].map(r=>Object.fromEntries(['kind','packages','size','threads','meters','unitKg','container','kg','eta','info'].map(k=>{
   const field=r.querySelector('[data-'+k+']');return [k,field.disabled?'':field.value];
  })));
  form.elements.namedItem('schedule').value=JSON.stringify(rows);
- submitting=true;saveButton.disabled=true;saveButton.textContent='Zapisywanie…';
+ submitting=true;saveButton.disabled=true;saveButton.textContent='Zapisywanie…';saveError.hidden=true;
+ try{
+  const response=await fetch(form.action,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(new FormData(form))});
+  const target=new URL(response.url,location.href);
+  if(target.pathname==='/login')throw Error('Sesja wygasła. Zaloguj się ponownie w osobnej karcie. Dane zamówienia pozostają w oknie.');
+  if(!response.ok){
+   const page=new DOMParser().parseFromString(await response.text(),'text/html');
+   throw Error(page.querySelector('main .notice')?.textContent?.trim()||'Nie udało się zapisać zamówienia. Spróbuj ponownie.');
+  }
+  if(!response.redirected)throw Error('Serwer nie potwierdził zapisu. Sprawdź listę zamówień przed ponowną próbą.');
+  location.assign(target.href);
+ }catch(error){
+  resetSubmission();saveError.textContent=error.message==='Failed to fetch'?'Brak połączenia z serwerem. Dane pozostały w oknie. Sprawdź listę przed ponowną próbą.':error.message;
+  saveError.hidden=false;
+ }
 });
 dialog.querySelector('[data-yw-add-yarn]').addEventListener('click',()=>{
  yarnForm.reset();yarnForm.elements.namedItem('yarn').value=form.elements.namedItem('yarn').value;yarnDialog.querySelector('[data-yw-yarn-message]').textContent='';yarnDialog.showModal();

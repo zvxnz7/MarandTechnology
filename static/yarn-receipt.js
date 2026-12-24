@@ -4,6 +4,7 @@ const dialog=document.querySelector('[data-yw-receipt-dialog]');if(!dialog)retur
 const form=dialog.querySelector('[data-receipt-form]'),orders=JSON.parse(dialog.querySelector('[data-receipt-orders]').value);
 const el=name=>form.elements.namedItem(name),save=dialog.querySelector('[data-save-receipt]'),hint=dialog.querySelector('[data-check-result]');
 const nokBox=dialog.querySelector('[data-nok-box]'),nokButton=dialog.querySelector('[data-toggle-nok]');
+const yarnDialog=document.querySelector('[data-receipt-yarn-dialog]'),yarnForm=yarnDialog.querySelector('form');
 let timer,revision=0,submitting=false,autoNok=false;
 const number=v=>String(v??'').trim()===''?null:Number(String(v).replace(',','.'));
 const fmt=v=>Number.isFinite(v)?v.toLocaleString('pl-PL',{maximumFractionDigits:4}):'—';
@@ -108,6 +109,21 @@ document.querySelectorAll('[data-open-receipt]').forEach(b=>b.addEventListener('
 dialog.querySelectorAll('[data-close-receipt]').forEach(b=>b.addEventListener('click',()=>dialog.close()));
 el('order_id').addEventListener('change',fillOrder);
 el('owner').addEventListener('change',updateOwner);
+dialog.querySelector('[data-receipt-add-yarn]').addEventListener('click',()=>{
+ yarnForm.reset();yarnDialog.querySelector('[data-receipt-yarn-message]').textContent='';yarnDialog.showModal();
+});
+yarnDialog.querySelectorAll('[data-receipt-yarn-close]').forEach(b=>b.addEventListener('click',()=>yarnDialog.close()));
+yarnForm.addEventListener('submit',async e=>{
+ e.preventDefault();const button=yarnForm.querySelector('button.primary'),message=yarnDialog.querySelector('[data-receipt-yarn-message]');
+ if(button.disabled)return;button.disabled=true;
+ try{
+  const response=await fetch('/magazyn-przedzy/yarn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(new FormData(yarnForm))});
+  if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('Nie udało się dodać wzorca. Sprawdź nazwę i sesję.');
+  const item=await response.json(),select=el('yarn');
+  if(![...select.options].some(o=>o.value===item.label))select.add(new Option(item.label,item.label));
+  select.value=item.label;select.dispatchEvent(new Event('change',{bubbles:true}));yarnDialog.close();
+ }catch(error){message.textContent=error.message;}finally{button.disabled=false;}
+});
 nokButton.addEventListener('click',()=>setNok(nokBox.hidden));
 form.addEventListener('input',e=>{if(!['order_id','nok_comment','report_nok'].includes(e.target.name))refresh();});
 form.addEventListener('change',e=>{if(!['order_id','nok_comment','report_nok'].includes(e.target.name))refresh();});

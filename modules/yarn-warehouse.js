@@ -216,6 +216,9 @@ function handle(ctx){
   }
   if(p===base+'/receive'){
    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(form.submission_token||'')))fail(400,'Odśwież stronę i otwórz przyjęcie ponownie.');
+   const yarn=Orders.findYarn(db,form.yarn);
+   if(!yarn?.is_standard)fail(400,'Wybierz przędzę wzorcową lub dodaj ją do kartoteki.');
+   form.yarn=yarn.label;
    try{receive(db,form,user);}catch(e){if(e.status===400)fail(400,e.message);throw e;}
   }
   else if(p===base+'/edit-stock'){

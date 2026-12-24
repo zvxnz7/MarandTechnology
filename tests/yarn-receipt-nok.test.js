@@ -35,6 +35,15 @@ test('lista właścicieli nie powiela nazw domyślnych ani różniących się wi
  const sizes=html.match(/<select name="size">([\s\S]*?)<\/select>/)[1];
  assert.deepEqual([...sizes.matchAll(/<option value="([^"]*)"/g)].map(m=>m[1]),['','21x21','30x21','21x42','30x42']);
 });
+test('przyjęcie oferuje wyłącznie przędze wzorcowe i przycisk dodawania',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);Orders.addYarn(db,'PA wzorcowa');Orders.addYarn(db,'PA używana',false);
+  const html=require('../modules/yarn-receipt-dialog').render(db,'/magazyn-przedzy','test',[],'2026-12-23');
+  const options=html.match(/<select name="yarn" required>([\s\S]*?)<\/select>/)[1];
+  assert.match(options,/PA wzorcowa/);assert.doesNotMatch(options,/PA używana/);
+  assert.match(html,/data-receipt-add-yarn/);
+ }finally{db.close();}
+});
 test('różnica ceny tworzy jedno NOK dla zamawiającego, bez blokowania stanu',()=>{
  const db=new DatabaseSync(':memory:');try{
   db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT); INSERT INTO users VALUES(1,'Zamawiający'),(2,'Magazyn'),(3,'Inny')");

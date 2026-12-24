@@ -43,3 +43,4 @@
 .yw-schedule-fields label{display:flex;flex-direction:column;gap:4px;margin:0;min-width:0}
 .yw-schedule-fields input,.yw-schedule-fields select{box-sizing:border-box;display:block;width:100%;height:40px;margin:0}
 .yw-schedule-entry.is-beam .yw-schedule-fields label:has([data-info]){grid-column:span 2}
+[data-yw-save-error][hidden]{display:none!important}

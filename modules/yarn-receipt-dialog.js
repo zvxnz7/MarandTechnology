@@ -10,7 +10,9 @@ function render(db,base,csrf,orders,today,initial={}){
   const label=String(value||'').trim(),key=label.toLocaleLowerCase('pl');
   if(label&&!ownerKeys.has(key)){ownerKeys.add(key);ownerOptions.push(label);}
  }
- const open=orders.filter(o=>['open','partial'].includes(o.status)).map(o=>({id:o.id,number:o.number,yarn:o.yarn,supplier:o.supplier,owner:o.owner||o.buyerCompany||'',price_value:o.price_value??String(o.price||'').match(/\d+(?:[.,]\d+)?/)?.[0]??'',currency:o.currency||String(o.price||'').match(/EUR|PLN|USD|GBP/i)?.[0]?.toUpperCase()||'EUR',schedule:o.schedule||[],orderedKg:o.orderedKg,receivedQty:Orders.receivedQty(db,o.id),receivedKg:Orders.receivedKg(db,o.id)}));
+ const catalog=db?Orders.yarnCatalog(db).map(y=>y.label):[];
+ const standard=v=>{const y=db&&Orders.findYarn(db,v);return y?.is_standard?y.label:'';};
+ const open=orders.filter(o=>['open','partial'].includes(o.status)).map(o=>({id:o.id,number:o.number,yarn:standard(o.yarn),supplier:o.supplier,owner:o.owner||o.buyerCompany||'',price_value:o.price_value??String(o.price||'').match(/\d+(?:[.,]\d+)?/)?.[0]??'',currency:o.currency||String(o.price||'').match(/EUR|PLN|USD|GBP/i)?.[0]?.toUpperCase()||'EUR',schedule:o.schedule||[],orderedKg:o.orderedKg,receivedQty:Orders.receivedQty(db,o.id),receivedKg:Orders.receivedKg(db,o.id)}));
  const field=(label,name,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
  const select=(label,name,options)=>'<label>'+esc(label)+'<select name="'+name+'">'+options.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('')+'</select></label>';
  return '<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-receipt.js"></script>'+
@@ -22,7 +24,7 @@ function render(db,base,csrf,orders,today,initial={}){
  '<div data-new-owner hidden>'+field('Nowy właściciel','owner_new')+'</div></div>'+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th data-ordered-head>Zamówiono</th><th>Przyjęto</th></tr></thead><tbody>'+
  '<tr><th>Dostawca</th><td data-ordered="supplier">—</td><td>'+field('Dostawca','supplier')+'</td></tr>'+
- '<tr><th>Przędza</th><td data-ordered="yarn">—</td><td>'+field('Przędza','yarn','','text','required')+'</td></tr>'+
+ '<tr><th>Przędza</th><td data-ordered="yarn">—</td><td><div class="yw-yarn-choice"><label>Przędza<select name="yarn" required><option value="">Wybierz wzorzec</option>'+catalog.map(y=>'<option value="'+esc(y)+'">'+esc(y)+'</option>').join('')+'</select></label><button type="button" class="button" data-receipt-add-yarn>+ Dodaj</button></div></td></tr>'+
  '<tr><th>Rodzaj</th><td data-ordered="kind">—</td><td>'+select('Rodzaj','kind',[['beam','beams'],['cone','cones'],['container','containers']])+'</td></tr>'+
  '<tr data-container-row hidden><th>Liczba kontenerów</th><td data-ordered="containers">—</td><td>'+field('Liczba kontenerów','container_qty','','number','min="1" step="1"')+'</td></tr>'+
  '<tr><th data-qty-label>Liczba sztuk</th><td data-ordered="qty">—</td><td>'+field('Liczba sztuk','qty','','number','min="1" step="1" required')+'</td></tr>'+
@@ -36,6 +38,7 @@ function render(db,base,csrf,orders,today,initial={}){
  '<label>Uwagi<textarea name="note" rows="2"></textarea></label>'+
  '<label data-complete-order hidden><input type="checkbox" name="complete" value="1"> Całe zamówienie dostarczone</label>'+
  '<div class="yw-nok-box" data-nok-box hidden><label>Opis NOK<textarea name="nok_comment" rows="2" maxlength="3000"></textarea></label></div>'+
- '<div class="yw-dialog-actions"><button type="button" data-close-receipt>Anuluj</button><button type="button" data-toggle-nok aria-expanded="false">Zgłoś NOK</button><input type="hidden" name="report_nok" value="0"><button class="primary" data-save-receipt>Przyjmij dostawę</button></div></form></dialog>';
+ '<div class="yw-dialog-actions"><button type="button" data-close-receipt>Anuluj</button><button type="button" data-toggle-nok aria-expanded="false">Zgłoś NOK</button><input type="hidden" name="report_nok" value="0"><button class="primary" data-save-receipt>Przyjmij dostawę</button></div></form></dialog>'+
+ '<dialog class="form-dialog yw-small-dialog" data-receipt-yarn-dialog><div class="yw-dialog-head"><h2>Dodaj przędzę wzorcową</h2><button type="button" data-receipt-yarn-close aria-label="Zamknij">×</button></div><form data-receipt-yarn-form><input type="hidden" name="csrf" value="'+esc(csrf)+'">'+field('Nazwa przędzy','yarn','','text','required')+'<p data-receipt-yarn-message role="status"></p><div class="yw-dialog-actions"><button type="button" data-receipt-yarn-close>Anuluj</button><button class="primary">Dodaj do kartoteki</button></div></form></dialog>';
 }
 module.exports={render};
