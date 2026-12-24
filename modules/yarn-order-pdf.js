@@ -18,7 +18,7 @@ function create(o){
   ops='0.35 w 0 G 0 g\n';const lw=260,lh=lw*ih/iw;ops+=`q ${lw} 0 0 ${lh} 64 ${842-28-lh} cm /Logo Do Q\n`;
   rect(64,130,486,26,true);txt(68,132,'Zamówienie nr:',10,true);txt(68,144,'Purchase no:',9);center(205,136,140,o.number,10,true);center(430,136,120,'Data / Date: '+date(o.date),8,true);
   const boxes=[[64,'Zamawiający / Buyer',o.buyerCompany||'MARAND',[['Adres',o.buyerAddress],['Tel',o.buyerPhone],['E-mail',o.buyerEmail],['NIP',o.buyerTax]]],
-   [318,'Dostawca / Supplier',o.contact||o.supplier,[['Adres',o.address||o.supplier],['Tel',o.phone],['E-mail',o.email]]]];
+   [318,'Dostawca / Supplier',o.supplier,[['Kontakt',o.contact],['Adres',o.address],['Tel',o.phone],['E-mail',o.email]]]];
   for(const [x,title,name,lines] of boxes){rect(x,168,232,13,true);center(x,168,232,title,9,true);rect(x,181,232,13);center(x,182,232,name||'',9);rect(x,194,232,49);
    lines.forEach(([label,value],i)=>{txt(x+5,195+i*11,label+':',7.4);txt(x+47,195+i*11,String(value||'').slice(0,51),7.4);});
   }
@@ -42,7 +42,7 @@ function create(o){
  while(index<schedule.length){
   header();let y=head(345),start=index;
   for(;index<schedule.length&&index-start<12;index++){
-   const s=schedule[index],qty=s.legacy?legacyQuantity(s.legacy):[packageLabel(s.packages,s.kind),s.size,s.threads?s.threads+' nici':'',s.meters?s.meters+' m':'',s.unitKg==null?'':s.unitKg+' kg / cone',s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join('\n');
+   const s=schedule[index],qty=s.legacy?legacyQuantity(s.legacy):[s.containerQty?packageLabel(s.containerQty,'kontenery'):packageLabel(s.packages,s.kind),s.size,s.threads?s.threads+' nici':'',s.meters?s.meters+' m':'',s.unitKg==null?'':s.unitKg+' kg / cone',s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join('\n');
    const info=[s.container?'Container: '+s.container:'',s.info,date(s.eta)].filter(Boolean).join('\n'),cells=[String(index+1),index===0?o.yarn:'',qty,index===0?(o.price||''):'',info];
    const widths=[23,137,91,65,170],lines=cells.map((v,i)=>wrap(v,widths[i]-8,8.5)),h=Math.max(24,...lines.map(l=>l.length*10+5));
    if(y+h>700&&index>start)break;

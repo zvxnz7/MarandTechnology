@@ -172,7 +172,10 @@ function parseOrder(f){
  const optional=v=>clean(v)===''?null:num(v);
  schedule=schedule.slice(0,30).map(s=>{
   const kind=s.kind==='kopsy'?'kopsy':'tarczówki',legacyContainer=s.kind==='kontenery';
-  return {kind,packages:optional(s.packages),kg:optional(s.kg),unitKg:optional(s.unitKg),container:kind==='kopsy'?clean(s.container,100):'',size:clean(s.size,80),threads:clean(s.threads,80),meters:clean(s.meters,80),eta:clean(s.eta,100),info:clean(s.info,400),
+  const containerAmount=kind==='kopsy'?clean(s.packages,80).match(/^(?:(\d+)\s*)?(?:containers?|kontener(?:y|ów)?)$/iu):null;
+  const containerQty=containerAmount?Number(containerAmount[1]||1):null;
+  if(containerQty!==null&&(!Number.isSafeInteger(containerQty)||containerQty<=0))throw Object.assign(Error('Podaj poprawną liczbę kontenerów.'),{status:400});
+  return {kind,packages:containerAmount?null:optional(s.packages),containerQty,kg:optional(s.kg),unitKg:optional(s.unitKg),container:kind==='kopsy'?clean(s.container,100):'',size:clean(s.size,80),threads:clean(s.threads,80),meters:clean(s.meters,80),eta:clean(s.eta,100),info:clean(s.info,400),
    ...(legacyContainer?{kind:'kopsy',packages:null,info:[clean(s.info,400),'kontener'+(s.packages?' · '+s.packages+' szt.':'')].filter(Boolean).join(' · ').slice(0,400)}:{})};
  });
  if(!schedule.length||schedule.some(s=>
@@ -181,7 +184,7 @@ function parseOrder(f){
   [s.kg,s.unitKg].some(v=>v!==null&&(!Number.isFinite(v)||v<=0))
  ))throw Object.assign(Error('Sprawdź ilość i wagę. Ilość beam jest wymagana, dane cone są opcjonalne.'),{status:400});
  for(const s of schedule){
-  if(s.kind!=='kopsy')continue;
+  if(s.kind!=='kopsy'||s.containerQty!==null)continue;
   if(s.packages&&s.kg!==null&&s.unitKg===null)s.unitKg=s.kg/s.packages;
   else if(s.packages&&s.unitKg!==null&&s.kg===null)s.kg=s.packages*s.unitKg;
   else if(s.kg!==null&&s.unitKg!==null&&s.packages===null){
@@ -193,7 +196,7 @@ function parseOrder(f){
  const d={};for(const k of ['supplier','contact','address','phone','email','yarn','note','buyerName','buyerPhonePersonal','buyerEmailPersonal',...profileKeys])d[k]=clean(f[k],k==='note'?3000:250);
  if(!d.supplier||!d.yarn)throw Object.assign(Error('Podaj dostawcę i rodzaj przędzy.'),{status:400});
  const total=schedule.every(s=>s.kg!==null)?schedule.reduce((n,s)=>n+s.kg,0):null,etas=schedule.map(s=>s.eta).filter(Boolean);
- return {...d,yarn:yarnLabel(d.yarn),schedule,orderedKg:total,quantity:schedule.map(s=>[s.packages===null?(s.kind==='kopsy'?'cone':'beam'):s.packages+' '+s.kind,s.size,s.kg===null?'':s.kg+' kg'].filter(Boolean).join(' · ')).join('; '),price_value:price,currency,price:`${price.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:4})} ${currency}`,eta:etas[0]||''};
+ return {...d,yarn:yarnLabel(d.yarn),schedule,orderedKg:total,quantity:schedule.map(s=>[s.containerQty?s.containerQty+' '+(s.containerQty===1?'container':'containers'):s.packages===null?(s.kind==='kopsy'?'cone':'beam'):s.packages+' '+s.kind,s.size,s.kg===null?'':s.kg+' kg'].filter(Boolean).join(' · ')).join('; '),price_value:price,currency,price:`${price.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:4})} ${currency}`,eta:etas[0]||''};
 }
 function receivedKg(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>{const d=JSON.parse(r.data);return sum+(Number(d.kg)||0);},0);}
 function receivedQty(db,id){return db.prepare('SELECT data FROM yw_deliveries WHERE order_id=?').all(id).reduce((sum,r)=>sum+(Number(JSON.parse(r.data).qty)||0),0);}
@@ -252,7 +255,7 @@ function render(db,orders,base,csrf,user){
  const form=`<dialog class="form-dialog yw-order-dialog" data-yw-order-dialog><div class="yw-dialog-head"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2 data-yw-dialog-title>Nowe zamówienie</h2></div><button type="button" class="yw-close" data-yw-close aria-label="Zamknij">×</button></div>
 <form method="post" action="${base}/order" data-yw-order-form><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="submission_token" value="${randomUUID()}"><input type="hidden" name="id"><input type="hidden" name="schedule">
  <div class="yw-order-grid">
- <section><h3>Dostawca</h3>${inp('Nazwa dostawcy','supplier','','text','list="yw-suppliers" required autocomplete="off"')}<input type="hidden" name="contact"><input type="hidden" name="address"><input type="hidden" name="phone"><input type="hidden" name="email"></section>
+ <section><h3>Dostawca</h3>${inp('Nazwa dostawcy','supplier','','text','list="yw-suppliers" required autocomplete="off"')}${inp('Kontakt','contact')}<input type="hidden" name="address"><input type="hidden" name="phone"><input type="hidden" name="email"></section>
  <section><h3>Przędza i cena</h3><div class="yw-yarn-choice">${inp('Rodzaj przędzy','yarn','','text','list="yw-yarns" required autocomplete="off"')}<button type="button" class="button" data-yw-add-yarn>+ Nowa przędza</button></div><div class="yw-pair">${inp('Cena za 1 kg','price_value','','text','inputmode="decimal" required')}<label>Waluta<select name="currency">${['EUR','PLN','USD'].map(c=>`<option>${c}</option>`).join('')}</select></label></div></section></div>
  <section class="yw-schedule"><div class="sectionhead"><h3>Szczegóły zamówienia</h3><button type="button" class="button" data-yw-add-delivery>+ Pozycja</button></div><div data-yw-schedule></div><p class="muted small" data-yw-total></p></section>
  <datalist id="yw-suppliers">${opts(suppliers.map(s=>s.name))}</datalist><datalist id="yw-yarns">${opts(catalog)}</datalist><textarea hidden data-yw-supplier-data>${esc(JSON.stringify(suppliers))}</textarea><textarea hidden data-yw-defaults>${esc(JSON.stringify(blank))}</textarea>

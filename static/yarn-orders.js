@@ -48,12 +48,12 @@ function row(data={}){
  const el=document.createElement('div');el.className='yw-schedule-entry';
  const input=(key,label,attrs='')=>'<label>'+label+'<input data-'+key+' '+attrs+'></label>';
  el.innerHTML='<div class="yw-schedule-entry-head"><label>Rodzaj<select data-kind><option value="tarczówki">beam</option><option value="kopsy">cone</option></select></label><button type="button" class="yw-icon-button" data-remove aria-label="Usuń pozycję">×</button></div>'+
-  '<div class="yw-schedule-fields">'+input('packages','Ilość','type="number" min="1" step="1"')+
+  '<div class="yw-schedule-fields">'+input('packages','Ilość','type="text" min="1" step="1"')+
   '<label data-beam-field>Rozmiar<select data-size><option value="">Wybierz</option><option>21x21</option><option>30x21</option><option>21x42</option><option>30x42</option></select></label>'+
   '<span data-beam-field>'+input('threads','Liczba nici','inputmode="numeric"')+'</span>'+
   '<span data-beam-field>'+input('meters','Liczba metrów','inputmode="numeric"')+'</span>'+
   '<span data-cone-field>'+input('unitKg','Waga cone [kg]','inputmode="decimal"')+'</span>'+
-  '<span data-cone-field>'+input('container','Container','maxlength="100" placeholder="Opcjonalnie"')+'</span>'+
+  '<input type="hidden" data-container data-cone-field>'+
   input('kg','Waga łączna [kg]','inputmode="decimal"')+
   input('eta','ETA','maxlength="100" placeholder="np. styczeń"')+input('info','Info','maxlength="400"')+'</div>';
  const get=k=>el.querySelector('[data-'+k+']');
@@ -62,11 +62,14 @@ function row(data={}){
   if(key==='size'&&data[key]&&![...get('size').options].some(o=>o.value===data[key]))get('size').append(new Option(data[key],data[key]));
   get(key).value=data[key];
  }
+ if(data.kind==='kopsy'&&data.containerQty)get('packages').value=data.containerQty+(Number(data.containerQty)===1?' container':' containers');
  if(legacyContainer){get('kind').value='kopsy';get('kg').value=data.kg??'';get('eta').value=data.eta||'';get('info').value=[data.info,'kontener'+(data.packages?' · '+data.packages+' szt.':'')].filter(Boolean).join(' · ');}
  let edited=['packages','unitKg','kg'].filter(k=>get(k).value!=='').slice(0,2);
  function updateKind(){
   const cone=get('kind').value==='kopsy';
   el.classList.toggle('is-beam',!cone);
+  get('packages').type=cone?'text':'number';
+  get('packages').placeholder=cone?'np. 100 lub 1 container':'';
   el.querySelectorAll('[data-beam-field]').forEach(x=>{x.hidden=cone;x.querySelectorAll('input,select').forEach(i=>i.disabled=cone);});
   el.querySelectorAll('[data-cone-field]').forEach(x=>{x.hidden=!cone;x.querySelectorAll('input,select').forEach(i=>i.disabled=!cone);});
   get('packages').required=!cone;
@@ -75,6 +78,10 @@ function row(data={}){
  function calculate(changed){
   if(get('kind').value!=='kopsy')return;
   if(changed&&!['packages','unitKg','kg'].includes(changed))return;
+  if(get('packages').value.trim()&&!/^\d+$/.test(get('packages').value.trim())){
+   edited=edited.filter(k=>k!=='packages');
+   return;
+  }
   if(changed){edited=edited.filter(k=>k!==changed);if(get(changed).value.trim()!=='')edited.push(changed);else{
    const derived=['packages','unitKg','kg'].find(k=>!edited.includes(k)&&k!==changed);if(derived)get(derived).value='';return;
   }}

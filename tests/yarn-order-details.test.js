@@ -33,6 +33,12 @@ test('container jest opcjonalną informacją dla cone',()=>{
  assert.equal(o.schedule[0].kg,20);
  assert.equal(parse([{kind:'tarczówki',packages:2,container:'MSCU'}]).schedule[0].container,'');
 });
+test('ilość cone może być podana jako liczba kontenerów',()=>{
+ const o=parse([{kind:'kopsy',packages:'2 containers',kg:480}]);
+ assert.equal(o.schedule[0].packages,null);assert.equal(o.schedule[0].containerQty,2);
+ assert.equal(o.orderedKg,480);assert.match(o.quantity,/2 containers/);
+ assert.throws(()=>parse([{kind:'kopsy',packages:'0 container'}]),/kontenerów/);
+});
 test('zamówienie cone bez ilości może zakończyć się według masy',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);
