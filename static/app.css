@@ -1140,6 +1140,7 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 [data-edit-beam][hidden]{display:none!important}
 .yw-module .yw-stock-table-scroll{max-height:clamp(280px,72vh,900px);overflow:auto}
 .yw-module .yw-stock-table-scroll thead th{position:sticky;top:0;z-index:2;background:#fafbfc;box-shadow:inset 0 -1px 0 #d5dce3}
+.yw-module .yw-stock-table-scroll th:nth-child(10),.yw-module .yw-stock-table-scroll td:nth-child(10){min-width:105px;width:105px;white-space:nowrap;overflow-wrap:normal}
 @media print{.yw-module .yw-stock-table-scroll{max-height:none;overflow:visible}.yw-module .yw-stock-table-scroll thead th{position:static;box-shadow:none}}
 .yw-color-swatch{display:inline-block;width:17px;height:17px;background:var(--yw-swatch);border:1px solid #0003;border-radius:4px;vertical-align:middle}
 .yw-owner-badge,.yw-owner-text{background:hsl(var(--owner-hue) 65% 93%);color:hsl(var(--owner-hue) 60% 28%);border:1px solid hsl(var(--owner-hue) 48% 76%);border-radius:5px;padding:2px 6px;font-weight:650;display:inline-block}
