@@ -50,8 +50,7 @@ if(issueDialog){
  }
  function weight(){
   const s=selected(),count=number(qty.value),total=number(s?.available_kg),pieces=number(s?.available_qty);
-  const cones=s&&['kopsy','cone','cones','container','kontenery'].some(k=>k===s.kind||k===s.package_kind);
-  kg.value=s&&count>0&&count<=pieces&&(cones||count===pieces)?String(count===pieces?total:Math.round(count*total/pieces*1000)/1000):'';
+  kg.value=s&&count>0&&count<=pieces&&pieces>0?String(count===pieces?total:Math.round(count*total/pieces*1000)/1000):'';
  }
  function open(id=''){
   form.reset();
