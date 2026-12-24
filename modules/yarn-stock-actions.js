@@ -13,7 +13,7 @@ function stockButtons(s){return '<div class="yw-actions">'+button('send','Wyśli
 function editButton(s,deliveryId,entry={}){return button('edit','Edytuj dostawę',{...data(s,deliveryId),wz:entry.wz,price_value:entry.price_value,currency:entry.currency},'Edytuj');}
 function dialogs(base,csrf,today,suggestions={}){
  const field=(label,name,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
- const head=title=>'<div class="yw-dialog-head"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>'+title+'</h2></div><button type="button" data-stock-close aria-label="Zamknij">×</button></div>';
+ const head=title=>'<div class="yw-dialog-head" data-dialog-drag-handle><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>'+title+'</h2></div><button type="button" data-stock-close aria-label="Zamknij">×</button></div>';
  const start=action=>'<form method="post" action="'+base+'/'+action+'"><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="id"><input type="hidden" name="stock_id"><input type="hidden" name="delivery_id">';
  const end=label=>'<div class="yw-dialog-actions"><button type="button" data-stock-close>Anuluj</button><button class="primary">'+label+'</button></div></form></dialog>';
  const input=(name,label,type='text',extra='')=>'<input name="'+name+'" type="'+type+'" aria-label="'+esc(label)+'" '+extra+'>';
@@ -23,7 +23,7 @@ function dialogs(base,csrf,today,suggestions={}){
  '<dialog class="form-dialog yw-small-dialog" data-stock-dialog="send">'+head('Wydanie przędzy')+start('move')+
  '<input type="hidden" name="type" value="wydanie"><p data-stock-description></p><label>Rodzaj wydania<select name="purpose"><option value="Snucie">Snucie</option><option value="Osnowy">Na maszynę</option></select></label>'+
  field('Ilość','qty','number','min="1" step="1" required')+field('Rzeczywista masa [kg]','kg','number','min="0.001" step="any" required')+field('Data','date','date','value="'+esc(today)+'" required')+field('Przeznaczenie','destination')+field('Uwagi','note')+end('Wydaj')+
- '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-stock-dialog="edit">'+head('Korekta dostawy')+start('edit-stock')+
+ '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-stock-dialog="edit">'+head('Korekta dostawy')+start('edit-stock')+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th>Dane dostawy</th></tr></thead><tbody>'+
  row('Dostawca',input('supplier','Dostawca','text','list="yw-edit-suppliers" autocomplete="off"'))+
  row('Przędza',input('yarn','Przędza','text','list="yw-edit-yarns" required'))+

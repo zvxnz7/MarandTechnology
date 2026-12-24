@@ -682,20 +682,34 @@ document.addEventListener('click',event=>{
 document.querySelectorAll('dialog[data-draggable-dialog]').forEach(dialog=>{
  const handle=dialog.querySelector('[data-dialog-drag-handle]');if(!handle)return;
  let drag=null;
+ handle.tabIndex=0;handle.setAttribute('aria-label','Przesuń okno strzałkami lub przeciągnij nagłówek');
+ const move=(left,top)=>{
+  const width=dialog.offsetWidth;
+  const x=Math.max(Math.min(0,100-width),Math.min(Math.max(0,window.innerWidth-100),left));
+  const y=Math.max(0,Math.min(Math.max(0,window.innerHeight-48),top));
+  dialog.style.position='fixed';dialog.style.inset='auto';dialog.style.margin='0';
+  dialog.style.left=x+'px';dialog.style.top=y+'px';
+ };
  handle.addEventListener('pointerdown',event=>{
   if(event.button!==0||event.target.closest('button,input,a,label'))return;
   const rect=dialog.getBoundingClientRect();
-  dialog.style.position='fixed';dialog.style.inset='auto';dialog.style.margin='0';dialog.style.left=`${rect.left}px`;dialog.style.top=`${rect.top}px`;
-  drag={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
+  move(rect.left,rect.top);
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
   try{handle.setPointerCapture(event.pointerId)}catch{}
  });
  handle.addEventListener('pointermove',event=>{
-  if(!drag)return;
-  const left=Math.max(0,Math.min(window.innerWidth-dialog.offsetWidth,drag.left+event.clientX-drag.x));
-  const top=Math.max(0,Math.min(window.innerHeight-dialog.offsetHeight,drag.top+event.clientY-drag.y));
-  dialog.style.left=`${left}px`;dialog.style.top=`${top}px`;
+  if(!drag||drag.id!==event.pointerId)return;
+  move(drag.left+event.clientX-drag.x,drag.top+event.clientY-drag.y);
  });
- const stop=()=>{drag=null;};handle.addEventListener('pointerup',stop);handle.addEventListener('pointercancel',stop);
+ const stop=()=>{drag=null;};handle.addEventListener('pointerup',stop);handle.addEventListener('pointercancel',stop);handle.addEventListener('lostpointercapture',stop);
+ handle.addEventListener('keydown',event=>{
+  if(event.target!==handle)return;
+  const delta={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]}[event.key];if(!delta)return;
+  event.preventDefault();const rect=dialog.getBoundingClientRect();move(rect.left+delta[0],rect.top+delta[1]);
+ });
+ dialog.addEventListener('close',()=>{
+  drag=null;for(const prop of ['position','inset','margin','left','top'])dialog.style.removeProperty(prop);
+ });
 });
 document.addEventListener('click',event=>{
  const button=event.target.closest('[data-close-dialog]');if(!button)return;

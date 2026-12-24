@@ -1143,6 +1143,9 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 @media print{.yw-module .yw-stock-table-scroll{max-height:none;overflow:visible}.yw-module .yw-stock-table-scroll thead th{position:static;box-shadow:none}}
 .yw-color-swatch{display:inline-block;width:17px;height:17px;background:var(--yw-swatch);border:1px solid #0003;border-radius:4px;vertical-align:middle}
 .yw-owner-badge,.yw-owner-text{background:hsl(var(--owner-hue) 65% 93%);color:hsl(var(--owner-hue) 60% 28%);border:1px solid hsl(var(--owner-hue) 48% 76%);border-radius:5px;padding:2px 6px;font-weight:650;display:inline-block}
+.yw-owner-logo{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;background:#f8f8f8;border:1px solid #d5d9dd;border-radius:4px;padding:2px 4px;line-height:1}
+.yw-owner-logo img{display:block;width:78px;height:auto}
+[data-dialog-drag-handle]{cursor:move;touch-action:none;user-select:none}
 .stock-state-baltex,select.stock-state.stock-state-baltex{background-color:#e1ebff!important;color:#194b9a!important;border-color:#94b4ec!important}
 .production-stock .stock-table .stock-row-baltex>td{background-color:#f0f5ff!important}
 .production-stock .stock-row-baltex td:first-child{border-left-color:#427bd0}

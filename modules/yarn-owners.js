@@ -17,6 +17,7 @@ function color(value){
 }
 function badge(value){
  const label=String(value||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ if(key(value)==='marand')return '<span class="yw-owner-logo" title="MARAND"><img src="/static/technical-sheet-logo.jpeg" alt="MARAND"></span>';
  return label?'<span class="yw-owner-badge" style="--owner-hue:'+color(value)+'">'+label+'</span>':'—';
 }
 function inLabel(value){
