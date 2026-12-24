@@ -11,6 +11,7 @@ function render(db,base,csrf,orders,today,initial={}){
   if(label&&!ownerKeys.has(key)){ownerKeys.add(key);ownerOptions.push(label);}
  }
  const catalog=db?Orders.yarnCatalog(db).map(y=>y.label):[];
+ const suppliers=db?db.prepare('SELECT name FROM yw_suppliers WHERE active=1 ORDER BY name').all().map(s=>s.name):[];
  const standard=v=>{const y=db&&Orders.findYarn(db,v);return y?.is_standard?y.label:'';};
  const open=orders.filter(o=>['open','partial'].includes(o.status)).map(o=>({id:o.id,number:o.number,yarn:standard(o.yarn),supplier:o.supplier,owner:o.owner||o.buyerCompany||'',price_value:o.price_value??String(o.price||'').match(/\d+(?:[.,]\d+)?/)?.[0]??'',currency:o.currency||String(o.price||'').match(/EUR|PLN|USD|GBP/i)?.[0]?.toUpperCase()||'EUR',schedule:o.schedule||[],orderedKg:o.orderedKg,receivedQty:Orders.receivedQty(db,o.id),receivedKg:Orders.receivedKg(db,o.id)}));
  const field=(label,name,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
@@ -20,10 +21,11 @@ function render(db,base,csrf,orders,today,initial={}){
  '<div class="yw-dialog-head"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>Przyjmij dostawę</h2><p class="muted" data-receipt-subtitle>Przyjęcie bez zamówienia</p></div><button type="button" class="yw-close" data-close-receipt aria-label="Zamknij">×</button></div>'+
  '<form method="post" action="'+base+'/receive" data-receipt-form><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="submission_token" value="'+randomUUID()+'">'+
  '<textarea hidden data-receipt-orders>'+esc(JSON.stringify(open))+'</textarea>'+
+ '<datalist id="yw-receipt-suppliers">'+suppliers.map(s=>'<option value="'+esc(s)+'"></option>').join('')+'</datalist>'+
  '<div class="yw-receipt-fields">'+select('Zamówienie','order_id',[['','Bez zamówienia'],...open.map(o=>[o.id,o.number+' · '+o.supplier+' · '+o.yarn])])+select('Właściciel','owner',[...ownerOptions.map(o=>[o,o]),['__new__','+ Dodaj właściciela']])+
  '<div data-new-owner hidden>'+field('Nowy właściciel','owner_new')+'</div></div>'+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th data-ordered-head>Zamówiono</th><th>Przyjęto</th></tr></thead><tbody>'+
- '<tr><th>Dostawca</th><td data-ordered="supplier">—</td><td>'+field('Dostawca','supplier')+'</td></tr>'+
+ '<tr><th>Dostawca</th><td data-ordered="supplier">—</td><td>'+field('Dostawca','supplier','','text','list="yw-receipt-suppliers" autocomplete="off"')+'</td></tr>'+
  '<tr><th>Przędza</th><td data-ordered="yarn">—</td><td><div class="yw-yarn-choice"><label>Przędza<select name="yarn" required><option value="">Wybierz wzorzec</option>'+catalog.map(y=>'<option value="'+esc(y)+'">'+esc(y)+'</option>').join('')+'</select></label><button type="button" class="button" data-receipt-add-yarn>+ Dodaj</button></div></td></tr>'+
  '<tr><th>Rodzaj</th><td data-ordered="kind">—</td><td>'+select('Rodzaj','kind',[['beam','beams'],['cone','cones'],['container','containers']])+'</td></tr>'+
  '<tr data-container-row hidden><th>Liczba kontenerów</th><td data-ordered="containers">—</td><td>'+field('Liczba kontenerów','container_qty','','number','min="1" step="1"')+'</td></tr>'+
