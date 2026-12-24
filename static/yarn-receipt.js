@@ -8,6 +8,7 @@ const yarnDialog=document.querySelector('[data-receipt-yarn-dialog]'),yarnForm=y
 let timer,revision=0,submitting=false,autoNok=false;
 const number=v=>String(v??'').trim()===''?null:Number(String(v).replace(',','.'));
 const fmt=v=>Number.isFinite(v)?v.toLocaleString('pl-PL',{maximumFractionDigits:4}):'—';
+const unitFmt=v=>v.toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1,useGrouping:false});
 const order=()=>orders.find(o=>String(o.id)===el('order_id').value);
 const packageKind=v=>['kontenery','container','containers'].includes(v)?'container':['kopsy','cone','cones'].includes(v)?'cone':['tarczówki','beam','beams'].includes(v)?'beam':'';
 function token(){
@@ -62,9 +63,9 @@ function update(){
  cell('threads_meters',[s?.threads,s?.meters].filter(Boolean).join(' / ')||null);
  cell('kg',orderedKg===null?'Nie podano':fmt(orderedKg));
  cell('price',o?.price_value?fmt(number(o.price_value))+' '+o.currency:'Nie podano');
- cell('unit',orderedKg&&orderedQty?fmt(orderedKg/total)+' kg':'—');
+ cell('unit',orderedKg&&orderedQty?unitFmt(orderedKg/total)+' kg':'—');
  const qty=number(el('qty').value),kg=number(el('kg').value);
- dialog.querySelector('[data-unit-weight]').textContent=qty>0&&kg>0?fmt(kg/qty)+' kg':'—';
+ dialog.querySelector('[data-unit-weight]').textContent=qty>0&&kg>0?unitFmt(kg/qty)+' kg':'—';
  dialog.querySelectorAll('[data-beam-row]').forEach(x=>x.hidden=kind!=='beam');
  dialog.querySelector('[data-container-row]').hidden=kind!=='container';
  dialog.querySelector('[data-qty-label]').textContent=kind==='beam'?'Liczba beams':'Liczba conesów';

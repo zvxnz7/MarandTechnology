@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {loadFont}=require('./pdf-truetype');
 const {packageLabel,legacyQuantity}=require('./yarn-packaging');
+const {unitKg}=require('./yarn-weight-format');
 let fontPair;
 function jpegSize(b){for(let i=2;i<b.length-9;){if(b[i++]!==255)continue;const m=b[i++],len=b.readUInt16BE(i);if([0xc0,0xc1,0xc2,0xc3].includes(m))return [b.readUInt16BE(i+5),b.readUInt16BE(i+3)];i+=len;}throw Error('Nieprawidłowe logo JPEG.');}
 const date=v=>/^\d{4}-\d\d-\d\d$/.test(v||'')?v.split('-').reverse().join('.'):v||'';
@@ -42,7 +43,7 @@ function create(o){
  while(index<schedule.length){
   header();let y=head(345),start=index;
   for(;index<schedule.length&&index-start<12;index++){
-   const s=schedule[index],qty=s.legacy?legacyQuantity(s.legacy):[s.containerQty?(s.containerLabel||packageLabel(s.containerQty,'kontenery')):packageLabel(s.packages,s.kind),s.size,s.threads?s.threads+' nici':'',s.meters?s.meters+' m':'',s.unitKg==null?'':s.unitKg+' kg / cone',s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join('\n');
+   const s=schedule[index],qty=s.legacy?legacyQuantity(s.legacy):[s.containerQty?(s.containerLabel||packageLabel(s.containerQty,'kontenery')):packageLabel(s.packages,s.kind),s.size,s.threads?s.threads+' nici':'',s.meters?s.meters+' m':'',s.unitKg==null?'':unitKg(s.unitKg)+' kg / cone',s.kg==null||s.kg===''?'':s.kg+' kg'].filter(Boolean).join('\n');
    const info=[s.container?'Container: '+s.container:'',s.info,date(s.eta)].filter(Boolean).join('\n'),cells=[String(index+1),index===0?o.yarn:'',qty,index===0?(o.price||''):'',info];
    const widths=[23,137,91,65,170],lines=cells.map((v,i)=>wrap(v,widths[i]-8,8.5)),h=Math.max(24,...lines.map(l=>l.length*10+5));
    if(y+h>700&&index>start)break;

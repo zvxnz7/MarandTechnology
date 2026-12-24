@@ -13,7 +13,7 @@ function updateEdit(){
  const beam=el('kind').value==='tarczówki';
  editDialog.querySelectorAll('[data-edit-beam]').forEach(row=>row.hidden=!beam);
  const qty=number(el('qty').value),kg=number(el('kg').value);
- editDialog.querySelector('[data-edit-unit]').textContent=qty>0&&kg>0?(kg/qty).toLocaleString('pl-PL',{maximumFractionDigits:4})+' kg':'—';
+ editDialog.querySelector('[data-edit-unit]').textContent=qty>0&&kg>0?(kg/qty).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1,useGrouping:false})+' kg':'—';
 }
 if(editDialog){
  editDialog.addEventListener('input',updateEdit);
