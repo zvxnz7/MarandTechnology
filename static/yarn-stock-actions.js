@@ -15,8 +15,10 @@ document.querySelectorAll('[data-yw-stock-action]').forEach(button=>button.addEv
  const description=dialog.querySelector('[data-stock-description]');
  if(description)description.textContent=[s.yarn,s.supplier,s.owner,s.lot,s.size].filter(Boolean).join(' · ');
  if(action==='edit'){
-  for(const name of ['yarn','supplier','owner','lot','kind','qty','kg','date','location','threads','size','meters','note']){
-   if(el(name))el(name).value=name==='date'?isoDate(s[name]):s[name]??'';
+  const extra=dialog.querySelector('[data-delivery-only]');extra.hidden=!s.delivery_id;
+  extra.querySelectorAll('input,select').forEach(x=>x.disabled=!s.delivery_id);
+  for(const name of ['yarn','supplier','owner','lot','kind','qty','kg','date','location','threads','size','meters','note','wz','price_value','currency']){
+   if(el(name))el(name).value=name==='date'?isoDate(s[name]):name==='kind'?(s.package_kind==='container'||['container','kontenery'].includes(s[name])?'container':['beam','beams','tarczówki'].includes(s[name])?'tarczówki':'kopsy'):s[name]??'';
   }
  }
  if(action==='send'){

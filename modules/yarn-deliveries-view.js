@@ -10,13 +10,13 @@ function render({db,base,all,table,post,esc,fmt,Colors,StockActions}){
  const years=[...new Set(deliveries.map(d=>dateParts(d.entry.date)[0]).filter(Boolean))].sort().reverse();
  const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('pl-PL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]);
  const filter=(label,key,items)=>'<label>'+label+'<select data-delivery-filter="'+key+'"><option value="">Wszystkie</option>'+items.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('')+'</select></label>';
- return '<div class="yw-order-toolbar"><a class="button" href="'+base+'?tab=stock">Stany / przyjęcie</a></div>'+
+ return '<div class="yw-order-toolbar"><button type="button" class="primary" data-open-receipt>+ Przyjmij dostawę</button></div>'+
  '<div class="yw-form yw-delivery-filters" data-delivery-filters>'+filter('Rok','year',years.map(y=>[y,y]))+filter('Miesiąc','month',months)+'</div><script defer src="/static/yarn-delivery-filters.js"></script>'+
  table(['Data','Dostawca','Właściciel','Przędza','LOT','Szt.','Kg','WZ','Status',''],deliveries.map(d=>{
   const a=d.entry,s=all.find(s=>s.id===a.stock_id),[year,month]=dateParts(a.date);
   return '<tr data-delivery-row data-year="'+esc(year)+'" data-month="'+esc(month)+'">'+
    [esc(a.date),esc(a.supplier),Owners.badge(a.owner||'Marand'),esc(a.yarn),Colors.lotBadge(a.lot),esc(a.qty||a.quantity),a.kg?esc(fmt(a.kg)):'',esc(a.wz),esc(d.review+(a.differences?.length?' · '+a.differences.join('; '):''))].map(v=>'<td>'+v+'</td>').join('')+
-   '<td><div class="yw-actions">'+(s?StockActions.editButton(s,d.id):'')+(d.review==='Do sprawdzenia'?post('review','<input type="hidden" name="id" value="'+d.id+'">','Potwierdź'):'')+'</div></td></tr>';
+   '<td><div class="yw-actions">'+StockActions.editButton(s||{...a,id:''},d.id,a)+(d.review==='Do sprawdzenia'?post('review','<input type="hidden" name="id" value="'+d.id+'">','Potwierdź'):'')+'</div></td></tr>';
  }));
 }
 module.exports={render,dateParts};

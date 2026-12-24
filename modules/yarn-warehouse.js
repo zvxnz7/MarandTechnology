@@ -94,16 +94,17 @@ function voidStockDeliveries(db,stockId,at,user){
   audit(db,'delivery',row.id,'wycofano po usunięciu partii',row,user);
   if(row.order_id)orderIds.add(row.order_id);
  }
- for(const id of orderIds){
+ for(const id of orderIds)recalculateOrder(db,id,user);
+}
+function recalculateOrder(db,id,user){
   const order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(id);
-  if(!order||order.status==='cancelled')continue;
+  if(!order||order.status==='cancelled')return;
   const data=JSON.parse(order.data);
   const status=Orders.complete(db,id,data)?'received':Orders.receivedKg(db,id)>0||Orders.receivedQty(db,id)>0?'partial':'open';
   if(status!==order.status){
    db.prepare('UPDATE yw_orders SET status=? WHERE id=?').run(status,id);
-   audit(db,'order',id,'przeliczono po wycofaniu dostawy',order,user);
+   audit(db,'order',id,'przeliczono po korekcie dostaw',order,user);
   }
- }
 }
 function move(db,f,user){
  const id=Number(f.stock_id),type=String(f.type),qty=number(f.qty),kg=number(f.kg);
@@ -254,24 +255,30 @@ function handle(ctx){
    try{receive(db,form,user);}catch(e){if(e.status===400)fail(400,e.message);throw e;}
   }
   else if(p===base+'/edit-stock'){
-   const old=db.prepare('SELECT * FROM yw_stock WHERE id=? AND archived_at IS NULL').get(Number(form.id));if(!old)error('Brak przyjęcia.');
    const qty=number(form.qty),kg=number(form.kg);
-   if(!Number.isInteger(qty)||qty<=0||!Number.isFinite(kg)||kg<=0||!form.yarn)error('Podaj przędzę, ilość i wagę.');
+   if(!Number.isInteger(qty)||qty<=0||!Number.isFinite(kg)||kg<=0||!form.yarn||!ReceiptCheck.kind(form.kind))error('Podaj przędzę, rodzaj, ilość i wagę.');
+   if(form.price_value&&(!(ReceiptCheck.num(form.price_value)>0)||!['EUR','PLN','USD','GBP'].includes(form.currency)))error('Podaj poprawną cenę i walutę.');
    db.exec('BEGIN IMMEDIATE');try{
-    const st=stocks(db).find(s=>s.id===old.id);if(!st)error('Brak przyjęcia.');
     const delivery=form.delivery_id?db.prepare('SELECT * FROM yw_deliveries WHERE id=?').get(Number(form.delivery_id)):null;
-    if(form.delivery_id&&(!delivery||JSON.parse(delivery.data).stock_id!==old.id))error('Nie znaleziono powiązanego przyjęcia.');
-    if(st.available_qty-old.qty+qty<0||st.available_kg-old.kg+kg < -0.001)error('Korekta jest mniejsza od już wydanej ilości lub wagi.');
-    const data={...JSON.parse(old.data)};
+    const previous=delivery?JSON.parse(delivery.data):null;
+    if(form.delivery_id&&(!delivery||previous.voided_at))error('Nie znaleziono aktywnej dostawy.');
+    const stockId=previous?Number(previous.stock_id)||0:Number(form.id)||0;
+    if(previous&&form.id&&Number(form.id)!==stockId)error('Nie znaleziono powiązanego przyjęcia.');
+    const old=stockId?db.prepare('SELECT * FROM yw_stock WHERE id=? AND archived_at IS NULL').get(stockId):null;
+    if((stockId&&!old)||(!old&&!delivery))error('Brak przyjęcia.');
+    const st=old?stocks(db).find(s=>s.id===old.id):null;
+    if(old&&(!st||st.available_qty-old.qty+qty<0||st.available_kg-old.kg+kg < -0.001))error('Korekta jest mniejsza od już wydanej ilości lub wagi.');
+    const data={...(old?JSON.parse(old.data):previous)};
     for(const k of ['yarn','supplier','owner','lot','kind','threads','size','meters','date','location','note'])data[k]=String(form[k]??data[k]??'');
-    data.unit_kg=kg/qty;data.owner=Owners.canonical(data.owner)||'Marand';data.package_kind=ReceiptCheck.packageKind(data.kind)||data.package_kind;
-    db.prepare('UPDATE yw_stock SET data=?,qty=?,kg=? WHERE id=?').run(JSON.stringify(data),qty,kg,old.id);
+    data.unit_kg=kg/qty;data.owner=Owners.canonical(data.owner)||'Marand';data.package_kind=ReceiptCheck.packageKind(data.kind)||data.package_kind;data.kind=ReceiptCheck.kind(data.kind);
+    if(old)db.prepare('UPDATE yw_stock SET data=?,qty=?,kg=? WHERE id=?').run(JSON.stringify(data),qty,kg,old.id);
     if(delivery){
-     const next={...JSON.parse(delivery.data),...data,qty,kg};
+     const next={...previous,...data,qty,kg,wz:String(form.wz??previous.wz??''),price_value:String(form.price_value??previous.price_value??''),currency:String(form.currency??previous.currency??'')};
      db.prepare('UPDATE yw_deliveries SET data=? WHERE id=?').run(JSON.stringify(next),delivery.id);
      audit(db,'delivery',delivery.id,'korekta',delivery,user);
+     if(delivery.order_id&&(Number(previous.qty)!==qty||Number(previous.kg)!==kg))recalculateOrder(db,delivery.order_id,user);
     }
-    audit(db,'stock',old.id,'korekta',old,user);db.exec('COMMIT');
+    if(old)audit(db,'stock',old.id,'korekta',old,user);db.exec('COMMIT');
    }catch(e){db.exec('ROLLBACK');throw e;}
   }
   else if(p===base+'/edit-move'){
@@ -303,7 +310,7 @@ function handle(ctx){
    db.prepare("UPDATE yw_deliveries SET review='Potwierdzona',review_by=?,review_at=? WHERE id=?").run(user,new Date().toISOString(),Number(form.id));
    return redirect(req,res,base+'?tab=deliveries','Potwierdzono dostawę.'),true;
   }else fail(404,'Nie znaleziono operacji.');
-  return redirect(req,res,base+(p.endsWith('/receive')?'?tab=stock':p.endsWith('/edit-stock')?'?tab=deliveries':'?tab=moves'),'Zapisano zmianę.'),true;
+  return redirect(req,res,base+(p.endsWith('/receive')?(form.return_tab==='deliveries'?'?tab=deliveries':'?tab=stock'):p.endsWith('/edit-stock')?'?tab=deliveries':'?tab=moves'),'Zapisano zmianę.'),true;
  }
  if(req.method==='GET'&&p===base+'/nok-count'){
   send(req,res,200,JSON.stringify({count:Nok.count(db,req.user)}),'application/json; charset=utf-8');return true;
@@ -371,7 +378,7 @@ function handle(ctx){
   +table(['Wiersz źródłowy / dane'],db.prepare('SELECT data FROM yw_history WHERE section=? ORDER BY id DESC').all(section).map(h=>tr([Object.values(JSON.parse(h.data)).join(' · ')])));
  }
  if(['stock','deliveries'].includes(tab))content+=StockActions.dialogs(base,csrf,today());
- if(['stock','orders'].includes(tab))content+=ReceiptDialog.render(db,base,csrf,orders,today(),{order:url.searchParams.get('order'),open:url.searchParams.has('return')||url.searchParams.has('order'),owner:url.searchParams.get('owner')||'Marand',owners:ownerNames});
+ if(['stock','orders','deliveries'].includes(tab))content+=ReceiptDialog.render(db,base,csrf,orders,today(),{tab,order:url.searchParams.get('order'),open:url.searchParams.has('return')||url.searchParams.has('order'),owner:url.searchParams.get('owner')||'Marand',owners:ownerNames});
  send(req,res,200,V.layout({title:'Magazyn przędzy',user:req.user,csrf,flashes:ctx.getFlashes(req),body:`<script defer src="/static/yarn-import.js"></script><style>[data-yw-row][hidden]{display:none!important}.yw-module .yw-list{width:100%;border-collapse:collapse;text-align:left}.yw-module .yw-list th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#747a80;background:#fafbfc;font-weight:600;padding:12px;border:0;border-bottom:1px solid var(--line)}.yw-module .yw-list td{padding:12px;font-size:13px;vertical-align:top;border:0;border-bottom:1px solid #eee;max-width:260px;overflow-wrap:anywhere}.yw-module .yw-list tr:last-child td{border-bottom:0}.yw-tabs,.yw-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}.yw-form label{display:flex;flex-direction:column;gap:4px}.yw-form input,.yw-form select{max-width:260px;padding:8px}.yw-tabs .button{margin:0}details.panel{margin:14px 0}details summary{cursor:pointer}</style><div class="yw-module">${nav}<div class="pagehead"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h1>${esc(({stock:"Stany przędzy",orders:"Zamówienia przędzy",deliveries:"Dostawy przędzy",moves:"Wydania przędzy",nok:"Zgłoszenia NOK",history:"Archiwum",settings:"Ustawienia magazynu przędzy"})[tab]||"Stany przędzy")}</h1></div></div>${req.user.role==='admin'&&!all.length&&!orders.length?`<details class="panel padded"><summary>Import danych początkowych</summary><p>Wybierz przygotowany plik JSON magazynu przędzy.</p><form method="post" action="${base}/import" class="yw-form"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="file" accept=".json,application/json" data-yarn-import><textarea name="seed" hidden required></textarea><button class="button">Importuj</button></form></details>`:''}${content}</div>`}));return true;
 }
 module.exports={init,importSeed,handle,stocks,move,receive};
