@@ -25,6 +25,7 @@ function init(db){
  if(!db.prepare('PRAGMA table_info(yw_suppliers)').all().some(c=>c.name==='active'))db.exec('ALTER TABLE yw_suppliers ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
  if(!db.prepare('PRAGMA table_info(yw_yarns)').all().some(c=>c.name==='is_standard'))db.exec('ALTER TABLE yw_yarns ADD COLUMN is_standard INTEGER NOT NULL DEFAULT 1');
  if(!db.prepare('PRAGMA table_info(yw_yarns)').all().some(c=>c.name==='row_color'))db.exec('ALTER TABLE yw_yarns ADD COLUMN row_color TEXT');
+ Colors.migratePaGrays(db);
  if(!db.prepare("SELECT 1 FROM yw_meta WHERE key='yarn-curation-reset-v1'").get()){
   db.exec(`INSERT OR IGNORE INTO yw_yarn_source_names(key,label) SELECT key,label FROM yw_yarns;
    INSERT OR IGNORE INTO yw_yarn_source_names(key,label) SELECT alias_key,label FROM yw_yarn_aliases;
