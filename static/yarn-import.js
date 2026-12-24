@@ -12,8 +12,18 @@ const filter=document.querySelector('[data-yw-filter]');
 if(filter){
  const rows=[...document.querySelectorAll('[data-yw-row]')];
  const totals=document.querySelector('[data-yw-totals]');
- const indicator=document.querySelector('[data-yw-group-indicator]');
- const group=filter.elements.group;
+ const sortButton=document.querySelector('[data-yw-sort-yarn]');
+ if(sortButton&&rows.length){
+  const heading=sortButton.closest('th'),body=rows[0].parentElement;
+  const collator=new Intl.Collator('pl',{numeric:true,sensitivity:'base'});
+  sortButton.addEventListener('click',()=>{
+   const ascending=heading.getAttribute('aria-sort')!=='ascending';
+   heading.setAttribute('aria-sort',ascending?'ascending':'descending');
+   sortButton.querySelector('span').textContent=ascending?'↑':'↓';
+   rows.slice().sort((a,b)=>(ascending?1:-1)*collator.compare(a.dataset.yarn,b.dataset.yarn))
+    .forEach(row=>body.appendChild(row));
+  });
+ }
  const norm=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').trim();
  const fmt=n=>n.toLocaleString('pl-PL',{maximumFractionDigits:3});
  function refreshYarns(){
@@ -28,24 +38,15 @@ if(filter){
   let kg=0,kops=0,bream=0;
   for(const row of rows){
    const d=row.dataset;
-   const show=(owner.value==='all'||d.owner===owner.value)&&(!family.value||d.family===family.value)&&(!yarn.value||d.yarn===yarn.value)&&(!group.value||d.group===group.value)&&(!q.value||norm(d.search).includes(norm(q.value)));
+   const show=(owner.value==='all'||d.owner===owner.value)&&(!family.value||d.family===family.value)&&(!yarn.value||d.yarn===yarn.value)&&(!q.value||norm(d.search).includes(norm(q.value)));
    row.hidden=!show;
    if(show){kg+=Number(d.kg);if(d.kind==='kopsy')kops+=Number(d.qty);if(d.kind==='tarczówki')bream+=Number(d.qty);}
   }
   totals.querySelector('[data-kg]').textContent=fmt(kg)+' kg';
   totals.querySelector('[data-kops]').textContent=fmt(kops)+' kopsów';
   totals.querySelector('[data-bream]').textContent=fmt(bream)+' tarczówek';
-  if(indicator){indicator.hidden=!group.value;indicator.querySelector('[data-yw-group-label]').textContent=group.value.replace(/^name:/,'');}
  }
  const update=()=>{refreshYarns();apply();};
- document.addEventListener('click',e=>{
-  const link=e.target.closest('[data-yw-group-link]');
-  if(link&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&e.button===0){
-   e.preventDefault();group.value=link.dataset.ywGroupLink;filter.elements.yarn.value='';filter.elements.q.value='';update();
-  }
-  if(e.target.closest('[data-yw-clear-group]')){group.value='';update();}
- });
- filter.addEventListener('change',e=>{if(['owner','family','yarn'].includes(e.target.name))group.value='';});
  filter.addEventListener('input',update);
  filter.addEventListener('change',update);
  filter.addEventListener('submit',e=>{e.preventDefault();apply();});

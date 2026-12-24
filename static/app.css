@@ -1132,9 +1132,8 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 .yw-nok-message{border-left:3px solid #c83c42;padding:7px 10px;margin:6px 0;border-radius:3px}
 .yw-module .yw-list .yw-colored-row>td{background:var(--yw-row-color)!important;color:#202b39}
 .yw-lot-badge{display:inline-block;background:var(--yw-lot-color);color:#202b39;border:1px solid #0002;border-radius:5px;padding:2px 6px;font-weight:600;white-space:nowrap}
-.yw-stock-group-link{color:inherit;text-decoration:underline;text-decoration-color:#718598;text-underline-offset:3px;cursor:pointer}
-.yw-stock-group-link:hover,.yw-stock-group-link:focus-visible{color:#174c77;text-decoration-color:currentColor}
-[data-yw-group-indicator][hidden]{display:none!important}
+.yw-stock-sort{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+.yw-stock-sort:hover,.yw-stock-sort:focus-visible{color:#174c77}
 .yw-color-swatch{display:inline-block;width:17px;height:17px;background:var(--yw-swatch);border:1px solid #0003;border-radius:4px;vertical-align:middle}
 .yw-owner-badge,.yw-owner-text{background:hsl(var(--owner-hue) 65% 93%);color:hsl(var(--owner-hue) 60% 28%);border:1px solid hsl(var(--owner-hue) 48% 76%);border-radius:5px;padding:2px 6px;font-weight:650;display:inline-block}
 .stock-state-baltex,select.stock-state.stock-state-baltex{background-color:#e1ebff!important;color:#194b9a!important;border-color:#94b4ec!important}
