@@ -44,3 +44,12 @@
 .yw-schedule-fields input,.yw-schedule-fields select{box-sizing:border-box;display:block;width:100%;height:40px;margin:0}
 .yw-schedule-entry.is-beam .yw-schedule-fields label:has([data-info]){grid-column:span 2}
 [data-yw-save-error][hidden]{display:none!important}
+.yw-issue-lots{max-height:clamp(150px,30vh,300px);overflow:auto;border:1px solid #d5dce3;border-radius:6px;background:#fff}
+.yw-issue-lots .yw-issue-lot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;width:100%;margin:0;padding:9px 10px;text-align:left;border:0;border-bottom:1px solid #dce2e7;border-radius:0;background:#fff;color:#263b4d;font-size:13px;font-weight:400;white-space:normal}
+.yw-issue-lot strong{grid-column:1;overflow-wrap:anywhere}
+.yw-issue-lot span{grid-column:1;overflow-wrap:anywhere}
+.yw-issue-lot .yw-issue-lot-amount{grid-column:2;grid-row:1 / span 2;align-self:center;font-weight:600;white-space:nowrap}
+.yw-issue-lots .yw-issue-lot:hover,.yw-issue-lots .yw-issue-lot:focus-visible{background:#edf3f7}
+.yw-issue-lots .yw-issue-lot[aria-pressed="true"]{background:#dcebf5;box-shadow:inset 3px 0 #294b68;color:#183a55}
+.yw-issue-lots p{padding:10px;margin:0;color:#586976}
+@media(max-width:600px){.yw-issue-lots .yw-issue-lot{grid-template-columns:1fr}.yw-issue-lot .yw-issue-lot-amount{grid-column:1;grid-row:auto}}

@@ -14,6 +14,7 @@ if(issueDialog){
  const owner=el('owner_filter'),party=el('stock_id'),qty=el('qty'),kg=el('kg');
  const available=issueDialog.querySelector('[data-issue-available]');
  const search=issueDialog.querySelector('[data-issue-search]'),count=issueDialog.querySelector('[data-issue-count]');
+ const lots=issueDialog.querySelector('[data-issue-lots]');
  const normalize=v=>String(v||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
  const selected=()=>stock.find(s=>String(s.id)===party.value);
  function showAvailable(){
@@ -21,17 +22,29 @@ if(issueDialog){
   available.textContent=s?[s.available_qty+' szt.',number(s.available_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg',s.location].filter(Boolean).join(' · '):'—';
   qty.max=s?String(s.available_qty):'';kg.max=s?String(s.available_kg):'';
  }
+ function selectParty(id){
+  if(party.value!==String(id)){party.value=String(id);qty.value='';kg.value='';}
+  search.setCustomValidity('');
+  lots.querySelectorAll('[data-lot-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lotId===party.value)));
+  showAvailable();
+ }
  function parties(id=''){
-  party.replaceChildren(new Option('Wybierz partię',''));
-  const words=normalize(search.value).trim().split(/\s+/).filter(w=>w.length>=2);
+  lots.replaceChildren();
+  const words=normalize(search.value).trim().split(/\s+/).filter(Boolean);
   const matches=stock.filter(s=>(owner.value==='all'||s.owner===owner.value)&&
    words.every(w=>normalize([s.yarn,s.supplier,s.owner,s.lot,s.size,s.location].join(' ')).includes(w)));
   for(const s of matches){
-   const label=[s.supplier,s.yarn,s.lot,s.size,s.meters?s.meters+' m':'',s.available_qty+' szt.',s.location].filter(Boolean).join(' · ');
-   party.add(new Option(label,String(s.id)));
+   const button=document.createElement('button');button.type='button';button.className='yw-issue-lot';
+   button.dataset.lotId=String(s.id);button.setAttribute('aria-pressed','false');
+   const title=document.createElement('strong');title.textContent=s.yarn;
+   const detail=document.createElement('span');detail.textContent=[s.owner,s.supplier,s.lot?'LOT '+s.lot:'Bez LOT',s.size,s.location].filter(Boolean).join(' · ');
+   const amount=document.createElement('span');amount.className='yw-issue-lot-amount';
+   amount.textContent=s.available_qty+' szt. · '+number(s.available_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg';
+   button.append(title,detail,amount);button.addEventListener('click',()=>selectParty(s.id));lots.append(button);
   }
-  party.value=matches.some(s=>String(s.id)===String(id))?String(id):'';
-  count.textContent='Znaleziono partii: '+matches.length;showAvailable();
+  if(!matches.length){const empty=document.createElement('p');empty.textContent='Brak partii pasujących do wyszukiwania.';lots.append(empty);}
+  selectParty(matches.some(s=>String(s.id)===String(id))?String(id):'');
+  count.textContent='Znaleziono partii: '+matches.length;lots.scrollTop=0;
  }
  function weight(){
   const s=selected(),count=number(qty.value),total=number(s?.available_kg),pieces=number(s?.available_qty);
@@ -44,10 +57,14 @@ if(issueDialog){
   const chosen=stock.find(s=>String(s.id)===String(id));
   owner.value=chosen?.owner||'all';search.value='';
   parties(chosen?.id);issueDialog.showModal();
+  const active=lots.querySelector('[aria-pressed="true"]');
+  if(active)lots.scrollTop+=active.getBoundingClientRect().top-lots.getBoundingClientRect().top;
  }
  owner.addEventListener('change',()=>{parties();qty.value='';kg.value='';});
- search.addEventListener('input',()=>{const id=party.value;parties(id);if(!party.value){qty.value='';kg.value='';}});
- party.addEventListener('change',()=>{qty.value='';kg.value='';showAvailable();});
+ search.addEventListener('input',()=>{search.setCustomValidity('');parties(party.value);});
+ form.addEventListener('submit',e=>{
+  if(!party.value){e.preventDefault();search.setCustomValidity('Wybierz partię z listy.');search.reportValidity();}
+ });
  qty.addEventListener('input',weight);
  document.querySelectorAll('[data-yw-open-issue]').forEach(b=>b.addEventListener('click',()=>open()));
  issueDialog.openIssue=open;

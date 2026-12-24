@@ -25,7 +25,7 @@ function dialogs(base,csrf,today,suggestions={}){
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th>Dane wydania</th></tr></thead><tbody>'+
  row('Właściciel','<select name="owner_filter" aria-label="Właściciel"></select>')+
  row('Szukaj artykułu','<input type="search" data-issue-search placeholder="np. PES 167" autocomplete="off" aria-label="Szukaj artykułu"><small data-issue-count aria-live="polite"></small>')+
- row('Partia / dostawca','<select name="stock_id" aria-label="Partia / dostawca" required></select>')+
+ row('Dostępne partie','<input type="hidden" name="stock_id"><div class="yw-issue-lots" data-issue-lots role="group" aria-label="Dostępne partie"></div>')+
  row('Dostępny stan','<output data-issue-available>—</output>')+
  row('Rodzaj wydania','<select name="purpose" aria-label="Rodzaj wydania"><option value="Snucie">Snucie</option><option value="Osnowy">Na maszynę</option></select>')+
  row('Ilość',input('qty','Ilość','number','min="1" step="1" required'))+
