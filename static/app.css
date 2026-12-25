@@ -1159,6 +1159,7 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 .yw-plan-entry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;align-items:end;border:1px solid #d5dce3;border-radius:7px;background:#fafbfc;padding:12px;margin:10px 0}
 .yw-plan-entry label{margin:0;min-width:0}
 .yw-plan-entry label input,.yw-plan-entry label select{margin-top:4px}
+.yw-plan-entry-title{grid-column:1/-1;color:#29445d;overflow-wrap:anywhere}
 .yw-plan-entry button{justify-self:end;grid-column:2}
 @media(max-width:600px){.yw-plan-entry{grid-template-columns:1fr}.yw-plan-entry button{grid-column:1}}
 [data-dialog-drag-handle]{cursor:move;touch-action:none;user-select:none}

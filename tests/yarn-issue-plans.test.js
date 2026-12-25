@@ -11,7 +11,7 @@ test('plan obejmuje częściowe wydania z wielu LOT-ów i pozostaje aktywny do z
   Y.init(db);
   for(const lot of ['L1','L2'])Y.receive(db,{yarn:'PA 22',kind:'cone',qty:10,kg:100,lot},1);
   const post=(path,form,user={id:path==='create'?1:2})=>Plans.handle({db,p:'/magazyn-przedzy/plans/'+path,req:{method:'POST',user},res:{},form,redirect(){}},Y);
-  post('create',{token:randomUUID(),recipient:2,lines:JSON.stringify([{yarn:'PA 22',machine:'M1',qty:8,purpose:'Snucie'}])});
+  post('create',{token:randomUUID(),recipient:2,lines:JSON.stringify([{stock_id:1,machine:'M1',qty:8,purpose:'Snucie'}])});
   assert.equal(Plans.count(db,{id:2}),1);
   const line=db.prepare('SELECT * FROM yw_issue_plan_lines').get();
   const token=randomUUID(),form={plan_id:line.plan_id,line_id:line.id,token,lots:JSON.stringify([{stock_id:1,qty:3,kg:30},{stock_id:2,qty:2,kg:20}])};
@@ -25,6 +25,22 @@ test('plan obejmuje częściowe wydania z wielu LOT-ów i pozostaje aktywny do z
   assert.throws(()=>post('issue',bad));
   assert.equal(Y.stocks(db)[0].available_qty,7);
   post('complete',{plan_id:line.plan_id});assert.equal(Plans.count(db,{id:2}),0);
+ }finally{db.close();}
+});
+test('plan wybiera konkretne partie i pozwala mieszać przędze bez zmiany stanów',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER); INSERT INTO users VALUES(1,'Kierownik',1),(2,'Magazynier',1)");
+  Y.init(db);
+  Y.receive(db,{yarn:'PA 22',kind:'cone',qty:300,kg:900,lot:'L1'},1);
+  Y.receive(db,{yarn:'PES 76',kind:'cone',qty:250,kg:1000,lot:'L2'},1);
+  const create=lines=>Plans.handle({db,p:'/magazyn-przedzy/plans/create',req:{method:'POST',user:{id:1}},res:{},form:{token:randomUUID(),recipient:2,lines:JSON.stringify(lines)},redirect(){}},Y);
+  create([{stock_id:1,machine:'S1',qty:200,kg:600},{stock_id:2,machine:'S1',qty:200,kg:800}]);
+  const lines=db.prepare('SELECT * FROM yw_issue_plan_lines ORDER BY id').all();
+  assert.deepEqual(lines.map(l=>[l.stock_id,l.qty]),[[1,200],[2,200]]);
+  assert.match(lines[0].source_label,/L1/);assert.match(lines[1].source_label,/L2/);
+  assert.deepEqual(Y.stocks(db).map(s=>s.available_qty),[300,250]);
+  assert.throws(()=>create([{stock_id:1,machine:'S1',qty:200},{stock_id:1,machine:'S1',qty:200}]),/przekracza/);
+  assert.throws(()=>create([{stock_id:999,machine:'S1',qty:1}]),/dostępną partię/);
  }finally{db.close();}
 });
 test('planowanie otwiera pop-up w Wydaniach bez osobnej strony',()=>{
