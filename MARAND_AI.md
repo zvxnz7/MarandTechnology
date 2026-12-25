@@ -4,7 +4,11 @@ Moduł jest dostępny z menu MARANDTECH AI. Rozmowy są zapisywane w bazie progr
 
 ## Konfiguracja
 
-Na serwerze programu ustaw zmienną środowiskową OPENAI_API_KEY dla procesu uruchamiającego aplikację. Klucz nie jest przechowywany w kodzie ani wyświetlany użytkownikom. Po zmianie konfiguracji uruchom usługę ponownie. Opcjonalna zmienna MARAND_AI_MODEL pozwala zmienić model, domyślnie gpt-4.1.
+Na serwerze Windows uruchom jako administrator plik tools/SET_OPENAI_API_KEY.cmd. Wklej klucz projektu OpenAI API w ukrytym polu. Klucz zostanie zaszyfrowany przez Windows DPAPI i zapisany w katalogu danych z ograniczonym dostępem. Następnie zatrzymaj i uruchom program ponownie. Dla instalacji serwerowej służą do tego STOP_SERVER.cmd i START_SERVER.cmd w katalogu administracja.
+
+Alternatywnie ustaw zmienną środowiskową OPENAI_API_KEY dla procesu uruchamiającego aplikację. Zapisany klucz DPAPI ma pierwszeństwo przed zmienną środowiskową. Moduł wysyła wszystkie pytania do modelu GPT-6 Luna (identyfikator API gpt-6-luna). Nie stosuje automatycznego przełączania na inny model.
+
+Klucz utwórz w panelu OpenAI Platform w projekcie z aktywnym rozliczaniem API. Dostęp do ChatGPT nie zapewnia klucza API. Nie przesyłaj klucza w wiadomościach ani nie zapisuj go w repozytorium. Sam zapis klucza nie sprawdza jego uprawnień ani rozliczeń. Po restarcie sprawdź odpowiedź w zakładce MARANDTECH AI.
 
 Wywołania API są rozliczane przez dostawcę. Pytania, historia rozmowy oraz pasujące materiały firmowe są przesyłane do usługi AI podczas wysyłania pytania. Wyszukiwanie internetowe jest opcjonalne.
 
