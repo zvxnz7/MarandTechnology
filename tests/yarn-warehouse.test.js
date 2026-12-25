@@ -9,7 +9,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
-function fixture(db){Y.init(db);Y.importSeed(db,{stock:[{yarn:'PA test',supplier:'Test',owner:'Marand',kind:'tarczówki',qty:10,kg:1052.5}],orders:[],history:[],deliveries:[]});}
+function fixture(db){db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER)');Y.init(db);Y.importSeed(db,{stock:[{yarn:'PA test',supplier:'Test',owner:'Marand',kind:'tarczówki',qty:10,kg:1052.5}],orders:[],history:[],deliveries:[]});}
 
 test('przyjęcie pozwala potwierdzić różnice i obsługuje cudzą przędzę bez zamówienia',()=>{
  const db=new DatabaseSync(':memory:');try{

@@ -11,6 +11,7 @@ test('import wydań zapisuje niezależne rekordy bez zmiany stanów i duplikató
   [46000,'PES 167/48','JarMag','L1',4,6,24,45900,'K4','','S1']
  ],'Snucie');
  const db=new DatabaseSync(':memory:');try{
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER)');
   Y.init(db);Y.receive(db,{yarn:'PES 167/48',supplier:'JarMag',owner:'Kambra',kind:'cone',qty:10,kg:60,lot:'L1'},1);
   const parsed=W.rowsFromWorkbook(bytes);assert.equal(parsed.rows.length,2);
   const call=apply=>{
@@ -29,6 +30,7 @@ test('import wydań zapisuje niezależne rekordy bez zmiany stanów i duplikató
 });
 test('wydania z Excela są dostępne w interfejsie tylko administratorowi',()=>{
  const db=new DatabaseSync(':memory:');try{
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER)');
   Y.init(db);
   for(const role of ['admin','technologist']){
    let html='';Y.handle({db,p:'/magazyn-przedzy',req:{method:'GET',session:{csrf:'x'},user:{id:1,role}},res:{},

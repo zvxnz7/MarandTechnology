@@ -1152,6 +1152,15 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 .yw-owner-logo img{display:block;width:78px;height:auto}
 .yw-owner-logo--baltex{background:#383eaf;border-color:#383eaf;padding:1px 3px;height:20px;box-sizing:border-box}
 .yw-owner-logo--baltex img{width:auto;height:16px;max-width:50px;object-fit:contain}
+.yw-plan-card{border:1px solid #d5dce3;border-radius:8px;padding:14px;margin-top:12px;background:#fafbfc}
+.yw-plan-card h3{margin:0 0 5px;color:#29445d;font-size:16px}
+.yw-plan-line{border-top:1px solid #dce2e7;padding:10px 0}
+.yw-plan-line p{margin:3px 0 7px;font-size:13px}
+.yw-plan-entry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;align-items:end;border:1px solid #d5dce3;border-radius:7px;background:#fafbfc;padding:12px;margin:10px 0}
+.yw-plan-entry label{margin:0;min-width:0}
+.yw-plan-entry label input,.yw-plan-entry label select{margin-top:4px}
+.yw-plan-entry button{justify-self:end;grid-column:2}
+@media(max-width:600px){.yw-plan-entry{grid-template-columns:1fr}.yw-plan-entry button{grid-column:1}}
 [data-dialog-drag-handle]{cursor:move;touch-action:none;user-select:none}
 .stock-state-baltex,select.stock-state.stock-state-baltex{background-color:#e1ebff!important;color:#194b9a!important;border-color:#94b4ec!important}
 .production-stock .stock-table .stock-row-baltex>td{background-color:#f0f5ff!important}

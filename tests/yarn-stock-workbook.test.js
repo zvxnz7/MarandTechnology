@@ -29,6 +29,7 @@ test('odczyt PES z nagłówkiem właściciela i bez podwójnego importu',()=>{
 });
 test('wydania mają akcje edycji i usunięcia',()=>{
  const db=new DatabaseSync(':memory:');try{
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER)');
   Y.init(db);Y.receive(db,{yarn:'PES 167/48 dtex',supplier:'JarMag',owner:'Kambra',kind:'cone',qty:10,kg:60,lot:'L1'},1);
   Y.move(db,{type:'wydanie',stock_id:Y.stocks(db)[0].id,qty:2,kg:12},1);
   let html='';Y.handle({db,p:'/magazyn-przedzy',req:{method:'GET',session:{csrf:'x'},user:{id:1,role:'admin'}},res:{},

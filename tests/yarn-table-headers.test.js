@@ -6,7 +6,7 @@ const {DatabaseSync}=require('node:sqlite');
 const Y=require('../modules/yarn-warehouse');
 test('listy magazynu przędzy mają przewijany obszar z nagłówkiem',()=>{
  const db=new DatabaseSync(':memory:');try{
-  Y.init(db);
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER)');Y.init(db);
   for(const tab of ['stock','orders','deliveries','moves','settings&section=yarns']){
    let html='';Y.handle({db,p:'/magazyn-przedzy',req:{method:'GET',session:{csrf:'x'},user:{id:1,role:'admin'}},res:{},
     url:new URL('http://localhost/magazyn-przedzy?tab='+tab),send:(a,b,c,body)=>html=body,getFlashes:()=>[]});

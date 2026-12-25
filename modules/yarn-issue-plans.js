@@ -8,6 +8,7 @@ function init(db){
  "CREATE TABLE IF NOT EXISTS yw_issue_plan_lines(id INTEGER PRIMARY KEY,plan_id INTEGER NOT NULL REFERENCES yw_issue_plans(id),yarn TEXT NOT NULL,machine TEXT NOT NULL,qty REAL,kg REAL);"+
  "CREATE TABLE IF NOT EXISTS yw_issue_plan_moves(plan_id INTEGER NOT NULL REFERENCES yw_issue_plans(id),line_id INTEGER NOT NULL REFERENCES yw_issue_plan_lines(id),move_id INTEGER NOT NULL UNIQUE REFERENCES yw_moves(id),PRIMARY KEY(plan_id,move_id));"+
  "CREATE TABLE IF NOT EXISTS yw_issue_plan_requests(token TEXT PRIMARY KEY,plan_id INTEGER NOT NULL REFERENCES yw_issue_plans(id),user_id INTEGER NOT NULL REFERENCES users(id));");
+ if(!db.prepare('PRAGMA table_info(yw_issue_plan_lines)').all().some(c=>c.name==='purpose'))db.exec("ALTER TABLE yw_issue_plan_lines ADD COLUMN purpose TEXT NOT NULL DEFAULT 'Osnowy'");
 }
 function count(db,user){
  if(!db||!user)return 0;
@@ -27,7 +28,7 @@ function amount(v,integer=false){
 function handle(ctx,warehouse){
  const {db,p,req,res,form,send,redirect}=ctx;
  const base='/magazyn-przedzy/plans';
- if(!p.startsWith(base))return false;
+ if(p!==base&&!p.startsWith(base+'/'))return false;
  if(req.method==='GET'&&p===base+'/count'){
   send(req,res,200,JSON.stringify({count:count(db,req.user)}),'application/json; charset=utf-8');return true;
  }
@@ -40,7 +41,7 @@ function handle(ctx,warehouse){
     const prior=db.prepare('SELECT * FROM yw_issue_plan_requests WHERE token=?').get(token);
     if(prior){
      if(prior.user_id!==req.user.id)fail('Nieprawidłowy identyfikator planu.');
-     db.exec('COMMIT');redirect(req,res,base,'Plan został już zapisany.');return true;
+     db.exec('COMMIT');redirect(req,res,'/magazyn-przedzy?tab=moves&plans=1#zaplanowane-wydania','Plan został już zapisany.');return true;
     }
     const recipient=Number(form.recipient);
     if(!db.prepare('SELECT id FROM users WHERE id=? AND active=1').get(recipient))fail('Wybierz aktywnego kierownika magazynu.');
@@ -51,15 +52,16 @@ function handle(ctx,warehouse){
      if(!yarn)fail('Wybierz przędzę z kartoteki.');
      const machine=String(r.machine||'').trim();
      if(!machine||machine.length>100)fail('Podaj maszynę docelową.');
-     return [yarn.label,machine,amount(r.qty,true),amount(r.kg)];
+     return [yarn.label,machine,amount(r.qty,true),amount(r.kg),r.purpose==='Snucie'?'Snucie':'Osnowy'];
     });
     const id=Number(db.prepare('INSERT INTO yw_issue_plans(recipient,created_by,created_at) VALUES(?,?,?)').run(recipient,req.user.id,new Date().toISOString()).lastInsertRowid);
-    const insert=db.prepare('INSERT INTO yw_issue_plan_lines(plan_id,yarn,machine,qty,kg) VALUES(?,?,?,?,?)');
+    const insert=db.prepare('INSERT INTO yw_issue_plan_lines(plan_id,yarn,machine,qty,kg,purpose) VALUES(?,?,?,?,?,?)');
     for(const line of lines)insert.run(id,...line);
     db.prepare('INSERT INTO yw_issue_plan_requests VALUES(?,?,?)').run(token,id,req.user.id);
    }else{
     const id=Number(form.plan_id),plan=db.prepare('SELECT * FROM yw_issue_plans WHERE id=?').get(id);
     if(!plan||plan.completed_at)fail('Plan nie jest już aktywny.');
+    if(plan.recipient!==req.user.id&&req.user.role!=='admin')throw Object.assign(Error('Tylko wyznaczony kierownik magazynu może realizować plan.'),{status:403});
     if(p===base+'/complete'){
      if(!db.prepare('SELECT 1 FROM yw_issue_plan_moves pm JOIN yw_moves m ON m.id=pm.move_id WHERE pm.plan_id=? AND m.cancelled=0').get(id))fail('Najpierw zapisz rzeczywiste wydanie.');
      db.prepare('UPDATE yw_issue_plans SET completed_at=?,completed_by=? WHERE id=?').run(new Date().toISOString(),req.user.id,id);
@@ -76,7 +78,7 @@ function handle(ctx,warehouse){
       for(const lot of lots){
        const stock=warehouse.stocks(db).find(s=>s.id===Number(lot.stock_id));
        if(!stock||Orders.norm(stock.yarn)!==Orders.norm(line.yarn))fail('Wybierz LOT tej samej przędzy.');
-       const moveId=warehouse.move(db,{stock_id:stock.id,type:'wydanie',qty:lot.qty,kg:lot.kg,destination:line.machine,note:'Plan wydania #'+id,purpose:'Osnowy'},req.user.id,true);
+       const moveId=warehouse.move(db,{stock_id:stock.id,type:'wydanie',qty:lot.qty,kg:lot.kg,destination:line.machine,note:'Plan wydania #'+id,purpose:line.purpose},req.user.id,true);
        db.prepare('INSERT INTO yw_issue_plan_moves VALUES(?,?,?)').run(id,line.id,moveId);
       }
       db.prepare('INSERT INTO yw_issue_plan_requests VALUES(?,?,?)').run(token,id,req.user.id);
@@ -85,27 +87,36 @@ function handle(ctx,warehouse){
    }
    db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');throw e;}
-  redirect(req,res,base,'Zapisano plan wydania.');return true;
+  redirect(req,res,'/magazyn-przedzy?tab=moves&plans=1#zaplanowane-wydania','Zapisano plan wydania.');return true;
  }
  if(req.method!=='GET'||p!==base)return false;
- const V=require('../views'),csrf=esc(req.session.csrf),plans=list(db);
+ redirect(req,res,'/magazyn-przedzy?tab=moves&plans=1#zaplanowane-wydania');return true;
+}
+function render(db,req,warehouse,open=false){
+ const csrf=esc(req.session.csrf),plans=list(db);
  const users=db.prepare('SELECT id,name FROM users WHERE active=1 ORDER BY name').all();
  const yarns=Orders.yarnCatalog(db).map(y=>y.label);
  const stocks=warehouse.stocks(db).filter(s=>s.available_qty>0&&s.available_kg>0);
  const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value)+'">';
  const header=hidden('csrf',req.session.csrf);
  const recipient=users.find(u=>Orders.norm(u.name)===Orders.norm('Kamil Rodziewicz'));
- const body='<div class="pagehead"><h1>Plany wydań przędzy</h1></div><p><a class="button" href="/magazyn-przedzy?tab=stock">← Magazyn przędzy</a></p>'+
- '<section class="panel padded"><details><summary>＋ Zaplanuj wydanie</summary><form method="post" action="'+base+'/create" data-plan-create>'+header+hidden('token',randomUUID())+
+ const base='/magazyn-przedzy/plans';
+ const head=title=>'<div class="yw-dialog-head" data-dialog-drag-handle><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>'+title+'</h2></div><button type="button" data-plan-close aria-label="Zamknij">×</button></div>';
+ const end=label=>'<div class="yw-dialog-actions"><button type="button" data-plan-close>Anuluj</button><button class="primary">'+label+'</button></div></form></dialog>';
+ const active=plans.filter(p=>!p.completed_at).length;
+ return '<details class="panel padded" id="zaplanowane-wydania" '+(open?'open':'')+'><summary>Zaplanowane wydania · '+active+' aktywnych</summary>'+
+ (plans.length?'':'<p>Brak zaplanowanych wydań.</p>')+
+ plans.map(p=>'<section class="yw-plan-card"><h3>Plan #'+p.id+' · '+(p.completed_at?'Wydany':'Do wydania')+'</h3><p>'+esc(p.author)+' → '+esc(p.recipient_name)+' · '+esc(p.created_at.slice(0,10))+'</p>'+
+ p.lines.map(l=>'<div class="yw-plan-line"><strong>'+esc(l.yarn)+' → '+esc(l.machine)+'</strong><p>'+esc(l.purpose==='Osnowy'?'Na maszynę':l.purpose)+' · Plan: '+esc(l.qty??'—')+' szt. / '+esc(l.kg??'—')+' kg · Wydano: '+l.issued_qty+' szt. / '+Number(l.issued_kg).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg</p>'+
+ (!p.completed_at&&(p.recipient===req.user.id||req.user.role==='admin')?'<button type="button" class="button" data-plan-open-issue data-plan-id="'+p.id+'" data-line-id="'+l.id+'" data-yarn="'+esc(l.yarn)+'" data-machine="'+esc(l.machine)+'">Wydaj z planu</button>':'')+'</div>').join('')+
+ (!p.completed_at&&(p.recipient===req.user.id||req.user.role==='admin')?'<form method="post" action="'+base+'/complete">'+header+hidden('plan_id',p.id)+'<button class="button">Oznacz jako wydane</button></form>':'')+'</section>').join('')+'</details>'+
+ '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-plan-create-dialog>'+head('Zaplanuj wydanie')+'<form method="post" action="'+base+'/create" data-plan-create>'+header+hidden('token',randomUUID())+
  '<label>Kierownik magazynu<select name="recipient" required><option value="">Wybierz osobę</option>'+users.map(u=>'<option value="'+u.id+'" '+(u.id===recipient?.id?'selected':'')+'>'+esc(u.name)+'</option>').join('')+'</select></label>'+
  '<datalist id="plan-yarns">'+yarns.map(y=>'<option value="'+esc(y)+'"></option>').join('')+'</datalist><div data-plan-lines></div>'+hidden('lines','')+
- '<button type="button" data-add-plan-line>＋ Przędza i maszyna</button> <button class="primary">Zapisz plan</button></form></details></section>'+
- plans.map(p=>'<section class="panel padded"><h2>Plan #'+p.id+' · '+(p.completed_at?'Wydany':'Do wydania')+'</h2><p>'+esc(p.author)+' → '+esc(p.recipient_name)+' · '+esc(p.created_at.slice(0,10))+'</p>'+
- p.lines.map(l=>'<div class="panel padded"><strong>'+esc(l.yarn)+' → '+esc(l.machine)+'</strong><p>Plan: '+esc(l.qty??'—')+' szt. / '+esc(l.kg??'—')+' kg · Wydano: '+l.issued_qty+' szt. / '+l.issued_kg+' kg</p>'+
- (p.completed_at?'':'<form method="post" action="'+base+'/issue" data-plan-issue data-yarn="'+esc(l.yarn)+'">'+header+hidden('plan_id',p.id)+hidden('line_id',l.id)+hidden('token',randomUUID())+hidden('lots','')+
- '<div data-lot-lines></div><button type="button" data-add-lot>＋ LOT</button> <button class="primary">Zapisz rzeczywiste wydanie</button></form>')+'</div>').join('')+
- (p.completed_at?'':'<form method="post" action="'+base+'/complete">'+header+hidden('plan_id',p.id)+'<button class="button">Oznacz plan jako wydany</button></form>')+'</section>').join('')+
+ '<button type="button" class="button" data-add-plan-line>＋ Przędza i maszyna</button>'+end('Zapisz plan')+
+ '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-plan-issue-dialog>'+head('Wydanie z planu')+
+ '<form method="post" action="'+base+'/issue" data-plan-issue>'+header+hidden('plan_id','')+hidden('line_id','')+hidden('token',randomUUID())+hidden('lots','')+
+ '<p data-plan-description></p><div data-lot-lines></div><button type="button" class="button" data-add-lot>＋ LOT</button>'+end('Zapisz rzeczywiste wydanie')+
  '<textarea hidden data-plan-stocks>'+esc(JSON.stringify(stocks.map(s=>({id:s.id,yarn:s.yarn,lot:s.lot,owner:s.owner,qty:s.available_qty,kg:s.available_kg}))))+'</textarea><script defer src="/static/yarn-issue-plans.js"></script>';
- send(req,res,200,V.layout({title:'Plany wydań',user:req.user,csrf:req.session.csrf,flashes:ctx.getFlashes(req),body}));return true;
 }
-module.exports={init,handle,count};
+module.exports={init,handle,count,render};

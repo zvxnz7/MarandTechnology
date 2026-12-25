@@ -523,8 +523,8 @@ function handle(ctx){
   }else content=Orders.render(db,orders,base,csrf,req.user);
  }else if(tab==='moves'){
   const moves=db.prepare("SELECT m.*,coalesce(s.data,m.history_data,'{}') AS data FROM yw_moves m LEFT JOIN yw_stock s ON s.id=m.stock_id WHERE m.cancelled=0 ORDER BY m.date DESC,m.id DESC").all();
-  content=`<div class="yw-order-toolbar yw-issue-toolbar"><button type="button" class="primary" data-yw-open-issue>+ Wydanie do snucia / na maszynę</button><button type="button" class="button" data-open-receipt>Cofnij ze snowalni do magazynu</button></div>`
-   +(req.user.role==='admin'?MoveWorkbook.render(csrf):'')+moveFilters(moves)
+  content=`<div class="yw-order-toolbar yw-issue-toolbar"><button type="button" class="primary" data-yw-open-issue>+ Wydanie do snucia / na maszynę</button><button type="button" class="button" data-plan-open-create>+ Zaplanuj wydanie</button><button type="button" class="button" data-open-receipt>Cofnij ze snowalni do magazynu</button></div>`
+   +IssuePlans.render(db,req,{stocks},url.searchParams.get('plans')==='1')+(req.user.role==='admin'?MoveWorkbook.render(csrf):'')+moveFilters(moves)
    +table(['Data','Przędza','Dostawca','Właściciel','LOT','Typ','Szt.','Kg / szt.','Kg','Rozmiar','Przeznaczenie','Uwagi','Akcje'],moves.map(m=>{
     const s=JSON.parse(m.data);if(m.stock_id&&!s.owner)s.owner='Marand';
     const sort={date:moveDateKey(m.date),yarn:s.yarn||'',supplier:s.supplier||'',lot:s.lot||'',owner:s.owner||''};
@@ -536,7 +536,6 @@ function handle(ctx){
   const section=url.searchParams.get('section')||'suppliers';
   content=Settings.render(db,base,csrf,['suppliers','delivery','yarns','links'].includes(section)||section==='pdf'&&req.user.role==='admin'?section:'suppliers',req.user.role==='admin',PdfStorage.root(db,storage.get(db)));
  }
- content='<p><a class="button" href="/magazyn-przedzy/plans">Zaplanuj wydanie / Plany wydań</a></p>'+content;
  if(['stock','deliveries','moves'].includes(tab))content+=StockActions.dialogs(base,csrf,today(),{
   suppliers:db.prepare('SELECT name FROM yw_suppliers WHERE active=1 ORDER BY name').all().map(s=>s.name),
   yarns:Orders.yarnCatalog(db).map(y=>y.label),owners:ownerNames,stock:available
