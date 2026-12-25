@@ -4,6 +4,7 @@
   "backup_dir": "D:\\Kopie\\Marand-Technologia",
   "releases_dir": "C:\\Marand\\Technologia\\poprzednie_wersje",
   "service_name": "MarandTechnologia",
+  "service_type": "scheduled-task",
   "health_url": "http://127.0.0.1:8765/healthz",
   "daily_keep": 14
 }

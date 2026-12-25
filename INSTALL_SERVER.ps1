@@ -105,6 +105,7 @@ if ($ModuleFiles.Count -eq 0 -or $ModuleFiles.Name -notcontains 'database.js' -o
 $RuntimeFiles = @(
     'server.js','views.js','manage.js','package.json','schema.sql','NODE_SETUP.md','release.json',
     'tools\set-openai-api-key.ps1','tools\SET_OPENAI_API_KEY.cmd',
+    'tools\repair-server-config.ps1','tools\REPAIR_SERVER_CONFIG.cmd',
     'administracja\updater.js','administracja\restore-import.ps1','static\app.css','static\app.js','static\card.css','static\logo.jpg','seed\data.json'
 ) + @($ModuleFiles | ForEach-Object { Join-Path 'modules' $_.Name })
 foreach ($Relative in $RuntimeFiles) {

@@ -4,6 +4,12 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { checkHealth } = require('../administracja/updater');
 
+test('przykładowa konfiguracja wskazuje zadanie Windows', () => {
+  const config = require('../administracja/konfiguracja.przyklad.json');
+  assert.equal(config.service_type, 'scheduled-task');
+  assert.equal(config.service_name, 'MarandTechnologia');
+});
+
 test('kontrola uruchomienia podaje ostatni błąd /healthz', async () => {
   let clock=0;
   await assert.rejects(
