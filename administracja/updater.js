@@ -122,6 +122,56 @@ function safeManifestPath(name) {
   const parts = name.split('/');
   return parts.every(p => p && p !== '.' && p !== '..');
 }
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function retryWindowsLock(operation) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await operation(); }
+    catch (error) {
+      if (!['EPERM','EACCES','EBUSY'].includes(error.code) || attempt >= 4) throw error;
+      await sleep(200 * (attempt + 1));
+    }
+  }
+}
+async function copyFileAtomically(source, destination) {
+  await fsp.mkdir(path.dirname(destination), { recursive: true });
+  const temporary = destination + '.' + crypto.randomBytes(8).toString('hex') + '.tmp';
+  try {
+    await fsp.copyFile(source, temporary, fs.constants.COPYFILE_EXCL);
+    await retryWindowsLock(() => fsp.rename(temporary, destination));
+  } finally { await fsp.rm(temporary, { force: true }).catch(() => {}); }
+}
+function managedNames(release) {
+  const names = Object.keys(release.files || {});
+  if (names.some(name => !safeManifestPath(name) || name === 'release.json')) throw new Error('Nieprawidłowa ścieżka w manifeście programu.');
+  return new Set([...names, 'release.json']);
+}
+async function applyFileChanges(stage, program, oldRelease, newRelease, journal) {
+  const oldNames = managedNames(oldRelease), newNames = managedNames(newRelease);
+  // Write the manifest last. Keep historical sources even when absent from the new manifest.
+  const names = [...newNames].filter(name => name !== 'release.json');
+  for (const name of oldNames) {
+    if (!newNames.has(name) && !name.startsWith('seed/sources/')) names.push(name);
+  }
+  names.push('release.json');
+  for (const name of names) {
+    const destination = path.join(program, ...name.split('/'));
+    const existed = fs.existsSync(destination);
+    if (!newNames.has(name) && !existed) continue;
+    const source = path.join(stage, ...name.split('/'));
+    if (newNames.has(name) && existed && fs.existsSync(source) &&
+      sha(await fsp.readFile(source)) === sha(await fsp.readFile(destination))) continue;
+    if (newNames.has(name)) await copyFileAtomically(source, destination);
+    else await retryWindowsLock(() => fsp.unlink(destination));
+    journal.push({ name, existed });
+  }
+}
+async function restoreFileChanges(program, previous, journal) {
+  for (const { name, existed } of [...journal].reverse()) {
+    const destination = path.join(program, ...name.split('/'));
+    if (existed) await copyFileAtomically(path.join(previous, ...name.split('/')), destination);
+    else await retryWindowsLock(() => fsp.rm(destination, { force: true }));
+  }
+}
 function expandZip(zipPath, destination) {
   if (process.platform !== 'win32') throw new Error('Automatyczny aktualizator wymaga Windows Server.');
   execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:MARAND_UPDATE_ZIP -DestinationPath $env:MARAND_UPDATE_DEST -Force'], {
@@ -254,7 +304,8 @@ async function update(packagePath, version, expectedSha) {
   let tempRoot = null;
   const previous = path.join(config.releases_dir, `${oldRelease.version}-${stamp}`);
   const backupPath = path.join(config.backup_dir, 'przed_aktualizacja', `PRE-${stamp}.sqlite3`);
-  let swapped = false, stopped = false, maintenance = false;
+  let swapped = false, fileMode = false, stopped = false, maintenance = false;
+  const fileJournal = [];
   try {
     tempRoot = await fsp.mkdtemp(path.join(path.dirname(config.program_dir), '.marand-update-'));
     const stage = path.join(tempRoot, 'new');
@@ -275,9 +326,18 @@ async function update(packagePath, version, expectedSha) {
     rejectSymlinks(config.program_dir);
     await fsp.cp(config.program_dir, previous, { recursive: true, errorOnExist: true, force: false, dereference: false });
     const oldWorking = path.join(tempRoot, 'old');
-    await fsp.rename(config.program_dir, oldWorking);
-    try { await fsp.rename(stage, config.program_dir); }
-    catch (error) { await fsp.rename(oldWorking, config.program_dir); throw error; }
+    try { await retryWindowsLock(() => fsp.rename(config.program_dir, oldWorking)); }
+    catch (error) {
+      if (!['EPERM','EACCES','EBUSY'].includes(error.code)) throw error;
+      // Windows can keep a directory handle open even after the service stops.
+      // The verified release and full backup are already available.
+      fileMode = true;
+      await applyFileChanges(stage, config.program_dir, oldRelease, release, fileJournal);
+    }
+    if (!fileMode) {
+      try { await fsp.rename(stage, config.program_dir); }
+      catch (error) { await fsp.rename(oldWorking, config.program_dir); throw error; }
+    }
     swapped = true;
     powerShellService(config, 'start', configPath); stopped = false;
     await checkHealth(config, version);
@@ -289,11 +349,15 @@ async function update(packagePath, version, expectedSha) {
   } catch (error) {
     let rollbackError = null;
     try {
-      if (swapped) {
+      if (swapped || fileMode) {
         powerShellService(config, 'stop', configPath); stopped = true;
-        const failed = path.join(config.releases_dir, `FAILED-${version}-${stamp}`);
-        if (fs.existsSync(config.program_dir)) await fsp.rename(config.program_dir, failed);
-        await fsp.cp(previous, config.program_dir, { recursive: true, errorOnExist: true, force: false, dereference: false });
+        if (fileMode) {
+          await restoreFileChanges(config.program_dir, previous, fileJournal);
+        } else {
+          const failed = path.join(config.releases_dir, `FAILED-${version}-${stamp}`);
+          if (fs.existsSync(config.program_dir)) await fsp.rename(config.program_dir, failed);
+          await fsp.cp(previous, config.program_dir, { recursive: true, errorOnExist: true, force: false, dereference: false });
+        }
         // No user writes were accepted while maintenance was active. Restore
         // the pre-update database for every failed swap, even when release
         // metadata did not announce a schema change.
@@ -314,7 +378,7 @@ async function update(packagePath, version, expectedSha) {
     }
     await pruneUpdateArtifacts(config);
     if (rollbackError) throw new Error(`Aktualizacja nie powiodła się i nie udało się przywrócić usługi: ${rollbackError}`);
-    if (swapped || stopped || maintenance) throw new Error(`Aktualizacja nieudana. Przywrócono poprzedni program. ${error.message}`);
+    if (swapped || fileMode || stopped || maintenance) throw new Error(`Aktualizacja nieudana. Przywrócono poprzedni program. ${error.message}`);
     throw new Error(`Aktualizacja nieudana przed zmianą programu. ${error.message}`);
   } finally {
     if (tempRoot) { try { fs.rmSync(tempRoot, { recursive: true, force: true }); } catch {} }
@@ -331,5 +395,5 @@ async function main() {
 }
 if (require.main === module) main().catch(error => { console.error(`UPDATE ERROR: ${error.stack || error.message}`); process.exitCode = 1; });
 
-module.exports = { checkHealth };
+module.exports = { checkHealth, applyFileChanges, restoreFileChanges, retryWindowsLock };
 
