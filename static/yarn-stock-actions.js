@@ -21,7 +21,7 @@ if(issueDialog){
   const s=selected();
   const unit=s&&number(s.available_qty)>0?(number(s.available_kg)/number(s.available_qty)).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:3})+' kg/szt.':'';
   available.textContent=s?[s.available_qty+' szt.',number(s.available_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg',unit,s.location].filter(Boolean).join(' · '):'—';
-  qty.max=s?String(s.available_qty):'';kg.max=s?String(s.available_kg):'';
+  qty.max=s?String(s.available_qty):'';kg.max=s?String(Math.max(number(s.available_kg),roundMass(number(s.available_kg)))):'';
  }
  function selectParty(id){
   if(party.value!==String(id)){party.value=String(id);qty.value='';kg.value='';}
@@ -69,7 +69,9 @@ if(issueDialog){
  form.addEventListener('submit',e=>{
   formatMass();
   if(!party.value){e.preventDefault();search.setCustomValidity('Wybierz partię z listy.');search.reportValidity();}
+  else {const button=form.querySelector('button[type="submit"],button.primary');if(button)button.disabled=true;}
  });
+ globalThis.addEventListener?.('pageshow',()=>{const button=form.querySelector('button[type="submit"],button.primary');if(button)button.disabled=false;});
  qty.addEventListener('input',weight);
  qty.addEventListener('change',weight);
  kg.addEventListener('change',formatMass);
@@ -96,6 +98,7 @@ document.querySelectorAll('[data-yw-stock-action]').forEach(button=>button.addEv
  const form=dialog.querySelector('form');form.reset();
  const el=n=>form.elements.namedItem(n);
  el('id').value=s.id;el('stock_id').value=s.id;el('delivery_id').value=s.delivery_id||'';
+ el('version').value=s.version||'';el('delivery_version').value=s.delivery_version||'';
  const description=dialog.querySelector('[data-stock-description]');
  if(description)description.textContent=[s.yarn,s.supplier,s.owner,s.lot,s.size].filter(Boolean).join(' · ');
  if(action==='edit'){

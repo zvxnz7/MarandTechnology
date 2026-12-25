@@ -24,6 +24,7 @@ for (let current = OUT; current !== ROOT; current = path.dirname(current)) {
   if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw new Error('Output path cannot contain a symbolic link.');
 }
 const FILES = [
+  'static/yarn-issue-plans.js', 'static/yarn-plan-notify.js',
   'static/yarn-receipt.js', 'static/yarn-stock-actions.js', 'static/yarn-move-actions.js', 'static/yarn-stock-workbook.js', 'static/yarn-nok-notify.js', 'static/yarn-delivery-filters.js',
   'server.js', 'views.js', 'manage.js', 'package.json', 'schema.sql',
   'administracja/updater.js', 'administracja/restore-import.ps1',

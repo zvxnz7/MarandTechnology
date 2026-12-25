@@ -29,11 +29,11 @@ function page(ctx){
       <label>Klient<input name="client" maxlength="250" value="${e(r.client)}" placeholder="Nazwa klienta"></label>
       <label>Status<select name="status"><option value="pending" ${r.status==='pending'?'selected':''}>Do wysłania</option><option value="sent" ${r.status==='sent'?'selected':''}>Wysłano</option></select></label></div>
       <label>Co wysłaliśmy / symbole próbek<textarea name="content" rows="4" maxlength="20000" placeholder="Wpisz symbole próbek i uwagi">${e(r.content)}</textarea></label>
-      <span class="muted" data-sample-status role="status">Zapisano</span>
+      <span class="muted" data-sample-status role="status">Zapisano</span><button type="button" data-sample-retry hidden>Ponów zapis</button>
     </form>
     <details class="sample-delete"><summary>Usuń wpis</summary>
       <form action="/sample-shipments/${r.id}/delete" method="post">
-        <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="confirm_delete" value="1">
+        <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="confirm_delete" value="1"><input type="hidden" name="version" value="${r.version}">
         <span>Potwierdź usunięcie wpisu.</span> <a class="button" href="/sample-shipments?open=${r.id}">Anuluj</a> <button class="danger">Potwierdź usunięcie</button>
       </form>
     </details></details>`).join('');
@@ -79,11 +79,12 @@ function handle(ctx){
   if(match[2]){
     if(form.confirm_delete!=='1'){
       const body=`<h1>Usuń wpis</h1><section class="panel padded"><p>Usunąć wpis wysyłki ${V.esc(row.client||V.datepl(row.shipment_date))}?</p>
-      <form method="post" action="${V.esc(p)}"><input type="hidden" name="csrf" value="${V.esc(req.session.csrf)}"><input type="hidden" name="confirm_delete" value="1">
+      <form method="post" action="${V.esc(p)}"><input type="hidden" name="csrf" value="${V.esc(req.session.csrf)}"><input type="hidden" name="confirm_delete" value="1"><input type="hidden" name="version" value="${row.version}">
       <a class="button" href="/sample-shipments?open=${id}">Wróć</a> <button class="danger">Potwierdź usunięcie</button></form></section>`;
       send(req,res,200,V.layout({title:'Usuń wpis',user:req.user,csrf:req.session.csrf,body}));return true;
     }
-    db.prepare('DELETE FROM sample_shipments WHERE id=?').run(id);
+    if(!db.prepare('DELETE FROM sample_shipments WHERE id=? AND version=?').run(id,Number(form.version)).changes)
+      fail(409,'Wpis zmienił inny użytkownik. Odśwież stronę przed usunięciem.');
     redirect(req,res,'/sample-shipments','Usunięto wpis.');return true;
   }
   const date=String(form.shipment_date||''),client=String(form.client||'').trim(),content=String(form.content||'');

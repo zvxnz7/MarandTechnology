@@ -16,7 +16,7 @@ function render({db,base,all,table,post,esc,fmt,Colors,StockActions}){
   const a=d.entry,s=all.find(s=>s.id===a.stock_id),[year,month]=dateParts(a.date);
   return '<tr data-delivery-row data-year="'+esc(year)+'" data-month="'+esc(month)+'">'+
    [esc(a.date),esc(a.supplier),Owners.badge(a.owner||'Marand'),esc(a.yarn),Colors.lotBadge(a.lot),esc(a.qty||a.quantity),a.kg?esc(fmt(a.kg)):'',esc(a.wz),esc(d.review+(a.differences?.length?' · '+a.differences.join('; '):''))].map(v=>'<td>'+v+'</td>').join('')+
-   '<td><div class="yw-actions">'+StockActions.editButton(s||{...a,id:''},d.id,a)+(d.review==='Do sprawdzenia'?post('review','<input type="hidden" name="id" value="'+d.id+'">','Potwierdź'):'')+'</div></td></tr>';
+   '<td><div class="yw-actions">'+StockActions.editButton(s||{...a,id:''},d.id,a,require('node:crypto').createHash('sha256').update(JSON.stringify([undefined,undefined,undefined,undefined,undefined,undefined,d.id,d.data])).digest('hex'))+(d.review==='Do sprawdzenia'?post('review','<input type="hidden" name="id" value="'+d.id+'">','Potwierdź'):'')+'</div></td></tr>';
  }));
 }
 module.exports={render,dateParts};

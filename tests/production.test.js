@@ -11,6 +11,18 @@ const Production = require('../modules/production');
 
 const schema=fs.readFileSync(path.join(__dirname,'..','schema.sql'),'utf8');
 
+test('zmiana artykułu belki usuwa poprzedni stan magazynowy',()=>{
+  const f=fixture();
+  try{
+    const id=crypto.randomUUID(),bale=f.bale(id,'2026-10-28','M1/1');
+    f.db.prepare('INSERT INTO articles(project_id,symbol,symbol_key) VALUES(NULL,?,?)').run('ABC','ABC');
+    Production.receiveUpload(f.db,'Bearer '+f.token,{bales:[bale]},f.helpers);
+    Production.receiveUpload(f.db,'Bearer '+f.token,{bales:[{...bale,symbol:'ABC'}]},f.helpers);
+    assert.equal(f.db.prepare('SELECT coalesce(sum(pieces),0) n FROM production_stock_snapshots').get().n,1);
+    assert.equal(f.db.prepare('SELECT count(*) n FROM production_bales').get().n,1);
+  }finally{f.db.close();}
+});
+
 function fixture(){
   const db=new DatabaseSync(':memory:');
   db.exec(schema);

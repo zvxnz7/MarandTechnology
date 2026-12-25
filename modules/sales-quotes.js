@@ -2,6 +2,9 @@
 const V=require('../views');
 const PDF=require('./sales-quote-pdf');
 const {initials}=require('./attribution');
+const {createHash}=require('node:crypto');
+const version=r=>createHash('sha256').update(JSON.stringify([r.number,r.company,r.date,r.data,r.updated_at])).digest('hex');
+const invalid=m=>{throw Object.assign(Error(m),{status:400});};
 const e=V.esc;
 function init(db){
  db.exec(`CREATE TABLE IF NOT EXISTS sales_quotes(
@@ -12,18 +15,26 @@ function init(db){
 const clean=(v,n=250)=>String(v??'').trim().slice(0,n);
 function validate(raw){
  let input;try{input=JSON.parse(raw);}catch{throw Object.assign(Error('Nieprawidłowa oferta.'),{status:400});}
+ if(!input||typeof input!=='object')invalid('Nieprawidłowa oferta.');
+ if((input.params||[]).length>30||(input.rows||[]).length>100)invalid('Oferta może zawierać do 30 parametrów i 100 pozycji.');
+ for(const p of input.params||[])if([p.label,p.pl,p.en].some(v=>String(v||'').trim().length>45))invalid('Nazwa parametru może mieć do 45 znaków.');
+ for(const r of input.rows||[])if(String(r.product||'').trim().length>300||String(r.price||'').trim().length>40||String(r.unit||'').trim().length>30||Object.values(r.values||{}).some(v=>String(v||'').trim().length>120))invalid('Jedno z pól pozycji przekracza dozwoloną długość.');
+ if((input.rows||[]).some(r=>!String(r.product||'').trim()&&[r.price,...Object.values(r.values||{})].some(v=>String(v||'').trim())))
+  invalid('Uzupełnij nazwę artykułu w każdej wypełnionej pozycji.');
+ if((input.params||[]).some(p=>!String(p.label||'').trim()&&[p.pl,p.en].some(v=>String(v||'').trim())))invalid('Uzupełnij nazwę parametru.');
+ for(const [key,value] of Object.entries(input))if(typeof value==='string'&&value.length>(key==='notes'?5000:250))invalid('Pole '+key+' przekracza dozwoloną długość.');
  const q={};for(const k of ['company','contact','address','phone','email','date','author','authorPhone','authorEmail','notes'])q[k]=clean(input[k],k==='notes'?5000:250);
  q.language=input.language==='en'?'en':'pl';
  q.company=q.company.replace(/\//g,'-');
  q.params=(Array.isArray(input.params)?input.params:[]).slice(0,30).map((p,i)=>({key:'p'+i,label:clean(p.label,45),pl:clean(p.pl||p.label,45),en:clean(p.en||p.label,45)})).filter(p=>p.label);
  const keys=q.params.map(p=>p.key);
  q.rows=(Array.isArray(input.rows)?input.rows:[]).slice(0,100).map(r=>({product:clean(r.product,300),price:clean(r.price,40),currency:['EUR','PLN','USD','GBP'].includes(r.currency)?r.currency:'EUR',unit:clean(r.unit,30),values:Object.fromEntries(keys.map(k=>[k,clean(r.values?.[k],120)]))})).filter(r=>r.product);
- if(!q.company||!/^\d{4}-\d{2}-\d{2}$/.test(q.date)||!q.rows.length)throw Object.assign(Error('Podaj firmę, datę i przynajmniej jeden artykuł.'),{status:400});
+ if(!q.company||!/^\d{4}-\d{2}-\d{2}$/.test(q.date)||!Number.isFinite(Date.parse(q.date))||new Date(q.date).toISOString().slice(0,10)!==q.date||!q.rows.length)throw Object.assign(Error('Podaj firmę, datę i przynajmniej jeden artykuł.'),{status:400});
  return q;
 }
 function page(ctx){
  const {db,req,res,send,url}=ctx;
- const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY date DESC,id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,number:r.number}));
+ const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY date DESC,id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,number:r.number,version:version(r)}));
  const edit=rows.find(r=>r.id===Number(url.searchParams.get('edit')));
  const clientMap=new Map();
  for(const r of rows){
@@ -42,7 +53,7 @@ function page(ctx){
  </tbody></table></div>
  <dialog class="form-dialog quote-dialog" data-quote-dialog><div class="dialog-head"><h2>${edit?'Edytuj ofertę':'Nowa oferta cenowa'}</h2><button type="button" data-quote-close aria-label="Zamknij">×</button></div>
  <form method="post" action="/sales/quotes" data-quote-form>
- <input type="hidden" name="csrf" value="${e(req.session.csrf)}"><input type="hidden" name="id" value="${edit?.id||''}"><textarea name="payload" hidden></textarea>
+ <input type="hidden" name="csrf" value="${e(req.session.csrf)}"><input type="hidden" name="id" value="${edit?.id||''}"><input type="hidden" name="version" value="${edit?.version||''}"><textarea name="payload" hidden></textarea>
  <textarea hidden data-quote-initial>${e(JSON.stringify(initial))}</textarea><textarea hidden data-quote-clients>${e(JSON.stringify(clients))}</textarea>
  <div class="quote-fields">
  <label>Język<select name="language"><option value="pl">Polski</option><option value="en">English</option></select></label>
@@ -70,6 +81,8 @@ function handle(ctx){
   const saved=transaction(()=>{
    if(id){
     const old=db.prepare('SELECT * FROM sales_quotes WHERE id=?').get(id);if(!old)fail(404,'Nie znaleziono oferty.');
+    if(form.version!==version(old))fail(409,'Oferta została zmieniona przez innego użytkownika. Zachowaj swoje zmiany i otwórz aktualną ofertę.');
+    if(q.company!==old.company||q.date.slice(0,4)!==String(old.year))fail(400,'Firma i rok są częścią numeru oferty. Dla innej firmy lub roku utwórz nową ofertę.');
     db.prepare('UPDATE sales_quotes SET company=?,date=?,data=?,updated_at=? WHERE id=?').run(q.company,q.date,JSON.stringify(q),new Date().toISOString(),id);
     return id;
    }

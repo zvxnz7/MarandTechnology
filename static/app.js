@@ -1323,11 +1323,27 @@ document.querySelectorAll('[data-sample-form]').forEach(form=>{
   let timer,busy=false,pending=false;
   const snapshot=()=>JSON.stringify([form.elements.shipment_date.value,form.elements.client.value,form.elements.content.value,form.elements.order_date.value,form.elements.status.value]);
   let saved=snapshot();
+  const retry=form.querySelector('[data-sample-retry]');
+  function reorderWhenUnfocused(){
+    if(entry.contains(document.activeElement)||busy||snapshot()!==saved)return;
+    const list=entry.parentElement;
+    if(list.contains(document.activeElement))return;
+    entry.dataset.sortDate=form.elements.shipment_date.value||form.elements.order_date.value||'';
+    const entries=[...list.querySelectorAll('[data-sample-entry]')];
+    if(!entries.every(item=>item.dataset.sortDate!==undefined))return;
+    entries.sort((a,b)=>b.dataset.sortDate.localeCompare(a.dataset.sortDate)||Number(b.dataset.sampleId)-Number(a.dataset.sampleId));
+    for(const item of entries)list.appendChild(item);
+  }
+  entry.dataset.sampleId=form.action.split('/').at(-1);
+  entry.dataset.sortDate=form.elements.shipment_date.value||form.elements.order_date.value||'';
+  entry.addEventListener('focusout',()=>setTimeout(reorderWhenUnfocused,0));
+  window.addEventListener('beforeunload',event=>{if(snapshot()!==saved){event.preventDefault();event.returnValue='';}});
+  retry?.addEventListener('click',()=>{clearTimeout(timer);save();});
   async function save(){
     if(busy){pending=true;return;}
     if(!form.reportValidity())return;
     const current=snapshot();if(current===saved)return;
-    busy=true;status.textContent='Zapisywanie…';status.classList.remove('save-error');
+    busy=true;status.textContent='Zapisywanie…';status.classList.remove('save-error');if(retry)retry.hidden=true;
     try{
       const response=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','X-Requested-With':'fetch'},body:new URLSearchParams(new FormData(form))});
       let result={};try{result=await response.json();}catch{}if(!response.ok||!result.ok)throw new Error(result.error||'Nie udało się zapisać. Odśwież stronę po skopiowaniu zmian.');
@@ -1338,8 +1354,8 @@ document.querySelectorAll('[data-sample-form]').forEach(form=>{
       badge.textContent=result.status==='sent'?'Wysłano':'Do wysłania';
       badge.className='badge '+(result.status==='sent'?'approved':'submitted');
       entry.dataset.search=(result.client+' '+JSON.parse(current)[2]).toLocaleLowerCase('pl-PL');filter();
-      status.textContent='Zapisano';
-    }catch(error){status.textContent=error.message||'Błąd zapisu';status.classList.add('save-error');}
+      status.textContent='Zapisano';reorderWhenUnfocused();
+    }catch(error){status.textContent=error.message||'Błąd zapisu';status.classList.add('save-error');if(retry)retry.hidden=false;}
     finally{busy=false;if(pending){pending=false;save();}else if(snapshot()!==saved&&!status.classList.contains('save-error'))save();}
   }
   form.addEventListener('submit',event=>{event.preventDefault();clearTimeout(timer);save();});

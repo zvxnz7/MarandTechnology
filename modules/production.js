@@ -183,14 +183,18 @@ function receiveUpload(db, authorization, payload, helpers) {
       needs_check=excluded.needs_check,lot=excluded.lot,notes=excluded.notes,trial_symbol=excluded.trial_symbol,workers_json=excluded.workers_json,
       local_created_at=excluded.local_created_at,uploaded_at=excluded.uploaded_at`);
     const accepted = [];
+    const touchedArticleIds = new Set([...articles.values()].map(article => article.id));
+    const priorArticle = db.prepare('SELECT article_id FROM production_bales WHERE local_id=?');
     for (const row of valid) {
       const articleId = articles.get(row.symbol).id;
+      const previous = priorArticle.get(row.localId);
+      if (previous) touchedArticleIds.add(previous.article_id);
       save.run(row.localId, articleId, row.symbol, row.machine, row.number, row.date, row.weight, row.meters, row.errors, row.stops, row.needsCheck, row.lot, row.notes, row.trialSymbol, row.workers, row.localCreatedAt || uploadedAt, uploadedAt);
       if (db.prepare('SELECT 1 FROM production_bales WHERE local_id=?').get(row.localId)) accepted.push(row.localId);
     }
     const snapshots = [];
     const snapshotDates = new Set();
-    for (const articleId of new Set([...articles.values()].map(article => article.id))) {
+    for (const articleId of touchedArticleIds) {
       // Rebuild each touched article from the source bales. A resend can correct
       // a bale's production date, so both its old and new day must be reflected.
       db.prepare('DELETE FROM production_stock_snapshots WHERE article_id=?').run(articleId);

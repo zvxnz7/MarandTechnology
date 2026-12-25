@@ -54,7 +54,7 @@ function fillCommonControls() {
   const selected = selectedArticleChoice();
   $('#machine').value = selected?.machine ? articleMachine(selected) : '';
   $('#machine').disabled = true;
-  if (!$('#production-date').value) $('#production-date').value = state.data.today;
+  if (!$('#production-date').value) $('#production-date').value = state.data.productionDay || state.data.today;
   $('#setup-notice').hidden = articles.length > 0 && state.data.workers.length > 0;
   fillWorkerControls($('#worker-primary').value);
 }
@@ -120,7 +120,7 @@ function setFreshForm(keepCommon = true, prefill = null) {
   } : {};
   $('#article').value = common.article || '';
   $('#machine').value = common.machine || '';
-  $('#production-date').value = common.date || state.data.today;
+  $('#production-date').value = common.date || state.data.productionDay || state.data.today;
   fillWorkerControls(prefill?.primaryWorkerId || common.worker || '');
   resetBaleFields(prefill);
   state.editingId = null;
@@ -178,7 +178,7 @@ function touchWorker() { return state.data?.workers.find(item => String(item.id)
 function touchReset() {
   const touch = state.touch;
   Object.assign(touch, { step: 'home', articleId: '', machine: '', workerId: '', activeInput: null, currentPrompt: '', returnPrompt: '', workerPickerIndex: null, pickerCreatedIndex: -1, textShift: false, extras: [], saving: false, weightSuggestion: null, weightInfo: null, weightMode: 'calculated', weightWeighed: false, weightAutoValue: '', weightManuallyEdited: false, weightSuggestionsEnabled: true, weightSuggestionRequestId: touch.weightSuggestionRequestId + 1 });
-  $('#touch-date').value = state.data?.today || '';
+  $('#touch-date').value = state.data?.productionDay || state.data?.today || '';
   for (const id of ['meters', 'weight', 'weight-gross', 'tube-weight', 'errors', 'stops', 'notes']) $(`#touch-${id}`).value = '';
   $('#touch-weight').readOnly = false;
   $('#touch-confirm-error').hidden = true;
@@ -552,9 +552,9 @@ async function saveTouchBale() {
   touch.saving = true; $('#touch-save').disabled = true; $('#touch-confirm-error').hidden = true;
   try {
     const result = await api('/api/bales', { method: 'POST', body: JSON.stringify({ articleId: article.articleId || article.id, machine, productionDate: date, bales: [{ weightKg, weightWeighed: touch.weightWeighed, weightSource: touch.weightMode === 'calculated' ? 'calculated' : 'weighed', weightGrossKg: touch.weightMode === 'gross' ? number($('#touch-weight-gross').value) : null, tubeWeightKg: touch.weightMode === 'gross' ? number($('#touch-tube-weight').value) : null, meters, errors: Number(errorsText), stops: Number(stopsText), notes: $('#touch-notes').value.trim(), primaryWorkerId: touch.workerId, trialSymbol: article.isTrial ? article.symbol : '', workers: [{ workerId: Number(touch.workerId), meters: remaining }, ...extras] }] }) });
-    render(await api('/api/bootstrap'));
     touchReset();
-    toast(`Zapisano belkę ${result.created[0].number}.`);
+    render(result.bootstrap);
+    toast(`Zapisano belkę ${result.created[0].number} · raport roboczy ${dateFmt(date)} zaktualizowany.`);
     await loadDailyReports();
   } catch (error) { $('#touch-confirm-error').textContent = error.message; $('#touch-confirm-error').hidden = false; }
   finally { touch.saving = false; $('#touch-save').disabled = false; }
@@ -805,7 +805,7 @@ async function verifyProductionToken() {
 }
 
 const reportStatusLabel = status => ({
-  draft: 'Roboczy', approved_pending: 'Zatwierdzony, oczekuje na wysyłkę', sent: 'Wysłany', send_error: 'Błąd wysyłki',
+  draft: 'Roboczy · na żywo', approved_pending: 'Zatwierdzony, oczekuje na wysyłkę', sent: 'Wysłany', send_error: 'Błąd wysyłki',
 }[status] || 'Do wygenerowania');
 function reportDateFmt(value) {
   if (!value) return '—';
@@ -905,7 +905,7 @@ function renderDailyBulkRows(rows = [blankDailyBulkRow()]) {
     <td><input data-bulk-field="weightKg" class="bulk-measure" type="text" placeholder="—" value="${dailyBulkNet(row.weightGrossKg, row.tubeWeightKg) ? fmt(dailyBulkNet(row.weightGrossKg, row.tubeWeightKg)) : ''}" aria-label="Masa netto ${index + 1}" readonly></td>
     <td><input data-bulk-field="errors" class="bulk-count" type="text" inputmode="numeric" pattern="[0-9]{0,2}" maxlength="2" placeholder="0" value="${escapeHtml(row.errors)}" aria-label="Błędy ${index + 1}" title="Maksymalnie 2 cyfry"></td>
     <td><input data-bulk-field="stops" class="bulk-count" type="text" inputmode="numeric" pattern="[0-9]{0,2}" maxlength="2" placeholder="0" value="${escapeHtml(row.stops)}" aria-label="Stopy ${index + 1}" title="Maksymalnie 2 cyfry"></td>
-    <td><button type="button" class="bulk-row-remove" data-bulk-remove="${index}" aria-label="Usuń wiersz ${index + 1}" title="Usuń wiersz">×</button></td></tr>`).join('');
+    <td><div class="bulk-row-actions"><button type="button" class="bulk-row-copy" data-bulk-copy="${index}" aria-label="Powiel belkę ${index + 1}" title="Powiel belkę">⧉</button><button type="button" class="bulk-row-remove" data-bulk-remove="${index}" aria-label="Usuń wiersz ${index + 1}" title="Usuń wiersz">×</button></div></td></tr>`).join('');
   updateDailyBulkTotals(rows);
 }
 function toggleDailyBulkPanel(forceOpen = null) {
@@ -923,9 +923,47 @@ function toggleDailyBulkPanel(forceOpen = null) {
     panel.hidden = true;
   }
 }
+function suggestDailyBulkNumber(row) {
+  const articleId = row.querySelector('[data-bulk-field="articleId"]')?.value || '';
+  const article = state.data?.articles.find(item => String(item.choiceId ?? item.id) === String(articleId));
+  const machine = articleMachine(article);
+  const numberInput = row.querySelector('[data-bulk-field="number"]');
+  if (!numberInput) return;
+  if (!machine) { numberInput.placeholder = 'Wybierz symbol'; numberInput.title = ''; return; }
+  const currentMatch = String(numberInput.value || '').trim().match(/^([A-Za-z0-9_-]+)\s*\/\s*(\d+)$/);
+  if (currentMatch && currentMatch[1].toUpperCase() === machine.toUpperCase()) {
+    numberInput.value = `${machine}/${currentMatch[2]}`;
+    return;
+  }
+  const productionDate = $('#daily-bulk-date').value || state.data?.productionDay || state.data?.today || '';
+  const year = String(productionDate).slice(0, 4);
+  let lastSerial = Number(state.data?.sequences?.[year]?.[machine]);
+  let hasSerial = Number.isSafeInteger(lastSerial);
+  const rows = captureDailyBulkRows();
+  const currentIndex = [...$('#daily-bulk-rows').children].indexOf(row);
+  rows.forEach((item, index) => {
+    if (index === currentIndex) return;
+    const match = String(item.number || '').trim().match(/^([A-Za-z0-9_-]+)\s*\/\s*(\d+)$/);
+    if (match && match[1].toUpperCase() === machine.toUpperCase()) {
+      lastSerial = hasSerial ? Math.max(lastSerial, Number(match[2])) : Number(match[2]);
+      hasSerial = true;
+    }
+  });
+  if (!hasSerial) {
+    numberInput.value = '';
+    numberInput.placeholder = 'Ustaw numerację';
+    numberInput.title = `Brak numeracji dla ${machine}/${year} w Ustawieniach.`;
+    return;
+  }
+  const suggested = `${machine}/${lastSerial + 1}`;
+  numberInput.value = suggested;
+  numberInput.placeholder = suggested;
+  numberInput.title = `Numer zasugerowany z numeracji ${machine}/${year}; możesz go edytować.`;
+}
 function handleDailyBulkInput(event) {
   const row = event.target.closest('tr');
   const field = event.target.dataset.bulkField;
+  if (row && field === 'articleId' && event.type === 'change') suggestDailyBulkNumber(row);
   if (row && ['weightGrossKg', 'tubeWeightKg'].includes(field)) {
     const net = row.querySelector('[data-bulk-field="weightKg"]');
     const gross = row.querySelector('[data-bulk-field="weightGrossKg"]').value;
@@ -942,6 +980,35 @@ function addDailyBulkRow() {
   renderDailyBulkRows(rows);
   persistDailyBulkDraft();
   $('#daily-bulk-rows tr:last-child [data-bulk-field="workerId"]')?.focus();
+}
+function duplicateDailyBulkRow(index) {
+  const rows = captureDailyBulkRows();
+  if (rows.length >= 50) { toast('Jedna lista może zawierać maksymalnie 50 sztuk.', true); return; }
+  const source = rows[index];
+  if (!source) return;
+  const match = String(source.number || '').trim().match(/^([A-Za-z0-9_-]+)\s*\/\s*(\d+)$/);
+  if (!match) { toast('Wpisz numer w formacie M5/355, aby program mógł nadać kolejny.', true); $('#daily-bulk-rows').children[index]?.querySelector('[data-bulk-field="number"]')?.focus(); return; }
+  const machine = match[1].toUpperCase();
+  const sourceSerial = Number(match[2]);
+  const productionDate = $('#daily-bulk-date').value || state.data?.productionDay || state.data?.today || '';
+  const year = String(productionDate).slice(0, 4);
+  let lastSerial = sourceSerial;
+  const storedSerial = Number(state.data?.sequences?.[year]?.[machine]);
+  if (Number.isSafeInteger(storedSerial)) lastSerial = Math.max(lastSerial, storedSerial);
+  for (const row of rows) {
+    const existing = String(row.number || '').trim().match(/^([A-Za-z0-9_-]+)\s*\/\s*(\d+)$/);
+    if (existing && existing[1].toUpperCase() === machine) lastSerial = Math.max(lastSerial, Number(existing[2]));
+  }
+  const nextSerial = lastSerial + 1;
+  if (!Number.isSafeInteger(nextSerial)) { toast('Nie można wyliczyć kolejnego numeru sztuki.', true); return; }
+  const nextNumber = `${machine}/${String(nextSerial).padStart(match[2].length, '0')}`;
+  const duplicate = { ...source, number: nextNumber, errors: '0', stops: '0' };
+  rows.push(duplicate);
+  renderDailyBulkRows(rows);
+  persistDailyBulkDraft();
+  const field = $('#daily-bulk-rows').lastElementChild?.querySelector('[data-bulk-field="number"]');
+  field?.focus();
+  field?.select();
 }
 function removeDailyBulkRow(index) {
   const rows = captureDailyBulkRows();
@@ -1024,13 +1091,39 @@ function editableReportInput(bale, field, value, type = 'text') {
 }
 function renderDailyReportDetails(reportDate, container, report) {
   const editable = report.status !== 'sent';
-  const bales = [...report.bales].sort((a,b) => String(b.created_at).localeCompare(String(a.created_at)) || b.id.localeCompare(a.id));
-  const rows = bales.map(bale => `<tr><td>${bale.ordinal}</td><td>${escapeHtml(bale.number)}</td><td>${escapeHtml(bale.symbol)}${bale.trial_symbol ? '<small class="trial-bale-badge">Próba</small>' : ''}</td><td>${escapeHtml(bale.machine)}</td><td>${editable ? editableReportInput(bale,'production_date',bale.production_date,'date') : dateFmt(bale.production_date)}</td><td>${editable ? editableReportInput(bale,'weight_kg',String(bale.weight_kg).replace('.',',')) : fmt(bale.weight_kg)}</td><td>${editable ? editableReportInput(bale,'meters',String(bale.meters).replace('.',',')) : fmt(bale.meters)}</td><td>${editable ? editableReportInput(bale,'errors',bale.errors) : bale.errors}</td><td>${editable ? editableReportInput(bale,'stops',bale.stops) : bale.stops}</td><td>${bale.workers.map(worker => `${escapeHtml(worker.name)} · ${fmt(worker.meters)} m`).join('<br>')}</td><td>${escapeHtml(bale.lot)}</td><td>${editable ? editableReportInput(bale,'notes',bale.notes || '') : escapeHtml(bale.notes)}</td><td>${editable ? `<button class="table-action remove-report-bale" data-id="${escapeHtml(bale.id)}">Usuń z raportu</button>` : '—'}</td></tr>`).join('');
+  const canSend = report.status !== 'draft' || Date.parse(report.ends_at) <= Date.now();
+  const bales = [...report.bales].sort((a,b) => String(a.machine).localeCompare(String(b.machine), 'pl', { numeric: true, sensitivity: 'base' })
+    || Number(a.production_year) - Number(b.production_year)
+    || Number(a.serial_number) - Number(b.serial_number)
+    || String(a.id).localeCompare(String(b.id)));
+  const rows = bales.map((bale,index) => `<tr><td>${index + 1}</td><td>${escapeHtml(bale.number)}</td><td>${escapeHtml(bale.symbol)}${bale.trial_symbol ? '<small class="trial-bale-badge">Próba</small>' : ''}</td><td>${escapeHtml(bale.machine)}</td><td>${editable ? editableReportInput(bale,'production_date',bale.production_date,'date') : dateFmt(bale.production_date)}</td><td>${editable ? editableReportInput(bale,'weight_kg',String(bale.weight_kg).replace('.',',')) : fmt(bale.weight_kg)}</td><td>${editable ? editableReportInput(bale,'meters',String(bale.meters).replace('.',',')) : fmt(bale.meters)}</td><td>${editable ? editableReportInput(bale,'errors',bale.errors) : bale.errors}</td><td>${editable ? editableReportInput(bale,'stops',bale.stops) : bale.stops}</td><td>${bale.workers.map(worker => `${escapeHtml(worker.name)} · ${fmt(worker.meters)} m`).join('<br>')}</td><td>${escapeHtml(bale.lot)}</td><td>${editable ? editableReportInput(bale,'notes',bale.notes || '') : escapeHtml(bale.notes)}</td><td>${editable ? `<button class="table-action remove-report-bale" data-id="${escapeHtml(bale.id)}">Usuń</button>` : '—'}</td></tr>`).join('');
   const statusText = report.last_error ? `<p class="report-error">${escapeHtml(report.last_error)}</p>` : report.status === 'sent'
     ? `<p class="muted">Wysłano ${escapeHtml(reportDateFmt(report.sent_at))}. Wysłanego raportu nie można zmieniać w panelu lokalnym; korekty wykonuje się w programie głównym.</p>`
-    : `<p class="muted">Status: ${escapeHtml(reportStatusLabel(report.status))}</p>`;
+    : `<p class="muted">Status: ${escapeHtml(reportStatusLabel(report.status))}. Raport aktualizuje się po każdym zapisaniu sztuki; doba produkcyjna trwa od 06:00 do 06:00.${canSend ? '' : ' Wysyłka będzie dostępna po zakończeniu doby.'}</p>`;
   container.classList.remove('muted');
-  container.innerHTML = `${statusText}<div class="table-wrap"><table class="daily-report-table"><thead><tr><th>Lp.</th><th>Belka</th><th>Artykuł</th><th>Maszyna</th><th>Data prod.</th><th>kg</th><th>Metry</th><th>Błędy</th><th>Stopy</th><th>Dziewiarze / udział</th><th>LOT</th><th>Uwagi</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="13" class="empty">Brak belek w tym raporcie.</td></tr>'}</tbody></table></div><div class="daily-actions">${editable ? `<button type="button" class="secondary add-report-bale" data-date="${escapeHtml(reportDate)}">＋ Dopisz belkę</button><button type="button" class="primary send-report" data-date="${escapeHtml(reportDate)}">${report.status === 'send_error' || report.status === 'approved_pending' ? 'Ponów wysyłkę' : 'Zatwierdź i wyślij produkcję na serwer'}</button>` : `<button type="button" class="primary sent-report" disabled>Wysłano · ${escapeHtml(reportDateFmt(report.sent_at))}</button>`}</div>`;
+  container.innerHTML = `${statusText}<div class="table-wrap"><table class="daily-report-table"><thead><tr><th>Lp.</th><th>Belka</th><th>Artykuł</th><th>Maszyna</th><th>Data prod.</th><th>kg</th><th>Metry</th><th>Błędy</th><th>Stopy</th><th>Dziewiarze / udział</th><th>LOT</th><th>Uwagi</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="13" class="empty">Brak belek w tym raporcie.</td></tr>'}</tbody></table></div><div class="daily-actions">${editable ? `<button type="button" class="secondary add-report-bale" data-date="${escapeHtml(reportDate)}">＋ Dopisz belkę</button><button type="button" class="primary send-report" data-date="${escapeHtml(reportDate)}" ${canSend ? '' : 'disabled'}>${report.status === 'send_error' || report.status === 'approved_pending' ? 'Ponów wysyłkę' : canSend ? 'Zatwierdź i wyślij produkcję na serwer' : 'Doba produkcyjna trwa'}</button>` : `<button type="button" class="primary sent-report" disabled>Wysłano · ${escapeHtml(reportDateFmt(report.sent_at))}</button>`}</div>`;
+  if (editable) {
+    for (const bale of bales) {
+      const input=container.querySelector(`.daily-cell-edit[data-id="${bale.id}"][data-field="meters"]`);
+      if (!input || bale.workers.length < 2) continue;
+      const button=document.createElement('button'); button.type='button'; button.className='table-action'; button.textContent='Edytuj udziały';
+      input.closest('tr').children[9].append(button);
+      button.addEventListener('click',()=>editWorkerShares(reportDate,bale,container));
+    }
+    for (const bale of report.removedBales || []) {
+      const button=document.createElement('button'); button.type='button'; button.className='secondary';
+      button.textContent=`Przywróć ${bale.machine}/${bale.serial_number}`;
+      container.querySelector('.daily-actions').append(button);
+      button.addEventListener('click',async()=>{
+        button.disabled=true;
+        try {
+          const result=await api(`/api/daily-production/${reportDate}/attach`,{method:'POST',body:JSON.stringify({baleId:bale.id})});
+          state.reportCache.set(reportDate,result.report); render(result.bootstrap);
+          renderDailyReportDetails(reportDate,container,result.report); await refreshDailySummary(); toast('Przywrócono belkę.');
+        } catch(error) { toast(error.message,true); button.disabled=false; }
+      });
+    }
+  }
   container.querySelectorAll('.daily-cell-edit').forEach(input => {
     input.addEventListener('change', () => saveInlineReportValue(reportDate,input,container));
     input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); input.blur(); } });
@@ -1039,27 +1132,61 @@ function renderDailyReportDetails(reportDate, container, report) {
   container.querySelector('.add-report-bale')?.addEventListener('click', () => beginAddReportBale(reportDate));
   container.querySelector('.send-report')?.addEventListener('click', () => sendDailyReport(reportDate,container));
 }
+async function editWorkerShares(reportDate,bale,container) {
+  const workers=[];
+  for (const worker of bale.workers) {
+    const text=window.prompt(`Metry — ${worker.name}`,String(worker.meters).replace('.',','));
+    if (text===null) return;
+    const meters=number(text);
+    if (!(meters>0)) { toast('Wpisz dodatnią liczbę metrów.',true); return; }
+    workers.push({workerId:worker.workerId,meters});
+  }
+  if (Math.abs(workers.reduce((sum,w)=>sum+w.meters,0)-bale.meters)>0.01) { toast('Suma udziałów musi odpowiadać metrom belki.',true); return; }
+  try {
+    const body={articleId:bale.article_id,machine:bale.machine,productionDate:bale.production_date,weightKg:bale.weight_kg,
+      meters:bale.meters,errors:bale.errors,stops:bale.stops,notes:bale.notes,workers};
+    const result=await api(`/api/daily-production/${reportDate}/bales/${bale.id}`,{method:'POST',body:JSON.stringify(body)});
+    state.reportCache.set(reportDate,result.report); render(result.bootstrap); renderDailyReportDetails(reportDate,container,result.report);
+    await refreshDailySummary(); toast('Zapisano udziały dziewiarzy.');
+  } catch(error) { toast(error.message,true); }
+}
 async function saveInlineReportValue(reportDate,input,container) {
   const report = state.reportCache.get(reportDate);
   const bale = report?.bales.find(row => row.id === input.dataset.id);
   if (!bale) return;
   const field = input.dataset.field;
   const value = ['weight_kg','meters','errors','stops'].includes(field) ? number(input.value) : input.value;
+  const workers = bale.workers.map(worker => ({ workerId: worker.workerId, meters: field === 'meters' && bale.workers.length === 1 ? value : worker.meters }));
+  if (field === 'meters' && workers.length > 1 && Math.abs(workers.reduce((sum,w)=>sum+Number(w.meters),0)-value)>0.01) {
+    input.value=String(bale.meters).replace('.',',');
+    toast('Przy wspólnej pracy najpierw popraw udziały dziewiarzy w pełnej edycji belki.',true); return;
+  }
+  if (field === 'production_date' && value !== bale.production_date && !window.confirm('Przenieść belkę do raportu z nowej daty?')) {
+    input.value=bale.production_date; return;
+  }
   const body = { articleId: bale.article_id, machine: bale.machine, productionDate: field === 'production_date' ? value : bale.production_date,
     weightKg: field === 'weight_kg' ? value : bale.weight_kg, meters: field === 'meters' ? value : bale.meters,
     errors: field === 'errors' ? value : bale.errors, stops: field === 'stops' ? value : bale.stops,
     notes: field === 'notes' ? value : bale.notes,
-    workers: bale.workers.map(worker => ({ workerId: worker.workerId, meters: worker.meters })) };
+    workers };
   input.disabled = true;
   try {
     const result = await api(`/api/daily-production/${reportDate}/bales/${encodeURIComponent(bale.id)}`, { method: 'POST', body: JSON.stringify(body) });
     state.reportCache.set(reportDate,result.report);
     render(result.bootstrap);
     await refreshDailySummary();
-    renderDailyReportDetails(reportDate,container,result.report);
+    if (field === 'production_date') renderDailyReportDetails(reportDate,container,result.report);
     toast('Zapisano zmianę w raporcie.');
   } catch (error) { input.value = field === 'production_date' || field === 'notes' ? String(bale[field] || '') : String(bale[field] ?? '').replace('.', ','); input.disabled = false; toast(error.message,true); }
 }
+setInterval(()=>{
+  for (const button of document.querySelectorAll('.send-report[disabled]')) {
+    const report=state.reportCache.get(button.dataset.date);
+    if (report?.status==='draft' && Date.parse(report.ends_at)<=Date.now()) {
+      button.disabled=false; button.textContent='Zatwierdź i wyślij produkcję na serwer';
+    }
+  }
+},15000);
 async function removeReportBale(reportDate,baleId,container) {
   const report = state.reportCache.get(reportDate);
   const bale = report?.bales.find(row => row.id === baleId);
@@ -1189,12 +1316,12 @@ async function saveProduction(event) {
         state.addToReportDate = null;
       } else {
         const result = await api('/api/bales', { method: 'POST', body: JSON.stringify({ ...common, bales: [bale] }) });
-        toast(`Zapisano belkę ${result.created[0].number}.`);
+        toast(`Zapisano belkę ${result.created[0].number} · raport roboczy ${dateFmt(result.reportDate)} zaktualizowany.`);
       }
     }
-    const data = await api('/api/bootstrap');
-    render(data);
     setFreshForm(true);
+    try { render(await api('/api/bootstrap')); }
+    catch { toast('Zapisano belkę. Odśwież widok, aby zobaczyć aktualne dane.', true); }
     await loadDailyReports();
     if (returnReportDate) await returnToDailyReport(returnReportDate);
   } catch (error) { toast(error.message, true); }
@@ -1364,6 +1491,8 @@ $('#daily-bulk-rows').addEventListener('input', handleDailyBulkInput);
 $('#daily-bulk-rows').addEventListener('change', handleDailyBulkInput);
 $('#daily-bulk-add-row').addEventListener('click', addDailyBulkRow);
 $('#daily-bulk-rows').addEventListener('click', event => {
+  const duplicate = event.target.closest('[data-bulk-copy]');
+  if (duplicate) { duplicateDailyBulkRow(Number(duplicate.dataset.bulkCopy)); return; }
   const remove = event.target.closest('[data-bulk-remove]');
   if (remove) removeDailyBulkRow(Number(remove.dataset.bulkRemove));
 });
@@ -1453,7 +1582,7 @@ $('#touch-wizard').addEventListener('click', event => {
   const workerButton = event.target.closest('[data-touch-worker]');
   if (workerButton) {
     state.touch.workerId = workerButton.dataset.touchWorker;
-    $('#touch-date').value ||= state.data.today;
+    $('#touch-date').value ||= state.data.productionDay || state.data.today;
     state.touch.step = 'data';
     paintTouch();
     touchFocusInput($('#touch-meters'));

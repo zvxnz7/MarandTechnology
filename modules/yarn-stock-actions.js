@@ -1,4 +1,5 @@
 'use strict';
+const {randomUUID}=require('node:crypto');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
  send:'<path d="M3 9l9-5 9 5v10l-9 5-9-5zM3 9l9 5 9-5M12 14v10M12 2v7m-3-3 3 3 3-3"/>',
@@ -8,19 +9,20 @@ const paths={
 function button(action,label,data,caption=''){
  return '<button type="button" class="'+(caption?'button yw-delivery-edit':'yw-icon-button')+'" data-yw-stock-action="'+action+'" data-yw-stock="'+esc(JSON.stringify(data))+'" title="'+esc(label)+'" aria-label="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[action]+'</svg>'+esc(caption)+'</button>';
 }
-function data(s,deliveryId){return {id:s.id,delivery_id:deliveryId||'',yarn:s.yarn,supplier:s.supplier,owner:s.owner,lot:s.lot,kind:s.kind,package_kind:s.package_kind,qty:s.qty,kg:s.kg,available_qty:s.available_qty,available_kg:s.available_kg,threads:s.threads,size:s.size,meters:s.meters,date:s.date,location:s.location,note:s.note};}
+function data(s,deliveryId){return {id:s.id,version:s.version,delivery_id:deliveryId||'',yarn:s.yarn,supplier:s.supplier,owner:s.owner,lot:s.lot,kind:s.kind,package_kind:s.package_kind,qty:s.qty,kg:s.kg,available_qty:s.available_qty,available_kg:s.available_kg,threads:s.threads,size:s.size,meters:s.meters,date:s.date,location:s.location,note:s.note};}
 function stockButtons(s){return '<div class="yw-actions">'+button('send','Wyślij do snucia / na maszynę',data(s))+button('edit','Edytuj stan',{...data(s),edit_scope:'stock'})+button('delete','Usuń ze stanu',data(s))+'</div>';}
-function editButton(s,deliveryId,entry={}){return button('edit','Edytuj dostawę',{...data(s,deliveryId),wz:entry.wz,price_value:entry.price_value,currency:entry.currency},'Edytuj');}
+function editButton(s,deliveryId,entry={},deliveryVersion=''){return button('edit','Edytuj dostawę',{...data(s,deliveryId),delivery_version:deliveryVersion,wz:entry.wz,price_value:entry.price_value,currency:entry.currency},'Edytuj');}
 function dialogs(base,csrf,today,suggestions={}){
  const field=(label,name,type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+extra+'></label>';
  const head=title=>'<div class="yw-dialog-head" data-dialog-drag-handle><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h2>'+title+'</h2></div><button type="button" data-stock-close aria-label="Zamknij">×</button></div>';
- const start=action=>'<form method="post" action="'+base+'/'+action+'"><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="id">'+(action==='move'?'':'<input type="hidden" name="stock_id">')+'<input type="hidden" name="delivery_id">';
+ const start=action=>'<form method="post" action="'+base+'/'+action+'"><input type="hidden" name="csrf" value="'+esc(csrf)+'"><input type="hidden" name="id">'+(action==='move'?'':'<input type="hidden" name="stock_id">')+'<input type="hidden" name="delivery_id"><input type="hidden" name="version"><input type="hidden" name="delivery_version">';
  const end=label=>'<div class="yw-dialog-actions"><button type="button" data-stock-close>Anuluj</button><button class="primary">'+label+'</button></div></form></dialog>';
  const input=(name,label,type='text',extra='')=>'<input name="'+name+'" type="'+type+'" aria-label="'+esc(label)+'" '+extra+'>';
  const row=(label,control,extra='')=>'<tr '+extra+'><th scope="row">'+esc(label)+'</th><td>'+control+'</td></tr>';
  const list=(id,values)=>'<datalist id="'+id+'">'+(values||[]).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>';
  return '<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-stock-actions.js"></script>'+
  '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-stock-dialog="send">'+head('Wydanie do snucia / na maszynę')+start('move')+
+ '<input type="hidden" name="submission_token" value="'+randomUUID()+'">'+
  '<input type="hidden" name="type" value="wydanie"><textarea hidden data-issue-stock-data>'+esc(JSON.stringify((suggestions.stock||[]).map(s=>data(s))))+'</textarea>'+
  '<table class="yw-receipt-compare"><thead><tr><th>Parametr</th><th>Dane wydania</th></tr></thead><tbody>'+
  row('Właściciel','<select name="owner_filter" aria-label="Właściciel"></select>')+

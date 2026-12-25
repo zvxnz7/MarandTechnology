@@ -3,6 +3,16 @@
 This checklist is for the next contributor working on the Windows Server deployment.
 Use it with the latest code on `main`.
 
+## Magazyn przędzy — następna sesja
+
+- [x] Przygotować funkcję „Zaplanuj wydanie” w magazynie przędzy.
+  - Kierownik produkcji wybiera przędze i maszyny docelowe. Ilość sztuk i masa w kg są opcjonalne, można podać obie wartości.
+  - Kierownik magazynu otrzymuje plan. Proponowane powiadomienie w programie dla Kamila Rodziewicza z przejściem do planu.
+  - Kierownik magazynu wybiera jeden lub kilka dostępnych LOT-ów tej samej przędzy i wpisuje rzeczywiste ilości oraz masy dla każdego LOT-u.
+  - Wydanie może być częściowe. Stan zmienia się przy rzeczywistym wydaniu z poszczególnych LOT-ów.
+  - Kierownik magazynu ręcznie oznacza plan jako wydany. Powiadomienie pozostaje aktywne do zakończenia wydania.
+- [ ] Przypomnieć o statystykach dostaw przędzy i ustalić ich zakres.
+
 ## Application improvements
 
 - [x] Allow a GB row to be removed immediately from the editor with one click;

@@ -17,7 +17,9 @@ test('notatnik próbek zapisuje, chroni przed nadpisaniem i usuwa wpis',()=>{
   samples.handle(ctx);assert.equal(JSON.parse(response).version,2);
   assert.throws(()=>samples.handle(ctx),/inny użytkownik/);
   assert.equal(db.prepare('SELECT content FROM sample_shipments').get().content,'WT 140');
-  ctx.p+='/delete';ctx.form={confirm_delete:'1'};samples.handle(ctx);
+  ctx.p+='/delete';ctx.form={confirm_delete:'1',version:'1'};
+  assert.throws(()=>samples.handle(ctx),/inny użytkownik/);
+  ctx.form.version='2';samples.handle(ctx);
   assert.equal(db.prepare('SELECT count(*) n FROM sample_shipments').get().n,0);
   assert.deepEqual(access.required('/sample-shipments'),['sample_shipments']);
   assert.equal(samples.validDate('2026-02-31'),false);db.close();

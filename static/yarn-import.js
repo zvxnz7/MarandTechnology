@@ -1,5 +1,30 @@
 (()=>{
 'use strict';
+// Restore the current warehouse view after a form redirects back to its tab.
+if(typeof location!=='undefined'&&typeof document.addEventListener==='function'){
+const filterSelector='[data-yw-filter] input,[data-yw-filter] select,[data-yw-order-filter],[data-yw-order-search],[data-delivery-filter],[data-move-filter]';
+const viewKey='marand-yarn-return:'+location.pathname+':'+(new URLSearchParams(location.search).get('tab')||'stock');
+document.addEventListener('submit',event=>{
+ const form=event.target;
+ if(!form.action||!form.action.includes('/magazyn-przedzy/'))return;
+ try{
+  sessionStorage.setItem(viewKey,JSON.stringify({at:Date.now(),scroll:window.scrollY,values:[...document.querySelectorAll(filterSelector)].map(el=>el.value)}));
+ }catch{}
+},true);
+document.addEventListener('DOMContentLoaded',()=>{
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(viewKey)||'null');
+  if(!saved)return;
+  sessionStorage.removeItem(viewKey);
+  if(Date.now()-saved.at>120000)return;
+  [...document.querySelectorAll(filterSelector)].forEach((el,i)=>{
+   if(saved.values[i]===undefined)return;
+   el.value=saved.values[i];el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  requestAnimationFrame(()=>window.scrollTo(0,saved.scroll));
+ }catch{}
+});
+}
 document.querySelectorAll('[data-yarn-import]').forEach(input=>{
  input.addEventListener('change',async()=>{
   const target=input.form.elements.seed;

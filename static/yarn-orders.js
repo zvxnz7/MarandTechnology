@@ -126,6 +126,7 @@ function open(order){
   const input=form.elements.namedItem(key);if(input&&'value' in input&&typeof value!=='object')input.value=value??'';
  }
  form.elements.namedItem('id').value=order?.id||'';
+ form.elements.namedItem('version').value=order?.version||'';
  let price=order?.price_value;if(price===undefined&&order?.price)price=String(order.price).match(/\d+(?:[.,]\d+)?/)?.[0]||'';
  form.elements.namedItem('price_value').value=price??'';
  const cur=order?.currency||(/PLN|zł/i.test(order?.price||'')?'PLN':/USD|\$/i.test(order?.price||'')?'USD':/GBP|£/i.test(order?.price||'')?'GBP':'EUR');

@@ -91,7 +91,8 @@ test('zamówienia: kartoteka, korekta, częściowe i pełne przyjęcie oraz anul
   assert.equal(db.prepare('SELECT count(*) n FROM yw_receipt_nok').get().n,1);
   order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(order.id);assert.equal(O.statusAndEta(db,order).status,'received');
   const correctionToken=randomUUID();
-  for(let i=0;i<3;i++)submit('order',{...form,id:order.id,note:'Korekta',submission_token:correctionToken});
+  const version=Y.orderVersion(db,order);
+  for(let i=0;i<3;i++)submit('order',{...form,id:order.id,version,note:'Korekta',submission_token:correctionToken});
   order=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(order.id);assert.equal(JSON.parse(order.data).correction,1);
   submit('order',form);const second=db.prepare('SELECT * FROM yw_orders ORDER BY id DESC LIMIT 1').get();submit('order-action',{id:second.id,action:'cancelled'});
   assert.equal(O.statusAndEta(db,db.prepare('SELECT * FROM yw_orders WHERE id=?').get(second.id)).status,'cancelled');

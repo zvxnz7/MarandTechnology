@@ -1,0 +1,39 @@
+name: Windows application checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run tests
+        run: node --test --test-concurrency=1
+      - name: Check local panel startup
+        shell: pwsh
+        run: |
+          $env:MARAND_KNITTER_DATA = Join-Path $env:RUNNER_TEMP 'marand-panel-check'
+          $env:MARAND_KNITTER_PORT = '18766'
+          $env:MARAND_KNITTER_NO_BROWSER = '1'
+          $process = Start-Process node -ArgumentList 'production-local/server.js' -PassThru -WindowStyle Hidden
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              if ($process.HasExited) { throw 'Panel stopped during startup.' }
+              try {
+                $response = Invoke-RestMethod 'http://127.0.0.1:18766/api/bootstrap'
+                $ready = $true
+                break
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (!$ready) { throw 'Panel did not become ready.' }
+            if (!$response.productionDay) { throw 'Missing production day.' }
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id }
+          }

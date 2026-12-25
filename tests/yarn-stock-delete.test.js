@@ -11,7 +11,7 @@ function setup(db){
  for(const [qty,lot] of [[4,'L1'],[6,'L2']])Y.receive(db,{order_id:1,yarn:'PA 22f1',supplier:'KSO',kind:'beam',qty,kg:qty*100,lot},1);
 }
 function remove(db,id){
- Y.handle({db,p:'/magazyn-przedzy/delete-stock',req:{method:'POST',session:{csrf:'x'},user:{id:1}},res:{},form:{id,confirm:'1'},redirect:()=>{}});
+ Y.handle({db,p:'/magazyn-przedzy/delete-stock',req:{method:'POST',session:{csrf:'x'},user:{id:1}},res:{},form:{id,version:Y.stocks(db).find(s=>s.id===id).version,confirm:'1'},redirect:()=>{}});
 }
 test('usunięcie partii wycofuje dostawę i przelicza zamówienie',()=>{
  const db=new DatabaseSync(':memory:');try{

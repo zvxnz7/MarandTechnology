@@ -740,6 +740,7 @@ function saveProductionConnection(body) {
   return productionConnection();
 }
 async function checkProductionToken(config) {
+  if (!config.configured) fail(409, 'Najpierw zapisz token programu głównego w Ustawieniach.');
   const target = new URL('/api/production/upload', `${config.serverUrl}/`).toString();
   let response;
   try {
@@ -818,7 +819,7 @@ function dailyReportDetails(reportDate) {
   if (!report) return null;
   const bales = db.prepare(`SELECT b.*,CASE WHEN trim(b.trial_symbol)<>'' THEN b.trial_symbol ELSE a.symbol END symbol,a.symbol article_symbol FROM daily_production_report_bales rb
     JOIN bales b ON b.id=rb.bale_id JOIN articles a ON a.id=b.article_id
-    WHERE rb.report_date=? AND rb.state='included' ORDER BY b.created_at,b.machine,b.serial_number,b.id`).all(reportDate).map((row,index) => ({
+    WHERE rb.report_date=? AND rb.state='included' ORDER BY b.machine COLLATE NOCASE,b.production_year,b.serial_number,b.id`).all(reportDate).map((row,index) => ({
       ...row,
       ordinal: index + 1,
       number: `${row.machine}/${row.serial_number}`,
@@ -826,15 +827,41 @@ function dailyReportDetails(reportDate) {
       workers: db.prepare(`SELECT bw.worker_id workerId,w.employee_uid employeeUid,w.name,bw.meters FROM bale_workers bw
         JOIN workers w ON w.id=bw.worker_id WHERE bw.bale_id=? ORDER BY w.name COLLATE NOCASE`).all(row.id),
     }));
-  return { ...report, bales };
+  const removedBales = db.prepare(`SELECT b.id,b.machine,b.serial_number FROM daily_production_report_bales rb
+    JOIN bales b ON b.id=rb.bale_id WHERE rb.report_date=? AND rb.state='removed'`).all(reportDate);
+  return { ...report, bales, removedBales };
 }
 function publicDailyReport(report) {
   if (!report) return null;
   const { approved_payload, ...details } = report;
   return details;
 }
+function ensureLiveProductionReport() {
+  const reportDate = currentProductionDate();
+  const startsAt = warsawSixUtc(reportDate);
+  const endsAt = warsawSixUtc(addCalendarDays(reportDate, 1));
+  const unassigned = db.prepare(`SELECT b.id FROM bales b
+    WHERE b.sync_status='pending' AND b.created_at>=? AND b.created_at<?
+      AND NOT EXISTS (SELECT 1 FROM daily_production_report_bales rb WHERE rb.bale_id=b.id)
+    ORDER BY b.created_at,b.id`).all(startsAt, endsAt);
+  if (!unassigned.length) return;
+  transaction(() => {
+    let report = db.prepare('SELECT status FROM daily_production_reports WHERE report_date=?').get(reportDate);
+    if (report && report.status !== 'draft') return;
+    const stamp = now();
+    if (!report) {
+      db.prepare(`INSERT INTO daily_production_reports(report_date,starts_at,ends_at,status,created_at,updated_at)
+        VALUES(?,?,?,'draft',?,?)`).run(reportDate, startsAt, endsAt, stamp, stamp);
+    }
+    const add = db.prepare(`INSERT INTO daily_production_report_bales(report_date,bale_id,state) VALUES(?,?,'included')`);
+    for (const bale of unassigned) add.run(reportDate, bale.id);
+    db.prepare(`UPDATE daily_production_reports SET updated_at=? WHERE report_date=?`).run(stamp, reportDate);
+  });
+}
 function dailyProductionSummaries() {
+  ensureLiveProductionReport();
   const current = lastCompletedProductionPeriod();
+  const latestDate = currentProductionDate();
   const firstDate = addCalendarDays(current.reportDate, -29);
   const savedReports = db.prepare(`SELECT r.report_date,r.status,r.sent_at,r.last_error,r.starts_at,r.ends_at,
       count(rb.bale_id) pieces,round(coalesce(sum(b.weight_kg),0),2) weight_kg
@@ -844,11 +871,11 @@ function dailyProductionSummaries() {
     WHERE r.report_date>=? OR r.status IN ('draft','approved_pending','send_error') GROUP BY r.report_date ORDER BY r.report_date DESC`).all(firstDate);
   const byDate = new Map(savedReports.map(report => [report.report_date, report]));
   const reports = [];
-  for (const report of savedReports) if (report.report_date < firstDate) reports.push(report);
+  for (const report of savedReports) if (report.report_date < firstDate || report.report_date > latestDate) reports.push(report);
   const totalsForPeriod = db.prepare(`SELECT count(*) pieces,round(coalesce(sum(b.weight_kg),0),2) weight_kg FROM bales b
     WHERE b.created_at>=? AND b.created_at<?
     AND NOT EXISTS (SELECT 1 FROM daily_production_report_bales rb WHERE rb.bale_id=b.id AND rb.state='included')`);
-  for (let date = firstDate; date <= current.reportDate; date = addCalendarDays(date, 1)) {
+  for (let date = firstDate; date <= latestDate; date = addCalendarDays(date, 1)) {
     if (byDate.has(date)) { reports.push(byDate.get(date)); continue; }
     const period = { reportDate: date, startsAt: warsawSixUtc(date), endsAt: warsawSixUtc(addCalendarDays(date, 1)) };
     const totals = totalsForPeriod.get(period.startsAt, period.endsAt);
@@ -952,10 +979,20 @@ async function updateBaleReviewFlag(id, needsCheck) {
   db.prepare('UPDATE bales SET needs_check=?,updated_at=? WHERE id=?').run(value, now(), id);
   return bootstrap();
 }
+let uploadInProgress = false;
+async function exclusiveUpload(operation) {
+  if (uploadInProgress) fail(409, 'Wysyłka już trwa. Poczekaj na jej zakończenie.');
+  uploadInProgress = true;
+  try { return await operation(); }
+  finally { uploadInProgress = false; }
+}
 async function sendDailyReport(reportDate) {
   let report = dailyReportDetails(reportDate);
   if (!report) fail(404, 'Nie znaleziono raportu dziennego. Najpierw wygeneruj produkcję.');
   if (report.status === 'sent') return { report, alreadySent: true };
+  if (report.status === 'draft' && Date.parse(report.ends_at) > Date.now()) {
+    fail(409, 'Raport roboczy aktualizuje się na bieżąco. Wysyłka będzie dostępna po zakończeniu doby produkcyjnej o 06:00.');
+  }
   if (['approved_pending', 'send_error'].includes(report.status) && report.approved_payload && report.approved_payload !== '{}') {
     // Retry the exact saved approval payload to preserve the reviewed version.
   } else {
@@ -991,14 +1028,17 @@ function createBales(body, reportDate = '') {
   const articleId = validateArticleAndMachine(body.articleId, String(body.machine || ''));
   const machine = String(body.machine);
   const productionDate = validateProductionDate(body.productionDate);
+  const targetReportDate = reportDate || productionDate;
   const year = Number(productionDate.slice(0, 4));
   if (!Array.isArray(body.bales) || body.bales.length < 1 || body.bales.length > 6) fail(400, 'Dodaj od jednej do sześciu belek naraz.');
   const entries = body.bales.map(item => normalizeBale(item, articleId));
   return transaction(() => {
-    if (reportDate) {
-      const report = db.prepare('SELECT status FROM daily_production_reports WHERE report_date=?').get(reportDate);
-      if (!report) fail(404, 'Nie znaleziono raportu dziennego.');
-      if (report.status === 'sent') fail(409, 'Do wysłanego raportu nie można dopisać belki.');
+    const report = db.prepare('SELECT status FROM daily_production_reports WHERE report_date=?').get(targetReportDate);
+    if (report?.status === 'sent') fail(409, 'Raport z tego dnia został już wysłany. Nie można dopisać do niego belki.');
+    if (!report) {
+      const stamp = now();
+      db.prepare(`INSERT INTO daily_production_reports(report_date,starts_at,ends_at,status,created_at,updated_at)
+        VALUES(?,?,?,'draft',?,?)`).run(targetReportDate, warsawSixUtc(targetReportDate), warsawSixUtc(addCalendarDays(targetReportDate, 1)), stamp, stamp);
     }
     const created = [];
     const insert = db.prepare(`INSERT INTO bales
@@ -1023,12 +1063,12 @@ function createBales(body, reportDate = '') {
       const stamp = now();
       insert.run(id,machine,year,serial,articleId,productionDate,item.weightKg,item.weightWeighed ? 1 : 0,item.weightSource,item.weightGrossKg,item.tubeWeightKg,item.meters,item.errors,item.stops,item.lot,item.notes,item.trialSymbol,stamp,stamp);
       for (const worker of item.workers) addWorker.run(id,worker.workerId,worker.meters);
-      if (reportDate) db.prepare(`INSERT INTO daily_production_report_bales(report_date,bale_id,state) VALUES(?,?,'included')`).run(reportDate,id);
+      db.prepare(`INSERT INTO daily_production_report_bales(report_date,bale_id,state) VALUES(?,?,'included')`).run(targetReportDate,id);
       created.push({ id, number: `${machine}/${serial}` });
     }
-    if (reportDate) db.prepare(`UPDATE daily_production_reports SET status='draft',approved_at=NULL,sent_at=NULL,last_error=NULL,approved_payload='{}',updated_at=? WHERE report_date=?`)
-      .run(now(),reportDate);
-    return created;
+    db.prepare(`UPDATE daily_production_reports SET status='draft',approved_at=NULL,sent_at=NULL,last_error=NULL,approved_payload='{}',updated_at=? WHERE report_date=?`)
+      .run(now(),targetReportDate);
+    return { created, reportDate: targetReportDate };
   });
 }
 function createDailyBaleList(body) {
@@ -1039,7 +1079,7 @@ function createDailyBaleList(body) {
   const rows = body.bales.map((input, index) => {
     const rawNumber = String(input.number || '').trim().match(/^([^/]{1,40})\/(\d{1,9})$/);
     if (!rawNumber) fail(400, `Wiersz ${index + 1}: wpisz numer sztuki w formacie maszyna/numer, np. M1/335.`);
-    const machine = rawNumber[1].trim();
+    const machine = rawNumber[1].trim().toUpperCase();
     const serial = Number(rawNumber[2]);
     if (!Number.isSafeInteger(serial) || serial < 1) fail(400, `Wiersz ${index + 1}: nieprawidłowy numer sztuki.`);
     const articleId = validateArticleAndMachine(input.articleId, machine);
@@ -1110,10 +1150,29 @@ function updateBale(id, body) {
     const articleId = validateArticleAndMachine(body.articleId ?? current.article_id, String(body.machine ?? current.machine), true);
     const productionDate = validateProductionDate(body.productionDate ?? current.production_date);
     const machine = String(body.machine ?? current.machine);
-    const item = normalizeBale(body, articleId, true, articleId === current.article_id ? current.trial_symbol : undefined, Boolean(current.weight_weighed));
+    const weightChanged = body.weightKg !== undefined && Number(body.weightKg) !== Number(current.weight_kg);
+    const preserved = {
+      ...body,
+      weightSource: body.weightSource ?? (weightChanged ? 'weighed' : current.weight_source),
+      weightWeighed: body.weightWeighed ?? (weightChanged || Boolean(current.weight_weighed)),
+      weightGrossKg: body.weightGrossKg === undefined ? (weightChanged ? null : current.weight_gross_kg) : body.weightGrossKg,
+      tubeWeightKg: body.tubeWeightKg === undefined ? (weightChanged ? null : current.tube_weight_kg) : body.tubeWeightKg,
+    };
+    const item = normalizeBale(preserved, articleId, true, articleId === current.article_id ? current.trial_symbol : undefined, Boolean(current.weight_weighed));
     const year = Number(productionDate.slice(0,4));
     const serial = machine === current.machine && year === current.production_year ? current.serial_number : allocateSerial(machine, year);
     const stamp = now();
+    if (productionDate !== current.production_date && reports.length) {
+      const target = db.prepare('SELECT status FROM daily_production_reports WHERE report_date=?').get(productionDate);
+      if (target && target.status !== 'draft') fail(409, 'Raport docelowy nie jest dostępny do edycji.');
+      if (!target) db.prepare(`INSERT INTO daily_production_reports(report_date,starts_at,ends_at,status,created_at,updated_at)
+        VALUES(?,?,?,'draft',?,?)`).run(productionDate,warsawSixUtc(productionDate),warsawSixUtc(addCalendarDays(productionDate,1)),stamp,stamp);
+      db.prepare('DELETE FROM daily_production_report_bales WHERE bale_id=? AND state=\'included\'').run(id);
+      db.prepare(`INSERT INTO daily_production_report_bales(report_date,bale_id,state) VALUES(?,?,'included')
+        ON CONFLICT(report_date,bale_id) DO UPDATE SET state='included'`).run(productionDate,id);
+      for (const report of reports) db.prepare(`UPDATE daily_production_reports SET status='draft',approved_at=NULL,
+        approved_payload='{}',last_error=NULL,updated_at=? WHERE report_date=?`).run(stamp,report.report_date);
+    }
     db.prepare(`UPDATE bales SET machine=?,production_year=?,serial_number=?,article_id=?,production_date=?,weight_kg=?,weight_weighed=?,weight_source=?,weight_gross_kg=?,tube_weight_kg=?,meters=?,errors=?,stops=?,lot=?,notes=?,trial_symbol=?,sync_status='pending',synced_at=NULL,updated_at=? WHERE id=?`)
       .run(machine,year,serial,articleId,productionDate,item.weightKg,item.weightWeighed ? 1 : 0,item.weightSource,item.weightGrossKg,item.tubeWeightKg,item.meters,item.errors,item.stops,item.lot,item.notes,item.trialSymbol,stamp,id);
     db.prepare(`UPDATE daily_production_reports SET status='draft',approved_at=NULL,sent_at=NULL,last_error=NULL,approved_payload='{}',updated_at=?
@@ -1180,6 +1239,7 @@ function route(req, res) {
   }
   if (req.method === 'DELETE') {
     checkOrigin(req);
+    if (uploadInProgress) return json(res, 409, { error: 'Poczekaj na zakończenie wysyłki.' });
     const remove = url.pathname.match(/^\/api\/bales\/([0-9a-f-]+)$/i);
     if (!remove) return json(res, 404, { error: 'Nie znaleziono adresu API.' });
     return json(res, 200, deleteBale(remove[1]));
@@ -1189,6 +1249,9 @@ function route(req, res) {
   if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return json(res, 415, { error: 'Panel oczekuje danych JSON.' });
   return readBody(req).then(body => {
     try {
+      if (uploadInProgress && /^\/api\/(?:bales|daily-production|sync|production\/test-upload)(?:\/|$)/.test(url.pathname)) {
+        return json(res, 409, { error: 'Trwa wysyłka produkcji. Poczekaj przed zmianą danych.' });
+      }
       if (url.pathname === '/api/settings/workers/restore') {
         const employeeUid=cleanText(body.employeeUid,36,'Identyfikator pracownika');
         if(!/^[0-9a-f-]{32,36}$/i.test(employeeUid)) fail(400,'Nieprawidłowy identyfikator dziewiarza.');
@@ -1235,8 +1298,8 @@ function route(req, res) {
       }
       const addDailyBales = url.pathname.match(/^\/api\/daily-production\/([0-9]{4}-[0-9]{2}-[0-9]{2})\/bales$/);
       if (addDailyBales) {
-        const created = createBales(body,addDailyBales[1]);
-        return json(res, 201, { created, report: publicDailyReport(dailyReportDetails(addDailyBales[1])), bootstrap: bootstrap() });
+        const result = createBales(body,addDailyBales[1]);
+        return json(res, 201, { ...result, report: publicDailyReport(dailyReportDetails(addDailyBales[1])), bootstrap: bootstrap() });
       }
       const editDailyBale = url.pathname.match(/^\/api\/daily-production\/([0-9]{4}-[0-9]{2}-[0-9]{2})\/bales\/([0-9a-f-]+)$/i);
       if (editDailyBale) {
@@ -1248,17 +1311,17 @@ function route(req, res) {
       }
       const dailySend = url.pathname.match(/^\/api\/daily-production\/([0-9]{4}-[0-9]{2}-[0-9]{2})\/send$/);
       if (dailySend) {
-        return sendDailyReport(dailySend[1]).then(result => json(res, 200, { ...result, report: publicDailyReport(result.report) }));
+        return exclusiveUpload(() => sendDailyReport(dailySend[1])).then(result => json(res, 200, { ...result, report: publicDailyReport(result.report) }));
       }
       if (url.pathname === '/api/production/test-upload') {
-        return testUploadBales().then(result => json(res, 200, result));
+        return checkProductionToken(productionCredentials()).then(() => json(res, 200, { verified: true }));
       }
       if (url.pathname === '/api/sync') {
-        return uploadProduction().then(result => json(res, 200, result));
+        return json(res, 409, { error: 'Wysyłaj zakończone raporty w zakładce Produkcja dzienna.' });
       }
       if (url.pathname === '/api/bales') {
-        const created = createBales(body);
-        return json(res, 201, { created, bootstrap: bootstrap() });
+        const result = createBales(body);
+        return json(res, 201, { ...result, report: publicDailyReport(dailyReportDetails(result.reportDate)), bootstrap: bootstrap() });
       }
       const edit = url.pathname.match(/^\/api\/bales\/([0-9a-f-]+)$/i);
       if (edit) {
@@ -1267,7 +1330,7 @@ function route(req, res) {
       }
       const review = url.pathname.match(/^\/api\/bales\/([0-9a-f-]+)\/review$/i);
       if (review) {
-        return updateBaleReviewFlag(review[1], body.needsCheck).then(result => json(res, 200, result));
+        return exclusiveUpload(() => updateBaleReviewFlag(review[1], body.needsCheck)).then(result => json(res, 200, result));
       }
       return json(res, 404, { error: 'Nie znaleziono adresu API.' });
     } catch (error) { return json(res, error.status || 500, { error: error.status ? error.message : 'Nie udało się zapisać danych.' }); }
