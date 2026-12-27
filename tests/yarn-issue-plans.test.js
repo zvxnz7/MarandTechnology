@@ -14,6 +14,8 @@ test('plan obejmuje częściowe wydania z wielu LOT-ów i pozostaje aktywny do z
   const post=(path,form,user={id:path==='create'?1:2})=>Plans.handle({db,p:'/magazyn-przedzy/plans/'+path,req:{method:'POST',user},res:{},form,redirect(){}},Y);
   post('create',{token:randomUUID(),recipient:2,lines:JSON.stringify([{stock_id:1,machine:'M1',qty:8,purpose:'Snucie',note:'Zmieszać partie'}])});
   assert.equal(Plans.count(db,{id:2}),1);
+  const render=()=>Plans.render(db,{session:{csrf:'x'},user:{id:2}},Y);
+  assert.match(render(),/class="yw-plan-summary is-pending"/);
   const line=db.prepare('SELECT * FROM yw_issue_plan_lines').get();
   const token=randomUUID(),form={plan_id:line.plan_id,line_id:line.id,token,lots:JSON.stringify([{stock_id:1,qty:3,kg:30},{stock_id:2,qty:2,kg:20}])};
   assert.throws(()=>post('issue',form,{id:1}),/kierownik/);
@@ -27,6 +29,7 @@ test('plan obejmuje częściowe wydania z wielu LOT-ów i pozostaje aktywny do z
   assert.throws(()=>post('issue',bad));
   assert.equal(Y.stocks(db)[0].available_qty,7);
   post('complete',{plan_id:line.plan_id});assert.equal(Plans.count(db,{id:2}),0);
+  assert.match(render(),/class="yw-plan-summary"/);assert.doesNotMatch(render(),/class="yw-plan-summary is-pending"/);
  }finally{db.close();}
 });
 test('plan wybiera konkretne partie i pozwala mieszać przędze bez zmiany stanów',()=>{

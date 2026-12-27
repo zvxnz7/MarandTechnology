@@ -162,7 +162,7 @@ function render(db,req,warehouse,open=false){
  const active=plans.filter(p=>!p.completed_at).length;
  const canManage=p=>req.user.role==='admin'||p.created_by===req.user.id||p.recipient===req.user.id;
  const editData=p=>esc(JSON.stringify({id:p.id,version:p.version,recipient:p.recipient,lines:p.lines}));
- return '<details class="panel padded" id="zaplanowane-wydania" '+(open?'open':'')+'><summary>Zaplanowane wydania · '+active+' aktywnych</summary>'+
+ return '<details class="panel padded" id="zaplanowane-wydania" '+(open?'open':'')+'><summary class="yw-plan-summary'+(active?' is-pending':'')+'">Zaplanowane wydania · '+active+' aktywnych</summary>'+
  (plans.length?'':'<p>Brak zaplanowanych wydań.</p>')+
  plans.map(p=>'<section class="yw-plan-card"><h3>Plan #'+p.id+' · '+(p.completed_at?'Wydany':'Do wydania')+'</h3><p>'+esc(p.author)+' → '+esc(p.recipient_name)+' · '+esc(p.created_at.slice(0,10))+'</p>'+
  p.lines.map(l=>'<div class="yw-plan-line"><strong>'+esc(l.yarn)+' → '+esc(l.machine)+'</strong><p>'+esc(l.source_label||'Partia nie została wskazana')+' · '+esc(l.purpose==='Osnowy'?'Na maszynę':l.purpose)+' · Plan: '+esc(l.qty??'—')+' szt. / '+esc(l.kg??'—')+' kg · Wydano: '+l.issued_qty+' szt. / '+Number(l.issued_kg).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg</p>'+(l.note?'<p>Dodatkowe informacje: '+esc(l.note)+'</p>':'')+
