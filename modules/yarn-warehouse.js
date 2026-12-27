@@ -61,11 +61,12 @@ function moveDateKey(value){
  return iso?iso[1]+'-'+iso[2]+'-'+iso[3]:local?(local[3].length===2?'20':'')+local[3]+'-'+pad(local[2])+'-'+pad(local[1]):'';
 }
 function moveFilters(moves){
- const years=[...new Set(moves.map(m=>moveDateKey(m.date).slice(0,4)).filter(Boolean))].sort().reverse();
+ const [year,month]=today().split('-');
+ const years=[...new Set([year,...moves.map(m=>moveDateKey(m.date).slice(0,4)).filter(Boolean)])].sort().reverse();
  const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('pl-PL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]);
- const select=(label,key,items)=>`<label>${label}<select data-move-filter="${key}"><option value="">Wszystkie</option>${items.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>`;
+ const select=(label,key,items,selected='')=>`<label>${label}<select data-move-filter="${key}"><option value="">Wszystkie</option>${items.map(([v,l])=>`<option value="${esc(v)}"${v===selected?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
  return `<div class="yw-form yw-delivery-filters" data-move-filters><label>Szukaj przędzy<input type="search" data-move-filter="q" placeholder="np. PA, PES" autocomplete="off"></label>`+
-  select('Rodzaj wydania','purpose',[['Snucie','Snucie'],['Osnowy','Na maszynę']])+select('Rok','year',years.map(y=>[y,y]))+select('Miesiąc','month',months)+
+  select('Rodzaj wydania','purpose',[['Snucie','Snucie'],['Osnowy','Na maszynę']])+select('Rok','year',years.map(y=>[y,y]),year)+select('Miesiąc','month',months,month)+
   '<label>Od<input type="date" data-move-filter="from"></label><label>Do<input type="date" data-move-filter="to"></label>'+
   '<button type="button" class="button" data-move-filter-clear>Wyczyść</button><small data-move-filter-count aria-live="polite"></small></div>';
 }
@@ -525,12 +526,13 @@ function handle(ctx){
   }else content=Orders.render(db,orders,base,csrf,req.user);
  }else if(tab==='moves'){
   const moves=db.prepare("SELECT m.*,coalesce(s.data,m.history_data,'{}') AS data FROM yw_moves m LEFT JOIN yw_stock s ON s.id=m.stock_id WHERE m.cancelled=0 ORDER BY m.date DESC,m.id DESC").all();
+  const currentMoveMonth=today().slice(0,7);
   content=`<div class="yw-order-toolbar yw-issue-toolbar"><button type="button" class="primary" data-yw-open-issue>+ Wydanie do snucia / na maszynę</button><button type="button" class="button" data-plan-open-create>+ Zaplanuj wydanie</button><button type="button" class="button" data-open-receipt>Cofnij ze snowalni do magazynu</button></div>`
    +IssuePlans.render(db,req,{stocks},url.searchParams.get('plans')==='1')+(req.user.role==='admin'?MoveWorkbook.render(csrf):'')+moveFilters(moves)
    +table(['Data','Przędza','Dostawca','Właściciel','LOT','Typ','Szt.','Kg / szt.','Kg','Rozmiar','Przeznaczenie','Uwagi','Akcje'],moves.map(m=>{
     const s=JSON.parse(m.data);if(m.stock_id&&!s.owner)s.owner='Marand';
     const sort={date:moveDateKey(m.date),yarn:s.yarn||'',supplier:s.supplier||'',lot:s.lot||'',owner:s.owner||''};
-    return `<tr data-yw-move-row data-move-purpose="${esc(m.purpose||'Snucie')}" data-move-values="${esc(JSON.stringify(sort))}">${[stockDateLabel(m.date)||'—',s.yarn,s.supplier,s.owner,s.lot,m.type+' · '+(m.purpose||'Snucie'),m.qty,m.qty?unitKg(m.kg/m.qty):'—',fmt(m.kg),s.size||'—',m.destination,m.note].map((v,i)=>`<td${i===0?' class="yw-date-cell"':''}>${i===3?Owners.badge(v):i===4?Colors.lotBadge(v):esc(v)}</td>`).join('')}<td>${MoveActions.buttons(m,s)}</td></tr>`;
+    return `<tr data-yw-move-row data-move-purpose="${esc(m.purpose||'Snucie')}" data-move-values="${esc(JSON.stringify(sort))}"${sort.date.slice(0,7)===currentMoveMonth?'':' hidden'}>${[stockDateLabel(m.date)||'—',s.yarn,s.supplier,s.owner,s.lot,m.type+' · '+(m.purpose||'Snucie'),m.qty,m.qty?unitKg(m.kg/m.qty):'—',fmt(m.kg),s.size||'—',m.destination,m.note].map((v,i)=>`<td${i===0?' class="yw-date-cell"':''}>${i===3?Owners.badge(v):i===4?Colors.lotBadge(v):esc(v)}</td>`).join('')}<td>${MoveActions.buttons(m,s)}</td></tr>`;
    }),{moves:true})+'<p data-move-filter-empty hidden>Brak wydań dla wybranych filtrów.</p>'+MoveActions.dialogs(base,csrf,ownerNames);
  }else if(tab==='deliveries'){
   content=(req.user.role==='admin'?DeliveryWorkbook.render(csrf):'')+DeliveriesView.render({db,base,all,table,post,esc,fmt,Colors,StockActions});
