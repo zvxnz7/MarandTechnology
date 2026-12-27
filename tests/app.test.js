@@ -114,6 +114,19 @@ test('po zalogowaniu otwiera się strona startowa z modułami',async()=>{
   assert.equal(production.status,200);
   assert.match(production.text(),/aria-label="Produkcja"/);
 });
+test('reset administratora jest dostępny z logowania, a adres zapisuje administrator',async()=>{
+  const login=await request(baseUrl+'/login');
+  assert.match(login.text(),/Nie pamiętam hasła administratora/);
+  const reset=await request(baseUrl+'/password-reset');
+  assert.equal(reset.status,200);assert.equal(reset.headers['referrer-policy'],'no-referrer');
+  const rejected=await request(baseUrl+'/password-reset',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({login:'admin'})});
+  assert.equal(rejected.status,400);
+  const cookie=await loginAs('admin'),users=await request(baseUrl+'/admin/users',{headers:{cookie}});
+  const saved=await request(baseUrl+'/admin/users/1/reset-email',{method:'POST',headers:{cookie,'content-type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({csrf:hidden(users.text(),'csrf'),email:'admin@example.com'})});
+  assert.equal(saved.status,303);
+  const updated=await request(baseUrl+'/admin/users',{headers:{cookie}});assert.match(updated.text(),/admin@example.com/);
+});
 
 test('wygląd strony startowej zapisuje się osobno dla użytkownika',async()=>{
   const cookie=await loginAs('admin');

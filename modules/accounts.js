@@ -10,7 +10,7 @@ function hash(password){
 }
 function handle(ctx){
   const {p,req,res,db,form,fail,role,transaction,now,audit,send,redirect,getFlashes,verifyPassword}=ctx;
-  if(p!=='/account'&&!/^\/admin\/users(?:\/\d+\/(access|reset|edit|yarn-nok))?$/.test(p))return false;
+  if(p!=='/account'&&!/^\/admin\/users(?:\/\d+\/(access|reset|edit|yarn-nok|reset-email))?$/.test(p))return false;
   const csrf='<input type="hidden" name="csrf" value="'+e(req.session.csrf)+'">';
   const page=(title,body)=>send(req,res,200,V.layout({title,user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),body}));
   const minimum=role=>role==='admin'?12:8;
@@ -31,14 +31,14 @@ function handle(ctx){
       const current=db.prepare('SELECT password FROM users WHERE id=?').get(req.user.id);
       if(!verifyPassword(form.current||'',current.password))fail(400,'Nieprawidłowe obecne hasło.');
       const password=hash(newPassword(minimum(req.user.role)));
-      transaction(()=>{db.prepare('UPDATE users SET password=? WHERE id=?').run(password,req.user.id);P.revoke(db,req.user.id);audit(req.user,'Zmieniono hasło',null,'');});
+      transaction(()=>{db.prepare('UPDATE users SET password=? WHERE id=?').run(password,req.user.id);P.revoke(db,req.user.id);db.prepare('DELETE FROM admin_reset_tokens WHERE user_id=?').run(req.user.id);audit(req.user,'Zmieniono hasło',null,'');});
       req.session.authVersion=P.state(db,req.user.id).version;
       redirect(req,res,'/account','Hasło zostało zmienione.');return true;
     }
     return false;
   }
   role(req.user,'admin');
-  const match=p.match(/^\/admin\/users\/(\d+)\/(access|reset|edit|yarn-nok)$/);
+  const match=p.match(/^\/admin\/users\/(\d+)\/(access|reset|edit|yarn-nok|reset-email)$/);
   if(p==='/admin/users'&&req.method==='GET'){
     const users=db.prepare('SELECT id,name,login,role,active FROM users ORDER BY name,id').all();
     const entries=users.map(u=>{
@@ -48,7 +48,8 @@ function handle(ctx){
         (u.role==='admin'?'<p>Administrator ma pełny dostęp.</p>':'<form method="post" action="/admin/users/'+u.id+'/access">'+csrf+'<h3>Dostęp do modułów</h3><div class="account-checks">'+checks+'</div><button class="primary">Zapisz dostęp</button></form>')+
         '<form method="post" action="/admin/users/'+u.id+'/yarn-nok">'+csrf+'<label class="account-check"><input type="checkbox" name="approve_yarn_nok" value="1"'+(P.canApproveYarnNok(db,u.id)?' checked':'')+'> Zatwierdzanie NOK przędzy</label><button class="primary">Zapisz uprawnienie NOK</button></form>'+
         '<details><summary>Edytuj pracownika</summary><form method="post" action="/admin/users/'+u.id+'/edit">'+csrf+'<label>Imię i nazwisko<input name="name" maxlength="120" required value="'+e(u.name)+'"></label><label>Login<input name="login" maxlength="120" required value="'+e(u.login)+'"></label><button class="primary">Zapisz dane</button></form></details>'+
-        '<details><summary>Resetuj hasło</summary><form method="post" action="/admin/users/'+u.id+'/reset">'+csrf+passwordFields(minimum(u.role))+'<button class="primary">Ustaw nowe hasło</button></form></details></details>';
+        '<details><summary>Resetuj hasło</summary><form method="post" action="/admin/users/'+u.id+'/reset">'+csrf+passwordFields(minimum(u.role))+'<button class="primary">Ustaw nowe hasło</button></form></details>'+
+        (u.role==='admin'?'<details><summary>E-mail do resetowania hasła</summary><form method="post" action="/admin/users/'+u.id+'/reset-email">'+csrf+'<label>Adres e-mail administratora<input type="email" name="email" maxlength="254" required value="'+e(db.prepare('SELECT email FROM admin_reset_emails WHERE user_id=?').get(u.id)?.email||'')+'"></label><button class="primary">Zapisz adres</button></form></details>':'')+'</details>';
     }).join('');
     page('Użytkownicy','<h1>Użytkownicy</h1>'+entries+'<section class="panel padded"><h2>Dodaj pracownika</h2><form method="post" action="/admin/users">'+csrf+
       '<label>Imię i nazwisko<input name="name" maxlength="120" required></label>'+passwordFields()+'<button class="primary">Dodaj użytkownika</button></form></section>');
@@ -76,6 +77,8 @@ function handle(ctx){
       if(db.prepare('SELECT 1 FROM users WHERE lower(login)=? AND id<>?').get(login,id))fail(409,'Ten login jest już zajęty.');
       transaction(()=>{db.prepare('UPDATE users SET name=?,login=? WHERE id=?').run(name,login,id);P.revoke(db,id);audit(req.user,'Edytowano użytkownika',null,JSON.stringify({id,name,login}));});
       if(id===req.user.id)req.session.authVersion=P.state(db,id).version;
+    }else if(match[2]==='reset-email'){
+      transaction(()=>{require('./admin-password-reset').saveEmail(db,id,form.email);audit(req.user,'Zmieniono e-mail resetowania administratora',null,JSON.stringify({id}));});
     }else if(match[2]==='yarn-nok'){
       const allowed=form.approve_yarn_nok==='1';
       transaction(()=>{P.setNokApprover(db,id,allowed);audit(req.user,'Zmieniono uprawnienie NOK przędzy',null,JSON.stringify({id,allowed}));});
@@ -85,7 +88,7 @@ function handle(ctx){
       transaction(()=>{P.save(db,id,denied);audit(req.user,'Zmieniono dostęp użytkownika',null,JSON.stringify({id,denied}));});
     }else{
       const password=hash(newPassword(minimum(user.role)));
-      transaction(()=>{db.prepare('UPDATE users SET password=? WHERE id=?').run(password,id);P.revoke(db,id);audit(req.user,'Zresetowano hasło użytkownika',null,JSON.stringify({id}));});
+      transaction(()=>{db.prepare('UPDATE users SET password=? WHERE id=?').run(password,id);P.revoke(db,id);db.prepare('DELETE FROM admin_reset_tokens WHERE user_id=?').run(id);audit(req.user,'Zresetowano hasło użytkownika',null,JSON.stringify({id}));});
     }
     redirect(req,res,'/admin/users','Zapisano ustawienia użytkownika.');return true;
   }

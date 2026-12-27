@@ -213,7 +213,7 @@ function loginPage(args) {
   const loginField=Array.isArray(args.users)
     ?'<label>Pracownik<select name="login" required autofocus><option value="">Wybierz pracownika</option>'+args.users.map(u=>'<option value="'+esc(u.login)+'">'+esc(u.name)+'</option>').join('')+'</select></label>'
     :field('Login','login','',{required:'required',autocomplete:'username',autofocus:'autofocus'});
-  return layout({ ...args, title: 'Logowanie · Marand', body: `<div class="login"><span class="eyebrow">WSPÓLNA DOKUMENTACJA MARAND</span><h1>Wszystko o artykule.<br>W jednym miejscu.</h1><p class="muted">Zaloguj się, aby otworzyć program.</p>${csrfForm(args.csrf, '/login', `${loginField}${field('Hasło', 'password', '', { type: 'password', required: 'required', autocomplete: 'current-password' })}${button('Zaloguj się', 'primary')}`)}</div>` });
+  return layout({ ...args, title: 'Logowanie · Marand', body: `<div class="login"><span class="eyebrow">WSPÓLNA DOKUMENTACJA MARAND</span><h1>Wszystko o artykule.<br>W jednym miejscu.</h1><p class="muted">Zaloguj się, aby otworzyć program.</p>${csrfForm(args.csrf, '/login', `${loginField}${field('Hasło', 'password', '', { type: 'password', required: 'required', autocomplete: 'current-password' })}${button('Zaloguj się', 'primary')}`)}<p><a href="/password-reset">Nie pamiętam hasła administratora</a></p></div>` });
 }
 function homePage({ user, csrf, flashes, projects, total, page, q, state = '', status = '', sort = 'updated', dateFrom = '', dateTo = '', backupState }) {
   const canCreate = ['technologist', 'approver', 'admin'].includes(user.role);

@@ -24,14 +24,14 @@ for (let current = OUT; current !== ROOT; current = path.dirname(current)) {
   if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw new Error('Output path cannot contain a symbolic link.');
 }
 const FILES = [
-  'static/yarn-issue-plans.js', 'static/yarn-plan-notify.js',
+  'static/yarn-issue-plans.js', 'static/yarn-plan-notify.js', 'static/password-reset.js',
   'static/yarn-receipt.js', 'static/yarn-stock-actions.js', 'static/yarn-move-actions.js', 'static/yarn-stock-workbook.js', 'static/yarn-nok-notify.js', 'static/yarn-delivery-filters.js',
   'server.js', 'views.js', 'manage.js', 'package.json', 'schema.sql',
   'administracja/updater.js', 'administracja/restore-import.ps1',
   ...fs.readdirSync(path.join(ROOT, 'modules')).filter(file => file.endsWith('.js')).sort().map(file => path.posix.join('modules', file)),
   'modules/article-merge-pairs.json',
   'static/technical-sheet.css', 'static/technical-sheet.js', 'static/technical-sheet-logo.jpeg', 'static/baltex-owner-logo.png',
-  'INSTALL_SERVER.cmd', 'INSTALL_SERVER.ps1', 'SERVER_QUICKSTART.md', 'tools/build-release.js', 'tools/pack-finishing-import.py', 'tools/FINISHING_IMPORT.md',
+  'INSTALL_SERVER.cmd', 'INSTALL_SERVER.ps1', 'SERVER_QUICKSTART.md', 'PASSWORD_RESET.md', 'tools/build-release.js', 'tools/pack-finishing-import.py', 'tools/FINISHING_IMPORT.md',
   'tools/set-openai-api-key.ps1', 'tools/SET_OPENAI_API_KEY.cmd',
   'tools/repair-server-config.ps1', 'tools/REPAIR_SERVER_CONFIG.cmd',
   'administracja/control-server.ps1', 'administracja/run-server.ps1', 'administracja/set-github-token.ps1',
