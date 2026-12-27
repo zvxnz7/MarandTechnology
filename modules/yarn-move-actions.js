@@ -22,6 +22,6 @@ function dialogs(base,csrf,owners=[]){
  '<label>Rodzaj wydania<select name="purpose"><option value="Snucie">Snucie</option><option value="Osnowy">Na maszynę</option></select></label>'+
  field('Przeznaczenie','destination')+field('Uwagi','note')+end('Zapisz korektę')+
  '<dialog class="form-dialog yw-small-dialog" data-move-dialog="delete">'+head('Usuń wydanie')+start('cancel-move')+
- '<p data-move-description></p><p>Stan magazynowy zostanie przeliczony. Historia operacji pozostanie w bazie.</p>'+end('Potwierdź usunięcie');
+ '<p data-move-description></p><p>Stan magazynowy zostanie przeliczony. Jeśli wydanie należy do planu, jego realizacja zostanie przeliczona, a zakończony plan zostanie wznowiony. Historia operacji pozostanie w bazie.</p>'+end('Potwierdź usunięcie');
 }
 module.exports={buttons,dialogs,version};

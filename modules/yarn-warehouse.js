@@ -455,11 +455,13 @@ function handle(ctx){
   }
   else if(p===base+'/cancel-move'){
    const m=db.prepare('SELECT * FROM yw_moves WHERE id=? AND cancelled=0').get(Number(form.id));if(!m)error('Nie znaleziono wydania.');
-   if(db.prepare('SELECT 1 FROM yw_issue_plan_moves m JOIN yw_issue_plans p ON p.id=m.plan_id WHERE m.move_id=? AND p.completed_at IS NOT NULL').get(m.id))error('Wydanie należy do zakończonego planu.');
    checkVersion(form.version,MoveActions.version(m));
    db.exec('BEGIN IMMEDIATE');try{
     if(m.type==='zwrot'){const s=stocks(db).find(s=>s.id===m.stock_id);if(!s||s.available_qty<m.qty||s.available_kg<m.kg)error('Zwrot został już wykorzystany w wydaniu.');checkBalance(s.available_qty-m.qty,s.available_kg-m.kg);}
-    db.prepare('UPDATE yw_moves SET cancelled=1 WHERE id=?').run(m.id);audit(db,'move',m.id,'anulowano',m,user);db.exec('COMMIT');
+    db.prepare('UPDATE yw_moves SET cancelled=1 WHERE id=?').run(m.id);audit(db,'move',m.id,'anulowano',m,user);
+    const plan=db.prepare('SELECT p.* FROM yw_issue_plans p JOIN yw_issue_plan_moves pm ON pm.plan_id=p.id WHERE pm.move_id=? AND p.completed_at IS NOT NULL AND p.deleted_at IS NULL').get(m.id);
+    if(plan){db.prepare('UPDATE yw_issue_plans SET completed_at=NULL,completed_by=NULL WHERE id=?').run(plan.id);audit(db,'issue_plan',plan.id,'wznowiono po usunięciu wydania',plan,user);}
+    db.exec('COMMIT');
    }catch(e){db.exec('ROLLBACK');throw e;}
   }else if(p===base+'/order-action'){
    const o=db.prepare('SELECT * FROM yw_orders WHERE id=?').get(Number(form.id));if(!o)error('Brak zamówienia.');

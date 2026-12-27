@@ -5,6 +5,7 @@ const {DatabaseSync}=require('node:sqlite');
 const {randomUUID}=require('node:crypto');
 const Y=require('../modules/yarn-warehouse');
 const Plans=require('../modules/yarn-issue-plans');
+const Moves=require('../modules/yarn-move-actions');
 test('plan obejmuje częściowe wydania z wielu LOT-ów i pozostaje aktywny do zamknięcia',()=>{
  const db=new DatabaseSync(':memory:');try{
   db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER); INSERT INTO users VALUES(1,'Kierownik',1),(2,'Magazynier',1)");
@@ -54,5 +55,45 @@ test('planowanie otwiera pop-up w Wydaniach bez osobnej strony',()=>{
   assert.match(html,/data-plan-issue-dialog/);assert.doesNotMatch(html,/Zaplanuj wydanie \/ Plany wydań/);
   let destination='';Plans.handle({db,p:'/magazyn-przedzy/plans',req:{method:'GET'},res:{},redirect:(a,b,url)=>destination=url},Y);
   assert.match(destination,/tab=moves/);
+ }finally{db.close();}
+});
+test('edycja, usunięcie i wznowienie planu zachowują rzeczywiste wydania',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER); INSERT INTO users VALUES(1,'Autor',1),(2,'Magazynier',1),(3,'Inny',1)");
+  Y.init(db);Y.receive(db,{yarn:'PA 22',kind:'cone',qty:300,kg:900,lot:'L1'},1);
+  const post=(path,form,user={id:1})=>Plans.handle({db,p:'/magazyn-przedzy/plans/'+path,req:{method:'POST',user},res:{},form,redirect(){}},Y);
+  post('create',{token:randomUUID(),recipient:2,lines:JSON.stringify([{stock_id:1,machine:'S1',qty:200}])});
+  let plan=Plans.list(db)[0];const line=plan.lines[0];
+  const edit={plan_id:plan.id,version:plan.version,recipient:2,lines:JSON.stringify([{line_id:line.id,stock_id:1,machine:'S2',qty:200,note:'Pilne'}])};
+  assert.throws(()=>post('edit',edit,{id:3}),/uprawnień/);post('edit',edit);
+  assert.throws(()=>post('edit',edit),/zmieniony/);
+  plan=Plans.list(db)[0];assert.equal(plan.lines[0].machine,'S2');
+  post('issue',{plan_id:plan.id,line_id:line.id,token:randomUUID(),lots:JSON.stringify([{stock_id:1,qty:200,kg:600}])},{id:2});
+  plan=Plans.list(db)[0];
+  post('edit',{plan_id:plan.id,version:plan.version,recipient:2,lines:JSON.stringify([{line_id:line.id,stock_id:1,machine:'S3',qty:200,note:'Zmiana planu'}])});
+  assert.equal(db.prepare('SELECT destination FROM yw_moves').get().destination,'S2');
+  post('complete',{plan_id:plan.id},{id:2});assert.equal(Plans.count(db,{id:2}),0);
+  const move=db.prepare('SELECT * FROM yw_moves').get();
+  const cancel=()=>Y.handle({db,p:'/magazyn-przedzy/cancel-move',req:{method:'POST',session:{csrf:'x'},user:{id:2}},res:{},form:{id:move.id,version:Moves.version(move)},redirect(){}});
+  cancel();assert.equal(Y.stocks(db)[0].available_qty,300);assert.equal(Plans.count(db,{id:2}),1);
+  plan=Plans.list(db)[0];assert.equal(plan.lines[0].issued_qty,0);
+  post('issue',{plan_id:plan.id,line_id:line.id,token:randomUUID(),lots:JSON.stringify([{stock_id:1,qty:100,kg:300}])},{id:2});
+  plan=Plans.list(db)[0];
+  assert.throws(()=>post('delete',{plan_id:plan.id,version:plan.version}, {id:1}),/Potwierdź/);
+  post('delete',{plan_id:plan.id,version:plan.version,confirm:'1'});
+  assert.equal(Plans.list(db).length,0);assert.equal(Plans.count(db,{id:2}),0);assert.equal(Y.stocks(db)[0].available_qty,200);
+  assert.equal(db.prepare('SELECT count(*) n FROM yw_moves WHERE cancelled=0').get().n,1);
+ }finally{db.close();}
+});
+test('zakończony plan znika z listy po pięciu dniach, historia pozostaje',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,active INTEGER); INSERT INTO users VALUES(1,'Autor',1)");Y.init(db);
+  Y.receive(db,{yarn:'PA 22',kind:'cone',qty:10,kg:50,lot:'L1'},1);
+  const post=(path,form)=>Plans.handle({db,p:'/magazyn-przedzy/plans/'+path,req:{method:'POST',user:{id:1}},res:{},form,redirect(){}},Y);
+  post('create',{token:randomUUID(),recipient:1,lines:JSON.stringify([{stock_id:1,machine:'S1',qty:2}])});
+  const p=Plans.list(db)[0];post('issue',{plan_id:p.id,line_id:p.lines[0].id,token:randomUUID(),lots:JSON.stringify([{stock_id:1,qty:2,kg:10}])});
+  post('complete',{plan_id:p.id});db.exec("UPDATE yw_moves SET date=date('now','-6 days')");
+  assert.equal(Plans.list(db).length,0);assert.equal(db.prepare('SELECT count(*) n FROM yw_issue_plans').get().n,1);
+  assert.equal(Y.stocks(db)[0].available_qty,8);
  }finally{db.close();}
 });
