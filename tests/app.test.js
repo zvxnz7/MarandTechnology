@@ -145,9 +145,11 @@ before(async () => {
   });
   child.stdout.setEncoding('utf8').on('data', chunk => { serverOutput += chunk; });
   child.stderr.setEncoding('utf8').on('data', chunk => { serverOutput += chunk; });
+  child.on('error', error => { serverOutput += `\n${error.message}`; });
   let healthState = 'no response';
-  for (let attempt = 0; attempt < 80; attempt++) {
-    if (child.exitCode !== null) throw new Error(`server exited early:\n${serverOutput}`);
+  const deadline = Date.now() + 45000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null || !child.pid) throw new Error(`server exited early:\n${serverOutput}`);
     try {
       const response = await request(`${baseUrl}/healthz`);
       if (response.status === 200) return;
