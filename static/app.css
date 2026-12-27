@@ -1160,6 +1160,9 @@ form[data-range-selection] tbody [data-range-row]:hover{background:#f3f7fb}
 .yw-plan-entry label{margin:0;min-width:0}
 .yw-plan-entry label input,.yw-plan-entry label select{margin-top:4px}
 .yw-plan-entry-title{grid-column:1/-1;color:#29445d;overflow-wrap:anywhere}
+.yw-plan-note{grid-column:1/-1}
+.yw-plan-note textarea{width:100%;margin-top:4px;resize:vertical}
+[data-plan-available] .yw-issue-lot[data-selected="true"]{background:#dcebf5;box-shadow:inset 4px 0 #294b68;color:#183a55}
 .yw-plan-entry button{justify-self:end;grid-column:2}
 @media(max-width:600px){.yw-plan-entry{grid-template-columns:1fr}.yw-plan-entry button{grid-column:1}}
 [data-dialog-drag-handle]{cursor:move;touch-action:none;user-select:none}

@@ -11,7 +11,7 @@ test('plan obejmuje częściowe wydania z wielu LOT-ów i pozostaje aktywny do z
   Y.init(db);
   for(const lot of ['L1','L2'])Y.receive(db,{yarn:'PA 22',kind:'cone',qty:10,kg:100,lot},1);
   const post=(path,form,user={id:path==='create'?1:2})=>Plans.handle({db,p:'/magazyn-przedzy/plans/'+path,req:{method:'POST',user},res:{},form,redirect(){}},Y);
-  post('create',{token:randomUUID(),recipient:2,lines:JSON.stringify([{stock_id:1,machine:'M1',qty:8,purpose:'Snucie'}])});
+  post('create',{token:randomUUID(),recipient:2,lines:JSON.stringify([{stock_id:1,machine:'M1',qty:8,purpose:'Snucie',note:'Zmieszać partie'}])});
   assert.equal(Plans.count(db,{id:2}),1);
   const line=db.prepare('SELECT * FROM yw_issue_plan_lines').get();
   const token=randomUUID(),form={plan_id:line.plan_id,line_id:line.id,token,lots:JSON.stringify([{stock_id:1,qty:3,kg:30},{stock_id:2,qty:2,kg:20}])};
@@ -19,6 +19,7 @@ test('plan obejmuje częściowe wydania z wielu LOT-ów i pozostaje aktywny do z
   assert.throws(()=>post('complete',{plan_id:line.plan_id},{id:1}),/kierownik/);
   post('issue',form);post('issue',form);
   assert.deepEqual(db.prepare('SELECT DISTINCT purpose FROM yw_moves').all().map(r=>r.purpose),['Snucie']);
+  assert.match(db.prepare('SELECT note FROM yw_moves LIMIT 1').get().note,/Zmieszać partie/);
   assert.equal(Y.stocks(db)[0].available_qty,7);assert.equal(Y.stocks(db)[1].available_qty,8);
   assert.equal(Plans.count(db,{id:2}),1);
   const bad={...form,token:randomUUID(),lots:JSON.stringify([{stock_id:1,qty:1,kg:10},{stock_id:2,qty:99,kg:10}])};

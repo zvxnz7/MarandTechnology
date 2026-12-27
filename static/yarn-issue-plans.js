@@ -12,9 +12,9 @@ function field(label,key,list='',type='text'){
  if(type==='number'){input.min='0.001';input.step='any';}
  wrap.append(input);return wrap;
 }
-function removeButton(row){
+function removeButton(row,afterRemove=()=>{}){
  const button=document.createElement('button');button.type='button';button.textContent='Usuń';
- button.addEventListener('click',()=>row.remove());row.append(button);
+ button.addEventListener('click',()=>{row.remove();afterRemove();});row.append(button);
 }
 document.querySelector('[data-plan-open-create]')?.addEventListener('click',()=>createDialog.showModal());
 document.querySelectorAll('[data-plan-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
@@ -23,6 +23,14 @@ if(create){
  const owner=create.querySelector('[data-plan-owner]'),search=create.querySelector('[data-plan-search]'),available=create.querySelector('[data-plan-available]');
  const owners=[...new Set(stocks.map(s=>s.owner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
  owner.append(new Option('Wszyscy','all'),...owners.map(x=>new Option(x,x)));
+ function syncSelected(){
+  const counts=new Map();for(const row of host.children)counts.set(row.dataset.stockId,(counts.get(row.dataset.stockId)||0)+1);
+  available.querySelectorAll('[data-plan-stock-id]').forEach(button=>{
+   const count=counts.get(button.dataset.planStockId)||0;
+   button.dataset.selected=String(count>0);
+   button.querySelector('.yw-issue-lot-amount').textContent=button.dataset.amount+(count?' · Wybrano ('+count+') · Dodaj kolejne':' · Dodaj');
+  });
+ }
  function add(stock){
   const row=document.createElement('div');row.className='yw-plan-entry';
   row.dataset.stockId=stock.id;
@@ -31,14 +39,16 @@ if(create){
   const purposeLabel=document.createElement('label');purposeLabel.append('Rodzaj wydania');
   const purpose=document.createElement('select');purpose.dataset.key='purpose';
   purpose.append(new Option('Snucie','Snucie'),new Option('Na maszynę','Osnowy'));purposeLabel.append(purpose);
-  row.append(title,field('Maszyna / miejsce','machine'),purposeLabel,field('Sztuki (opcjonalnie)','qty','','number'),field('Masa [kg] (opcjonalnie)','kg','','number'));
+  const noteLabel=document.createElement('label');noteLabel.className='yw-plan-note';noteLabel.append('Dodatkowe informacje');
+  const note=document.createElement('textarea');note.dataset.key='note';note.maxLength=1000;note.rows=2;noteLabel.append(note);
+  row.append(title,purposeLabel,field('Maszyna / miejsce','machine'),noteLabel,field('Sztuki (opcjonalnie)','qty','','number'),field('Masa [kg] (opcjonalnie)','kg','','number'));
   const machine=row.querySelector('[data-key="machine"]'),qty=row.querySelector('[data-key="qty"]'),kg=row.querySelector('[data-key="kg"]');
   const previous=host.lastElementChild;
   if(previous){machine.value=previous.querySelector('[data-key="machine"]').value;purpose.value=previous.querySelector('[data-key="purpose"]').value;}
   machine.required=true;qty.step='1';qty.min='1';qty.max=String(stock.qty);kg.max=String(Math.round((stock.kg+Number.EPSILON)*10)/10);
   qty.addEventListener('input',()=>{const n=number(qty.value);kg.value=n>0&&n<=stock.qty?(n*stock.kg/stock.qty).toFixed(1):'';});
   kg.addEventListener('change',()=>{if(kg.value)kg.value=number(kg.value).toFixed(1);});
-  removeButton(row);host.append(row);
+  removeButton(row,syncSelected);host.append(row);syncSelected();
  }
  function parties(){
   available.replaceChildren();
@@ -48,10 +58,12 @@ if(create){
    const button=document.createElement('button');button.type='button';button.className='yw-issue-lot';
    const title=document.createElement('strong');title.textContent=s.yarn;
    const detail=document.createElement('span');detail.textContent=[s.owner,s.supplier,s.lot?'LOT '+s.lot:'Bez LOT',s.size,s.location].filter(Boolean).join(' · ');
-   const amount=document.createElement('span');amount.className='yw-issue-lot-amount';amount.textContent=s.qty+' szt. · '+mass(s.kg)+' kg · '+mass(s.kg/s.qty)+' kg/szt. · Dodaj';
+   button.dataset.planStockId=String(s.id);button.dataset.amount=s.qty+' szt. · '+mass(s.kg)+' kg · '+mass(s.kg/s.qty)+' kg/szt.';
+   const amount=document.createElement('span');amount.className='yw-issue-lot-amount';
    button.append(title,detail,amount);button.addEventListener('click',()=>add(s));available.append(button);
   }
   if(!matches.length){const empty=document.createElement('p');empty.textContent='Brak pasujących partii.';available.append(empty);}
+  syncSelected();
   create.querySelector('[data-plan-count]').textContent='Znaleziono partii: '+matches.length;
  }
  owner.addEventListener('change',parties);search.addEventListener('input',parties);parties();

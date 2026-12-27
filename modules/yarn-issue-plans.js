@@ -12,6 +12,7 @@ function init(db){
  const columns=db.prepare('PRAGMA table_info(yw_issue_plan_lines)').all();
  if(!columns.some(c=>c.name==='stock_id'))db.exec('ALTER TABLE yw_issue_plan_lines ADD COLUMN stock_id INTEGER REFERENCES yw_stock(id)');
  if(!columns.some(c=>c.name==='source_label'))db.exec("ALTER TABLE yw_issue_plan_lines ADD COLUMN source_label TEXT NOT NULL DEFAULT ''");
+ if(!columns.some(c=>c.name==='note'))db.exec("ALTER TABLE yw_issue_plan_lines ADD COLUMN note TEXT NOT NULL DEFAULT ''");
 }
 function count(db,user){
  if(!db||!user)return 0;
@@ -60,10 +61,11 @@ function handle(ctx,warehouse){
      used.qty+=qty||0;used.kg+=kg||0;planned.set(stock.id,used);
      if(used.qty>stock.available_qty||used.kg>Math.round((stock.available_kg+Number.EPSILON)*10)/10+0.001)fail('Plan przekracza dostępny stan wybranej partii.');
      const source=[stock.owner,stock.lot?'LOT '+stock.lot:'Bez LOT',stock.size,stock.location].filter(Boolean).join(' · ');
-     return [stock.yarn,machine,qty,kg,r.purpose==='Snucie'?'Snucie':'Osnowy',stock.id,source];
+     const note=String(r.note||'').trim();if(note.length>1000)fail('Dodatkowe informacje mogą mieć do 1000 znaków.');
+     return [stock.yarn,machine,qty,kg,r.purpose==='Snucie'?'Snucie':'Osnowy',stock.id,source,note];
     });
     const id=Number(db.prepare('INSERT INTO yw_issue_plans(recipient,created_by,created_at) VALUES(?,?,?)').run(recipient,req.user.id,new Date().toISOString()).lastInsertRowid);
-    const insert=db.prepare('INSERT INTO yw_issue_plan_lines(plan_id,yarn,machine,qty,kg,purpose,stock_id,source_label) VALUES(?,?,?,?,?,?,?,?)');
+    const insert=db.prepare('INSERT INTO yw_issue_plan_lines(plan_id,yarn,machine,qty,kg,purpose,stock_id,source_label,note) VALUES(?,?,?,?,?,?,?,?,?)');
     for(const line of lines)insert.run(id,...line);
     db.prepare('INSERT INTO yw_issue_plan_requests VALUES(?,?,?)').run(token,id,req.user.id);
    }else{
@@ -86,7 +88,7 @@ function handle(ctx,warehouse){
       for(const lot of lots){
        const stock=warehouse.stocks(db).find(s=>s.id===Number(lot.stock_id));
        if(!stock||Orders.norm(stock.yarn)!==Orders.norm(line.yarn))fail('Wybierz LOT tej samej przędzy.');
-       const moveId=warehouse.move(db,{stock_id:stock.id,type:'wydanie',qty:lot.qty,kg:lot.kg,destination:line.machine,note:'Plan wydania #'+id,purpose:line.purpose},req.user.id,true);
+       const moveId=warehouse.move(db,{stock_id:stock.id,type:'wydanie',qty:lot.qty,kg:lot.kg,destination:line.machine,note:'Plan wydania #'+id+(line.note?' · '+line.note:''),purpose:line.purpose},req.user.id,true);
        db.prepare('INSERT INTO yw_issue_plan_moves VALUES(?,?,?)').run(id,line.id,moveId);
       }
       db.prepare('INSERT INTO yw_issue_plan_requests VALUES(?,?,?)').run(token,id,req.user.id);
@@ -114,7 +116,7 @@ function render(db,req,warehouse,open=false){
  return '<details class="panel padded" id="zaplanowane-wydania" '+(open?'open':'')+'><summary>Zaplanowane wydania · '+active+' aktywnych</summary>'+
  (plans.length?'':'<p>Brak zaplanowanych wydań.</p>')+
  plans.map(p=>'<section class="yw-plan-card"><h3>Plan #'+p.id+' · '+(p.completed_at?'Wydany':'Do wydania')+'</h3><p>'+esc(p.author)+' → '+esc(p.recipient_name)+' · '+esc(p.created_at.slice(0,10))+'</p>'+
- p.lines.map(l=>'<div class="yw-plan-line"><strong>'+esc(l.yarn)+' → '+esc(l.machine)+'</strong><p>'+esc(l.source_label||'Partia nie została wskazana')+' · '+esc(l.purpose==='Osnowy'?'Na maszynę':l.purpose)+' · Plan: '+esc(l.qty??'—')+' szt. / '+esc(l.kg??'—')+' kg · Wydano: '+l.issued_qty+' szt. / '+Number(l.issued_kg).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg</p>'+
+ p.lines.map(l=>'<div class="yw-plan-line"><strong>'+esc(l.yarn)+' → '+esc(l.machine)+'</strong><p>'+esc(l.source_label||'Partia nie została wskazana')+' · '+esc(l.purpose==='Osnowy'?'Na maszynę':l.purpose)+' · Plan: '+esc(l.qty??'—')+' szt. / '+esc(l.kg??'—')+' kg · Wydano: '+l.issued_qty+' szt. / '+Number(l.issued_kg).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg</p>'+(l.note?'<p>Dodatkowe informacje: '+esc(l.note)+'</p>':'')+
  (!p.completed_at&&(p.recipient===req.user.id||req.user.role==='admin')?'<button type="button" class="button" data-plan-open-issue data-plan-id="'+p.id+'" data-line-id="'+l.id+'" data-yarn="'+esc(l.yarn)+'" data-machine="'+esc(l.machine)+'" data-stock-id="'+esc(l.stock_id)+'" data-remaining="'+esc(l.qty===null?'':Math.max(0,l.qty-l.issued_qty))+'">Wydaj z planu</button>':'')+'</div>').join('')+
  (!p.completed_at&&(p.recipient===req.user.id||req.user.role==='admin')?'<form method="post" action="'+base+'/complete">'+header+hidden('plan_id',p.id)+'<button class="button">Oznacz jako wydane</button></form>':'')+'</section>').join('')+'</details>'+
  '<dialog class="form-dialog yw-order-dialog yw-receipt-dialog" data-draggable-dialog data-plan-create-dialog>'+head('Zaplanuj wydanie')+'<form method="post" action="'+base+'/create" data-plan-create>'+header+hidden('token',randomUUID())+
