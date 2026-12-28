@@ -14,9 +14,17 @@
 .quote-dialog [data-client-results] button[aria-selected=true]{background:#e8eff5}
 .quote-dialog [data-quote-client-number]:not(:empty){display:block;color:var(--muted);margin-top:7px}
 .quote-dialog .quote-standard-params{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
-.quote-dialog .quote-param-choice{padding:7px 12px;font-size:13px;color:#465463;border:1px solid #cbd4dc;border-radius:6px}
-.quote-dialog .quote-param-choice[aria-pressed=true]{background:#e5edf3;color:#29445a;border-color:#94aabc}
-.quote-dialog .quote-param-choice span{font-weight:700}
+.quote-dialog .quote-param-choice{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;font-size:13px;color:#465463;border:1px solid #cbd4dc;border-radius:6px;cursor:pointer}
+.quote-dialog .quote-param-choice:has(input:checked){background:#e5edf3;color:#29445a;border-color:#94aabc}
+.quote-dialog .quote-param-choice input{appearance:none;width:17px;height:17px;min-width:17px;margin:0;padding:0;border:1.5px solid #8192a1;border-radius:50%;background:#fff;cursor:pointer}
+.quote-dialog .quote-param-choice input:checked{border:5px solid #385b74;background:#fff}
+.quote-dialog .quote-param-choice input:focus-visible{outline:2px solid #385b74;outline-offset:3px}
+.quote-dialog .quote-items{display:grid;gap:10px;min-width:0}
+.quote-dialog .quote-item{min-width:0;border:1px solid var(--line);border-radius:7px;background:#fafbfc;padding:12px}
+.quote-dialog .quote-item-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;color:#304454;font-size:13px}
+.quote-dialog .quote-item-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;align-items:end}
+.quote-dialog .quote-item-fields label{min-width:0;font-size:12px;overflow-wrap:anywhere}
+.quote-dialog .quote-item-fields input,.quote-dialog .quote-item-fields select{width:100%;min-width:0}
 .quote-dialog .quote-param input{min-width:0}
 .quote-dialog .quote-section>button{margin-top:5px}
 .quote-dialog .quote-section .scroll{margin-bottom:8px}

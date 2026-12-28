@@ -8,6 +8,12 @@
  const fields=['company','contact','address','phone','email'];
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const norm=v=>String(v||'').trim().toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+ const paramLabel=(p,l)=>{
+  const label=p[l]||'',key=norm(label);
+  if(['gramatura','grammage','gsm'].includes(key))return (l==='en'?'Grammage':'Gramatura')+' [g/m²]';
+  if(['szerokosc','width'].includes(key))return (l==='en'?'Width':'Szerokość')+' [cm]';
+  return label;
+ };
  const trash='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>';
  let standards=[],custom=[],rows=[],dirty=false,submitted=false,matches=[],active=-1,nextKey=0;
  const blank=()=>({product:'',values:{},price:'',currency:'EUR',unit:'mb'});
@@ -53,13 +59,13 @@
  }
  function render(){
   const l=lang(),activeParams=params();
-  dialog.querySelector('[data-standard-params]').innerHTML=standards.map((p,i)=>`<button type="button" class="quote-param-choice" data-standard="${i}" aria-pressed="${p.selected}"><span aria-hidden="true">${p.selected?'✓':'+'}</span> ${esc(p[l])}</button>`).join('');
+  dialog.querySelector('[data-standard-params]').innerHTML=standards.map((p,i)=>`<label class="quote-param-choice"><input type="checkbox" data-standard="${i}" ${p.selected?'checked':''} ${!p.selected&&activeParams.length>=30?'disabled':''}><span>${esc(paramLabel(p,l))}</span></label>`).join('');
   dialog.querySelector('[data-quote-params]').innerHTML=custom.map((p,i)=>`<div class="quote-param"><input aria-label="Nazwa dodatkowego parametru" data-param-index="${i}" value="${esc(p[l])}" placeholder="Nazwa dodatkowego parametru"><button type="button" class="quote-icon" data-remove-param="${i}" title="Usuń parametr" aria-label="Usuń parametr">${trash}</button></div>`).join('');
   dialog.querySelector('[data-add-param]').disabled=activeParams.length>=30;dialog.querySelector('[data-add-row]').disabled=rows.length>=100;
   const labels=l==='en'?['Product','Net price','Currency','Unit']:['Artykuł','Cena netto','Waluta','J.m.'];
-  dialog.querySelector('[data-quote-head]').innerHTML='<tr><th>'+labels[0]+'</th>'+activeParams.map(p=>'<th>'+esc(p[l])+'</th>').join('')+labels.slice(1).map(s=>'<th>'+s+'</th>').join('')+'<th></th></tr>';
-  const input=(i,key,v)=>`<input data-row="${i}" data-field="${key}" value="${esc(v)}">`;
-  dialog.querySelector('[data-quote-items]').innerHTML=rows.map((r,i)=>`<tr><td>${input(i,'product',r.product)}</td>${activeParams.map(p=>`<td><input data-row="${i}" data-value="${esc(p.key)}" value="${esc(r.values[p.key])}"></td>`).join('')}<td>${input(i,'price',r.price)}</td><td><select data-row="${i}" data-field="currency">${['EUR','PLN','USD','GBP'].map(c=>`<option ${c===r.currency?'selected':''}>${c}</option>`).join('')}</select></td><td><input list="quote-units" data-row="${i}" data-field="unit" value="${esc(r.unit)}"></td><td><button type="button" class="quote-icon" data-remove-row="${i}" title="Usuń artykuł" aria-label="Usuń artykuł">${trash}</button></td></tr>`).join('');
+  const field=(label,control)=>`<label>${esc(label)}${control}</label>`;
+  const input=(i,key,v,extra='')=>`<input data-row="${i}" data-field="${key}" value="${esc(v)}" ${extra}>`;
+  dialog.querySelector('[data-quote-items]').innerHTML=rows.map((r,i)=>`<section class="quote-item"><div class="quote-item-head"><strong>${l==='en'?'Item':'Pozycja'} ${i+1}</strong><button type="button" class="quote-icon" data-remove-row="${i}" title="Usuń artykuł" aria-label="Usuń artykuł">${trash}</button></div><div class="quote-item-fields">${field(labels[0],input(i,'product',r.product))}${activeParams.map(p=>field(paramLabel(p,l),`<input data-row="${i}" data-value="${esc(p.key)}" value="${esc(r.values[p.key])}">`)).join('')}${field(labels[1],input(i,'price',r.price,'inputmode="decimal"'))}${field(labels[2],`<select data-row="${i}" data-field="currency">${['EUR','PLN','USD','GBP'].map(c=>`<option ${c===r.currency?'selected':''}>${c}</option>`).join('')}</select>`)}${field(labels[3],input(i,'unit',r.unit,'list="quote-units"'))}</div></section>`).join('');
  }
  const units=document.createElement('datalist');units.id='quote-units';units.innerHTML=['mb','m²','kg','szt.','linear meter','m2','pcs'].map(u=>`<option value="${esc(u)}"></option>`).join('');dialog.append(units);
  search.addEventListener('input',suggest);
@@ -87,7 +93,11 @@
   if(d.paramIndex!==undefined)custom[Number(d.paramIndex)][lang()]=t.value;
   if(d.row!==undefined){const r=rows[Number(d.row)];if(d.field)r[d.field]=t.value;else if(d.value)r.values[d.value]=t.value;}
  });
- dialog.addEventListener('change',ev=>{if(ev.target.name==='language'){dirty=true;render();}});
+ dialog.addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.dataset.standard!==undefined){standards[Number(t.dataset.standard)].selected=t.checked;dirty=true;render();dialog.querySelector(`[data-standard="${t.dataset.standard}"]`)?.focus();}
+  else if(t.name==='language'){dirty=true;render();}
+ });
  dialog.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;
   if(b.hasAttribute('data-quote-close')){if(!dirty||window.confirm('Zamknąć formularz bez zapisywania zmian?')){dirty=false;dialog.close();}return;}
@@ -95,7 +105,6 @@
    openManual();return;
   }
   if(b.hasAttribute('data-catalog-client')){search.value='';closeResults();catalog.showModal();search.focus();return;}
-  if(b.dataset.standard!==undefined){const p=standards[Number(b.dataset.standard)];if(!p.selected&&params().length>=30)return;p.selected=!p.selected;dirty=true;render();}
   if(b.hasAttribute('data-add-param')){custom.push({key:'custom'+(++nextKey),pl:'',en:''});dirty=true;render();dialog.querySelector('[data-quote-params] .quote-param:last-child input')?.focus();}
   if(b.dataset.removeParam!==undefined){custom.splice(Number(b.dataset.removeParam),1);dirty=true;render();}
   if(b.hasAttribute('data-add-row')){rows.push(blank());dirty=true;render();}

@@ -3,6 +3,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {loadFont}=require('./pdf-truetype');
 let fontPair;
+function parameterHeading(p,lang){
+ const label=String(p[lang]??p.label??'').trim();
+ const key=label.toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+ if(['gramatura','grammage','gsm'].includes(key))return (lang==='en'?'Grammage':'Gramatura')+' [g/m²]';
+ if(['szerokosc','width'].includes(key))return (lang==='en'?'Width':'Szerokość')+' [cm]';
+ return label;
+}
 function jpegSize(b){
  for(let i=2;i<b.length-9;){
   if(b[i++]!==255)continue;
@@ -19,10 +26,19 @@ function create(q){
  }:{offer:'Oferta nr',date:'Data sporządzenia',sender:'Marand',customer:'Klient',company:'Firma',address:'Adres',phone:'Tel.',email:'E-mail',tax:'NIP',product:'Nazwa',price:'Cena netto',currency:'Waluta',unit:'J.m.',notes:'Uwagi',prepared:'Przygotował(a)'};
  const logo=fs.readFileSync(path.join(__dirname,'../static/technical-sheet-logo.jpeg')),[iw,ih]=jpegSize(logo);
  const pages=[];let ops='',y=0;
- const rect=(x,t,w,h,fill=false)=>{ops+=`${fill?'0.85 g ':''} ${x} ${842-t-h} ${w} ${h} re ${fill?'f 0 g ':''}S\n`;};
+ const rect=(x,t,w,h,fill=false)=>{ops+=`${fill?'0.85 g ':''} ${x} ${842-t-h} ${w} ${h} re ${fill?'B 0 g':'S'}\n`;};
  const txt=(x,t,v,size=10,bold=false)=>{ops+=`BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${x} ${842-t-size} Tm <${fonts[bold?1:0].encode(v)}> Tj ET\n`;};
  const image=(x,t,w,h)=>{ops+=`q ${w} 0 0 ${h} ${x} ${842-t-h} cm /Logo Do Q\n`;};
- const wrap=(v,width,size)=>{const max=Math.max(2,Math.floor(width/(size*.53)));const out=[];for(const line of String(v??'').split(/\r?\n/)){let cur='';for(let word of line.split(/\s+/)){while(word.length>max){if(cur){out.push(cur);cur='';}out.push(word.slice(0,max));word=word.slice(max);}if(cur&&cur.length+word.length+1>max){out.push(cur);cur='';}cur+=(cur?' ':'')+word;}out.push(cur);}return out;};
+ const wrap=(v,width,size,bold=false)=>{
+  const measure=s=>fonts[bold?1:0].measure(s,size),out=[];
+  for(const line of String(v??'').split(/\r?\n/)){
+   let cur='';for(let word of line.split(/\s+/)){
+    if(cur&&measure(cur+' '+word)>width){out.push(cur);cur='';}
+    while(measure(word)>width&&word.length>1){let n=1;while(n<word.length&&measure(word.slice(0,n+1))<=width)n++;out.push(word.slice(0,n));word=word.slice(n);}
+    cur+=(cur?' ':'')+word;
+   }out.push(cur);
+  }return out;
+ };
  const date=String(q.date||'').split('-').reverse().join('.');
  const header=()=>{
   ops='0.5 w 0 G 0 g\n';image(57,45,245,245*ih/iw);
@@ -42,11 +58,18 @@ function create(q){
  if(!groups.length)groups.push([]);
  let params=[],headers=[],widths=[];
  function setup(group){
-  params=group;headers=[en?'No.':'Lp',l.product,...params.map(p=>p[en?'en':'pl']??p.label),l.price,l.currency,l.unit];
+  params=group;headers=[en?'No.':'Lp',l.product,...params.map(p=>parameterHeading(p,en?'en':'pl')),l.price,l.currency,l.unit];
   widths=[22,105,...params.map(()=>224/Math.max(1,params.length)),47,40,43];
   widths[1]+=481-widths.reduce((a,b)=>a+b,0);
  }
- function tableHead(){let x=57;headers.forEach((h,i)=>{rect(x,y,widths[i],22,true);const lines=wrap(h,widths[i]-6,8);lines.slice(0,2).forEach((v,j)=>txt(x+3,y+3+j*9,v,8,true));x+=widths[i];});y+=22;}
+ function cellText(x,top,width,height,lines,size,bold,alignLeft=false,lineHeight=11){
+  const start=top+Math.max(3,(height-lines.length*lineHeight)/2);
+  lines.forEach((v,j)=>{const tx=alignLeft?x+3:x+(width-fonts[bold?1:0].measure(v,size))/2;txt(tx,start+j*lineHeight,v,size,bold);});
+ }
+ function tableHead(){
+  const cells=headers.map((h,i)=>wrap(h,widths[i]-6,8,true)),height=Math.max(22,Math.max(...cells.map(c=>c.length))*10+6);let x=57;
+  cells.forEach((lines,i)=>{rect(x,y,widths[i],height,true);cellText(x,y,widths[i],height,lines,8,true,i===1,10);x+=widths[i];});y+=height;
+ }
  function next(){pages.push(ops);header();tableHead();}
  for(const group of groups){
   if(ops)pages.push(ops);
@@ -58,7 +81,7 @@ function create(q){
   while(remaining>0){
    if(y>765)next();
    const take=Math.min(remaining,Math.max(1,Math.floor((785-y-6)/11))),h=take*11+6;let x=57;
-   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);lines.slice(offset,offset+take).forEach((v,j)=>txt(x+3,y+3+j*11,v,8.5));x+=widths[i];});
+   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);cellText(x,y,widths[i],h,lines.slice(offset,offset+take),8.5,false,i===1);x+=widths[i];});
    y+=h;offset+=take;remaining-=take;if(remaining)next();
   }
   });
@@ -91,4 +114,4 @@ function create(q){
  const xref='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n';
  return Buffer.concat([...chunks,Buffer.from(xref)]);
 }
-module.exports={create};
+module.exports={create,parameterHeading};

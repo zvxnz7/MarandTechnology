@@ -4,6 +4,15 @@ const assert=require('node:assert/strict');
 const {DatabaseSync}=require('node:sqlite');
 const Quotes=require('../modules/sales-quotes');
 const PDF=require('../modules/sales-quote-pdf');
+test('nagłówki gramatury i szerokości mają jednostki w języku oferty',()=>{
+ const weight={pl:'Gramatura',en:'gsm'},width={pl:'Szerokość',en:'Width'};
+ assert.equal(PDF.parameterHeading(weight,'pl'),'Gramatura [g/m²]');
+ assert.equal(PDF.parameterHeading(weight,'en'),'Grammage [g/m²]');
+ assert.equal(PDF.parameterHeading(width,'pl'),'Szerokość [cm]');
+ assert.equal(PDF.parameterHeading(width,'en'),'Width [cm]');
+ assert.equal(PDF.parameterHeading({pl:'Szerokość [cm]'},'pl'),'Szerokość [cm]');
+ assert.equal(PDF.parameterHeading({pl:'Kolor'},'pl'),'Kolor');
+});
 test('oferta: waluty, jednostki i parametry są zachowywane',()=>{
  const q=Quotes.validate(JSON.stringify({company:'Test',date:'2026-12-23',language:'en',
   params:[{label:'Width',pl:'Szerokość',en:'Width'}],
@@ -33,6 +42,7 @@ test('oferty: inicjalizacja i pusty widok',()=>{
   assert.equal(Quotes.handle({db,p:'/sales/quotes',req:{method:'GET',user:{name:'Test'},session:{csrf:'x'}},
    res:{},url:new URL('http://localhost/sales/quotes'),todayWarsaw:()=> '2026-12-23',getFlashes:()=>[],
    send:(req,res,status,body)=>{html=body;}}),true);
-  assert.match(html,/Dodaj ofertę/);
+  assert.match(html,/Dodaj ofertę/);assert.match(html,/class="quote-items" data-quote-items/);
+  assert.doesNotMatch(html,/<thead data-quote-head>/);
  }finally{db.close();}
 });

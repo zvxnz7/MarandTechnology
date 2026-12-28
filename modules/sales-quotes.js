@@ -75,8 +75,8 @@ function page(ctx){
  <section class="quote-section"><h3>Klient</h3><div class="quote-client-picker"><button type="button" data-catalog-client>Klient z katalogu</button><button type="button" data-manual-client>Klient wpisany ręcznie</button></div>
  <small data-quote-client-number aria-live="polite"></small>
  ${['clientId','company','contact','address','phone','email'].map(k=>`<input type="hidden" name="${k}">`).join('')}</section>
- <section class="quote-section"><h3>Parametry tabeli</h3><p class="muted">Kliknij parametr, aby go zaznaczyć lub odznaczyć.</p><div class="quote-standard-params" data-standard-params></div><div data-quote-params></div><button type="button" data-add-param>+ Dodatkowy parametr</button></section>
- <section class="quote-section"><h3>Pozycje oferty</h3><div class="scroll"><table class="listing compact"><thead data-quote-head></thead><tbody data-quote-items></tbody></table></div>
+ <section class="quote-section"><h3>Parametry tabeli</h3><p class="muted">Zaznacz kółka przy parametrach, które mają się pojawić w ofercie.</p><div class="quote-standard-params" data-standard-params></div><div data-quote-params></div><button type="button" data-add-param>+ Dodatkowy parametr</button></section>
+ <section class="quote-section"><h3>Pozycje oferty</h3><div class="quote-items" data-quote-items></div>
  <button type="button" data-add-row>+ Artykuł</button></section>
  <section class="quote-section"><label>Uwagi<textarea name="notes" rows="3"></textarea></label></section></div>
  <div class="actions"><button class="primary" type="submit">Zapisz ofertę</button><button type="button" data-quote-close>Anuluj</button></div>
