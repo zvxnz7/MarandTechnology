@@ -4,11 +4,12 @@ const assert=require('node:assert/strict');
 const {DatabaseSync}=require('node:sqlite');
 const Quotes=require('../modules/sales-quotes');
 const PDF=require('../modules/sales-quote-pdf');
+const {loadFont}=require('../modules/pdf-truetype');
 test('nagłówki gramatury i szerokości mają jednostki w języku oferty',()=>{
  const weight={pl:'Gramatura',en:'gsm'},width={pl:'Szerokość',en:'Width'};
- assert.equal(PDF.parameterHeading(weight,'pl'),'Gramatura [g/m²]');
+ assert.equal(PDF.parameterHeading(weight,'pl'),'Gram [g/m²]');
  assert.equal(PDF.parameterHeading(weight,'en'),'Grammage [g/m²]');
- assert.equal(PDF.parameterHeading(width,'pl'),'Szerokość [cm]');
+ assert.equal(PDF.parameterHeading(width,'pl'),'Szer. [cm]');
  assert.equal(PDF.parameterHeading(width,'en'),'Width [cm]');
  assert.equal(PDF.parameterHeading({pl:'Szerokość [cm]'},'pl'),'Szerokość [cm]');
  assert.equal(PDF.parameterHeading({pl:'Kolor'},'pl'),'Kolor');
@@ -23,10 +24,26 @@ test('oferta: waluty, jednostki i parametry są zachowywane',()=>{
  assert.equal(pdf.subarray(0,8).toString(),'%PDF-1.4');
  assert.match(pdf.toString('latin1'),/\/Type \/Page /);
 });
-test('oferta: wiele parametrów przechodzi na kolejne strony',()=>{
+test('oferta: dodatkowe parametry są w kolejnych wierszach na tej samej stronie',()=>{
  const params=Array.from({length:12},(_,i)=>({key:'p'+i,label:'Parametr '+i}));
  const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-23',company:'Test',params,rows:[{product:'A',values:{},price:'1',currency:'EUR',unit:'kg'}]});
- assert.match(pdf.toString('latin1'),/\/Count 3\b/);
+ assert.match(pdf.toString('latin1'),/\/Count 1\b/);
+});
+
+test('oferta: cztery mieszczące się parametry są w kolumnach, długie przechodzą do wierszy',()=>{
+ const params=Array.from({length:4},(_,i)=>({key:'p'+i,pl:'P'+i}));
+ const measure=(s,size)=>s.length*size/2;
+ assert.equal(PDF.useParameterRows(params,[{values:{p0:'140'}}],'pl',measure),false);
+ assert.equal(PDF.useParameterRows(params,[{values:{p0:'x'.repeat(30)}}],'pl',measure),true);
+ assert.equal(PDF.useParameterRows([...params,{key:'p4',pl:'P4'}],[],'pl',measure),true);
+});
+
+test('oferta: cena, waluta i jednostka są w jednej komórce',()=>{
+ const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-23',company:'Test',params:[],
+  rows:[{product:'A',price:'21,38',currency:'EUR',unit:'mb'}]}).toString('latin1');
+ const regular=loadFont(false),bold=loadFont(true);
+ assert.ok(pdf.includes('<'+bold.encode('21,38')+'> Tj'));
+ assert.ok(pdf.includes('<'+regular.encode(' EUR/mb')+'> Tj'));
 });
 
 test('oferta: osadzone czcionki Unicode i stopka generowania',()=>{
@@ -49,6 +66,21 @@ test('oferty: inicjalizacja i pusty widok',()=>{
    res:{},url:new URL('http://localhost/sales/quotes'),todayWarsaw:()=> '2026-12-23',getFlashes:()=>[],
    send:(req,res,status,body)=>{html=body;}}),true);
   assert.match(html,/Dodaj ofertę/);assert.match(html,/class="quote-items" data-quote-items/);
-  assert.doesNotMatch(html,/<thead data-quote-head>/);
+  assert.doesNotMatch(html,/<thead data-quote-head>/);assert.match(html,/data-quote-preview/);
+ }finally{db.close();}
+});
+
+test('lista ofert pokazuje inicjały autora i podgląd w programie',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Quotes.init(db);
+  const data={company:'Test',date:'2026-12-23',author:'Wojtek Mantusz',rows:[{product:'A',values:{}}],params:[]};
+  db.prepare('INSERT INTO sales_quotes(year,sequence,number,company,date,data,updated_at) VALUES(?,?,?,?,?,?,?)')
+   .run(2026,1,'1/TEST/2026','Test',data.date,JSON.stringify(data),data.date);
+  let html='';
+  Quotes.handle({db,p:'/sales/quotes',req:{method:'GET',user:{name:'Test'},session:{csrf:'x'}},res:{},
+   url:new URL('http://localhost/sales/quotes'),todayWarsaw:()=>data.date,getFlashes:()=>[],
+   send:(req,res,status,body)=>{html=body;}});
+  assert.match(html,/<th>Autor<\/th>/);assert.match(html,/<td>WM<\/td>/);
+  assert.match(html,/data-quote-preview-id="1"/);assert.match(html,/data-saved-quote-dialog/);
  }finally{db.close();}
 });

@@ -6,9 +6,16 @@ let fontPair;
 function parameterHeading(p,lang){
  const label=String(p[lang]??p.label??'').trim();
  const key=label.toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
- if(['gramatura','grammage','gsm'].includes(key))return (lang==='en'?'Grammage':'Gramatura')+' [g/m²]';
- if(['szerokosc','width'].includes(key))return (lang==='en'?'Width':'Szerokość')+' [cm]';
+ if(['gramatura','grammage','gsm'].includes(key))return (lang==='en'?'Grammage':'Gram')+' [g/m²]';
+ if(['szerokosc','width'].includes(key))return (lang==='en'?'Width':'Szer.')+' [cm]';
  return label;
+}
+function useParameterRows(params,rows,lang,measure){
+ if(params.length>4)return true;
+ if(!params.length)return false;
+ const width=258/params.length-6;
+ return params.some(p=>measure(parameterHeading(p,lang),7.5,true)>width)
+  ||rows.some(r=>params.some(p=>measure(String(r.values?.[p.key]||''),8.5,false)>width));
 }
 function jpegSize(b){
  for(let i=2;i<b.length-9;){
@@ -53,39 +60,94 @@ function create(q){
   }
   y=268;
  };
- const allParams=q.params||[],groups=[];
- for(let i=0;i<allParams.length;i+=5)groups.push(allParams.slice(i,i+5));
- if(!groups.length)groups.push([]);
+ const allParams=q.params||[];
  let params=[],headers=[],widths=[];
  function setup(group){
-  params=group;headers=[en?'No.':'Lp',l.product,...params.map(p=>parameterHeading(p,en?'en':'pl')),l.price,l.currency,l.unit];
-  widths=[22,105,...params.map(()=>224/Math.max(1,params.length)),47,40,43];
+  params=group;headers=[en?'No.':'Lp',l.product,...params.map(p=>parameterHeading(p,en?'en':'pl')),l.price];
+  widths=[22,105,...params.map(()=>258/Math.max(1,params.length)),96];
   widths[1]+=481-widths.reduce((a,b)=>a+b,0);
  }
  function cellText(x,top,width,height,lines,size,bold,alignLeft=false,lineHeight=11){
   const start=top+Math.max(3,(height-lines.length*lineHeight)/2);
   lines.forEach((v,j)=>{const tx=alignLeft?x+3:x+(width-fonts[bold?1:0].measure(v,size))/2;txt(tx,start+j*lineHeight,v,size,bold);});
  }
+ function priceLines(r){
+  const single=v=>String(v||'').replace(/\s+/g,' ').trim();
+  const price=single(r.price),suffix=[r.currency,r.unit].map(single).filter(Boolean).join('/');
+  return [[{s:price,b:true},{s:(price&&suffix?' ':'')+suffix,b:false}]];
+ }
+ function priceText(x,top,width,height,lines){
+  if(!lines.length)return;
+  const total=lines[0].reduce((n,p)=>n+fonts[p.b?1:0].measure(p.s,8.5),0);
+  const size=Math.min(8.5,total?((width-6)/total)*8.5:8.5);
+  const start=top+Math.max(3,(height-size)/2);
+  lines.forEach((parts,j)=>{
+   const w=parts.reduce((n,p)=>n+fonts[p.b?1:0].measure(p.s,size),0);
+   let px=x+(width-w)/2;
+   parts.forEach(p=>{txt(px,start+j*11,p.s,size,p.b);px+=fonts[p.b?1:0].measure(p.s,size);});
+  });
+ }
+ function fitText(x,top,width,height,value,size,bold,alignLeft=false){
+  const s=String(value??'').replace(/\s+/g,' ').trim(),measured=fonts[bold?1:0].measure(s,size);
+  const fitted=Math.min(size,measured?(width-6)/measured*size:size);
+  const tx=alignLeft?x+3:x+(width-fonts[bold?1:0].measure(s,fitted))/2;
+  txt(tx,top+(height-fitted)/2,s,fitted,bold);
+ }
  function tableHead(){
-  const cells=headers.map((h,i)=>wrap(h,widths[i]-6,8,true)),height=Math.max(22,Math.max(...cells.map(c=>c.length))*10+6);let x=57;
-  cells.forEach((lines,i)=>{rect(x,y,widths[i],height,true);cellText(x,y,widths[i],height,lines,8,true,i===1,10);x+=widths[i];});y+=height;
+  const height=22;let x=57;
+  headers.forEach((h,i)=>{rect(x,y,widths[i],height,true);fitText(x,y,widths[i],height,h,i>=2&&i<headers.length-1?7.5:8,true,i===1);x+=widths[i];});y+=height;
  }
  function next(){pages.push(ops);header();tableHead();}
- for(const group of groups){
-  if(ops)pages.push(ops);
-  setup(group);header();tableHead();
+ const rowLayout=useParameterRows(allParams,q.rows||[],en?'en':'pl',(s,size,bold)=>fonts[bold?1:0].measure(s,size));
+ if(!rowLayout){
+  setup(allParams);header();tableHead();
   (q.rows||[]).forEach((r,index)=>{
-  const values=[index+1,r.product,...params.map(p=>r.values?.[p.key]||''),r.price,r.currency,r.unit];
+  const values=[index+1,r.product,...params.map(p=>r.values?.[p.key]||''),r.price];
   const priceColumn=params.length+2;
-  const cells=values.map((v,i)=>wrap(v,widths[i]-6,8.5,i===priceColumn));
+  const cells=values.map((v,i)=>i>=2&&i<priceColumn?[String(v??'')]:wrap(v,widths[i]-6,8.5,i===priceColumn)),prices=priceLines(r);
+  cells[priceColumn]=prices.map(()=> '');
   let remaining=Math.max(...cells.map(c=>c.length)),offset=0;
   while(remaining>0){
    if(y>765)next();
    const take=Math.min(remaining,Math.max(1,Math.floor((785-y-6)/11))),h=take*11+6;let x=57;
-   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);cellText(x,y,widths[i],h,lines.slice(offset,offset+take),8.5,i===priceColumn,i===1);x+=widths[i];});
+   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);if(i===priceColumn)priceText(x,y,widths[i],h,prices.slice(offset,offset+take));else if(i>=2){if(offset===0)fitText(x,y,widths[i],h,lines[0],8.5,false);}else cellText(x,y,widths[i],h,lines.slice(offset,offset+take),8.5,false,i===1);x+=widths[i];});
    y+=h;offset+=take;remaining-=take;if(remaining)next();
   }
   });
+ }else{
+  // Keep the article and price in merged cells beside the parameter rows.
+  params=allParams;headers=[en?'No.':'Lp',l.product,en?'Parameters':'Parametry',l.price];
+  widths=[22,105,258,96];header();tableHead();
+  const xs=widths.map((_,i)=>57+widths.slice(0,i).reduce((a,b)=>a+b,0));
+  const pageBottom=785;
+  for(const [index,r] of (q.rows||[]).entries()){
+   const product=wrap(r.product,99,8.5),prices=priceLines(r);
+   const bands=params.map(p=>({label:parameterHeading(p,en?'en':'pl'),value:r.values?.[p.key]||'—',height:20}));
+   let offset=0;
+   while(offset<bands.length){
+    const available=pageBottom-y,remaining=bands.slice(offset),sum=remaining.reduce((n,b)=>n+b.height,0);
+    const fixedHeight=product.length*11+6;
+    if(fixedHeight>available||available<20||((sum>available)&&y>320&&sum<=480)){next();continue;}
+    let take=0,height=0;
+    while(take<remaining.length&&height+remaining[take].height<=available){height+=remaining[take].height;take++;}
+    if(!take){next();continue;}
+    if(offset===0)height=Math.max(height,fixedHeight);
+    for(const i of [0,1,3]){
+     rect(xs[i],y,widths[i],height);
+     if(offset===0){if(i===3)priceText(xs[i],y,widths[i],height,prices);else cellText(xs[i],y,widths[i],height,i===0?[String(index+1)]:product,8.5,false,i===1);}
+    }
+    let by=y;
+    const extra=height-remaining.slice(0,take).reduce((n,b)=>n+b.height,0);
+    remaining.slice(0,take).forEach((b,j)=>{
+     const extra=j===take-1?height-remaining.slice(0,take).reduce((n,b)=>n+b.height,0):0;
+     const h=b.height+extra;
+     rect(xs[2],by,100,h,true);fitText(xs[2],by,100,h,b.label,7.5,true,true);
+     rect(xs[2]+100,by,158,h);fitText(xs[2]+100,by,158,h,b.value,8.5,false,true);
+     by+=h;
+    });
+    y+=height;offset+=take;if(offset<bands.length)next();
+   }
+  }
  }
  if(y>660){pages.push(ops);header();}
  y+=18;txt(57,y,l.notes+':',10,true);y+=17;
@@ -115,4 +177,4 @@ function create(q){
  const xref='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n';
  return Buffer.concat([...chunks,Buffer.from(xref)]);
 }
-module.exports={create,parameterHeading};
+module.exports={create,parameterHeading,useParameterRows};

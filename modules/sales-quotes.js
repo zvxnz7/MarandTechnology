@@ -46,29 +46,40 @@ const icons={pdf:'<path d="M6 3h8l5 5v13H6zM14 3v6h5M9 15h7m-7 3h5"/>',
  edit:'<path d="M4 20l4-1 12-12-3-3L5 16zM14 7l3 3"/>',
  view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'};
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
-const iconLink=(kind,label,href,extra='')=>`<a class="quote-icon" href="${href}" title="${label}" aria-label="${label}" ${extra}>${icon(kind)}</a>`;
+const iconLink=(kind,label,href,extra='')=>kind==='view'&&href.startsWith('/sales/quotes/pdf/')
+ ?`<button type="button" class="quote-icon" data-quote-preview-id="${href.split('/').at(-1)}" title="Podgląd w programie" aria-label="Podgląd w programie">${icon('view')}</button><a class="quote-icon" href="${href}" title="Otwórz PDF" aria-label="Otwórz PDF" ${extra}>${icon('pdf')}</a>`
+ :`<a class="quote-icon" href="${href}" title="${label}" aria-label="${label}" ${extra}>${icon(kind)}</a>`;
 const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('pl-PL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]);
 function page(ctx){
  const {db,req,res,send,url}=ctx;
- const rows=db.prepare('SELECT * FROM sales_quotes WHERE deleted_at IS NULL ORDER BY id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,clientId:r.client_id,number:r.number,version:version(r)}));
+ const hasUsers=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").get();
+ const creators=new Map(hasUsers?db.prepare('SELECT id,name FROM users').all().map(u=>[u.id,u.name]):[]);
+ const rows=db.prepare('SELECT * FROM sales_quotes WHERE deleted_at IS NULL ORDER BY id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,clientId:r.client_id,number:r.number,version:version(r),creator:creators.get(r.created_by)||JSON.parse(r.data).author||''}));
  const edit=rows.find(r=>r.id===Number(url.searchParams.get('edit')));
  const clients=db.prepare('SELECT * FROM sales_clients ORDER BY name').all().map(c=>({...c,company:c.name,clientNumber:Clients.number(c.id)}));
  const years=[...new Set(rows.map(r=>r.date?.slice(0,4)).filter(Boolean))].sort().reverse();
  const select=(label,key,options)=>`<label>${label}<select data-quote-filter="${key}"><option value="">Wszystkie</option>${options.map(([v,l])=>`<option value="${e(v)}">${e(l)}</option>`).join('')}</select></label>`;
  const csrf=`<input type="hidden" name="csrf" value="${e(req.session.csrf)}">`;
  const initial=edit||{language:'pl',date:ctx.todayWarsaw(),params:[],rows:[]};
+ const hasContacts=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_contact_details'").get();
+ const contact=hasContacts?Accounts.contact(db,req.user.id):{};
+ const previewAuthor={current:{name:req.user.name,phone:contact.phone,email:contact.email},edit:edit?{name:edit.author,phone:edit.authorPhone,email:edit.authorEmail,number:edit.number}:null};
  const body=`<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Oferty cenowe</h1></div>
  <button class="primary" type="button" data-quote-new>+ Dodaj ofertę</button></div>
  <section class="panel padded quote-filters"><label>Szukaj oferty<input type="search" data-quote-search autocomplete="off" placeholder="Numer, klient, artykuł (min. 2 znaki)"></label>${select('Rok','year',years.map(y=>[y,y]))}${select('Miesiąc','month',months)}</section>
- <div class="panel scroll"><table class="listing compact"><thead><tr><th>Numer oferty</th><th>Data</th><th>Nr klienta</th><th>Firma</th><th>Język</th><th>Artykuły</th><th>Akcje</th></tr></thead><tbody>
- ${rows.map(r=>`<tr data-quote-row data-year="${e(r.date.slice(0,4))}" data-month="${e(r.date.slice(5,7))}" data-search="${e([r.number,r.company,r.clientId?Clients.number(r.clientId):'',...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${r.clientId?Clients.number(r.clientId):'—'}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td><div class="quote-actions">${iconLink('view','Otwórz PDF','/sales/quotes/pdf/'+r.id,'target="_blank" rel="noopener"')}<form method="post" action="/sales/quotes/save-pdf">${csrf}<input type="hidden" name="id" value="${r.id}"><button class="quote-icon" title="Zapisz PDF na serwerze" aria-label="Zapisz PDF na serwerze">${icon('pdf')}</button></form>${iconLink('edit','Edytuj ofertę','/sales/quotes?edit='+r.id)}<button type="button" class="quote-icon" data-delete-quote="${r.id}" data-number="${e(r.number)}" title="Usuń ofertę" aria-label="Usuń ofertę">${icon('delete')}</button></div></td></tr>`).join('')||'<tr><td colspan="7">Brak ofert cenowych.</td></tr>'}
+ <div class="panel scroll"><table class="listing compact"><thead><tr><th>Numer oferty</th><th>Data</th><th>Nr klienta</th><th>Firma</th><th>Język</th><th>Artykuły</th><th>Autor</th><th>Akcje</th></tr></thead><tbody>
+ ${rows.map(r=>`<tr data-quote-row data-year="${e(r.date.slice(0,4))}" data-month="${e(r.date.slice(5,7))}" data-search="${e([r.number,r.company,r.clientId?Clients.number(r.clientId):'',...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${r.clientId?Clients.number(r.clientId):'—'}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td>${e(initials(r.creator))}</td><td><div class="quote-actions">${iconLink('view','Otwórz PDF','/sales/quotes/pdf/'+r.id,'target="_blank" rel="noopener"')}<form method="post" action="/sales/quotes/save-pdf">${csrf}<input type="hidden" name="id" value="${r.id}"><button class="quote-icon" title="Zapisz PDF na serwerze" aria-label="Zapisz PDF na serwerze">${icon('pdf')}</button></form>${iconLink('edit','Edytuj ofertę','/sales/quotes?edit='+r.id)}<button type="button" class="quote-icon" data-delete-quote="${r.id}" data-number="${e(r.number)}" title="Usuń ofertę" aria-label="Usuń ofertę">${icon('delete')}</button></div></td></tr>`).join('')||'<tr><td colspan="8">Brak ofert cenowych.</td></tr>'}
  </tbody></table></div>
+ <textarea hidden data-saved-quote-previews>${e(JSON.stringify(rows.map(r=>({...r,author:r.author||r.creator}))))}</textarea>
+ <dialog class="form-dialog quote-read-preview" data-saved-quote-dialog><div class="dialog-head"><strong>Podgląd oferty</strong><button type="button" class="dialog-close" data-saved-quote-close aria-label="Zamknij">×</button></div><div class="quote-read-body"><div class="quote-preview-paper" data-saved-quote-paper></div></div><div class="actions"><a class="button" data-saved-quote-pdf target="_blank" rel="noopener">Otwórz PDF</a><button type="button" data-saved-quote-close>Zamknij</button></div></dialog>
  <dialog class="form-dialog" data-delete-quote-dialog><div class="dialog-head"><strong>Usuń ofertę</strong><button type="button" class="dialog-close" data-delete-close aria-label="Zamknij">×</button></div><div class="dialog-body"><p>Usunąć ofertę <strong data-delete-number></strong>?</p><p>Zapisany PDF zostanie przeniesiony do podfolderu „usunięte”.</p></div><form method="post" action="/sales/quotes/delete" class="actions quote-delete-actions">${csrf}<input type="hidden" name="id"><button type="button" data-delete-close>Anuluj</button><button class="primary">Potwierdź usunięcie</button></form></dialog>
  <dialog class="form-dialog quote-dialog" data-quote-dialog data-draggable-dialog aria-labelledby="quote-dialog-title"><div class="dialog-head" data-dialog-drag-handle><div><strong id="quote-dialog-title">${edit?'Edytuj ofertę':'Nowa oferta cenowa'}</strong><small>Sprzedaż · Oferty cenowe</small></div><button type="button" class="dialog-close" data-quote-close aria-label="Zamknij">×</button></div>
  <form method="post" action="/sales/quotes" data-quote-form>
  <div class="dialog-body quote-body">
  <input type="hidden" name="csrf" value="${e(req.session.csrf)}"><input type="hidden" name="id" value="${edit?.id||''}"><input type="hidden" name="version" value="${edit?.version||''}"><textarea name="payload" hidden></textarea>
  <textarea hidden data-quote-initial>${e(JSON.stringify(initial))}</textarea><textarea hidden data-quote-clients>${e(JSON.stringify(clients))}</textarea>
+ <textarea hidden data-quote-preview-author>${e(JSON.stringify(previewAuthor))}</textarea>
+ <div class="quote-editor">
  <section class="quote-section"><h3>Dane oferty</h3><div class="quote-basics">
  <label>Język oferty<select name="language"><option value="pl">Polski</option><option value="en">English</option></select></label>
  <label>Data<input name="date" type="date" required></label></div></section>
@@ -79,6 +90,7 @@ function page(ctx){
  <section class="quote-section"><h3>Pozycje oferty</h3><div class="quote-items" data-quote-items></div>
  <button type="button" data-add-row>+ Artykuł</button></section>
  <section class="quote-section"><label>Uwagi<textarea name="notes" rows="3"></textarea></label></section></div>
+ <aside class="quote-preview" aria-label="Podgląd oferty"><div class="quote-preview-head"><strong>Podgląd oferty</strong><small>Na żywo</small></div><div class="quote-preview-paper" data-quote-preview></div></aside></div>
  <div class="actions"><button class="primary" type="submit">Zapisz ofertę</button><button type="button" data-quote-close>Anuluj</button></div>
  </form></dialog>
  <dialog class="form-dialog quote-client-dialog" data-client-dialog aria-labelledby="client-dialog-title"><div class="dialog-head"><strong id="client-dialog-title">Klient ręczny</strong><button type="button" class="dialog-close" data-client-close aria-label="Zamknij">×</button></div>

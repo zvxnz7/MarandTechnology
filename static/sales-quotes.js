@@ -3,6 +3,7 @@
  const dialog=document.querySelector('[data-quote-dialog]');if(!dialog)return;
  const form=dialog.querySelector('[data-quote-form]'),clientDialog=document.querySelector('[data-client-dialog]'),clientForm=clientDialog.querySelector('form');
  const initial=JSON.parse(document.querySelector('[data-quote-initial]').value),clients=JSON.parse(document.querySelector('[data-quote-clients]').value);
+ const previewAuthor=JSON.parse(document.querySelector('[data-quote-preview-author]').value),previewPaper=dialog.querySelector('[data-quote-preview]');
  const catalog= document.querySelector('[data-catalog-dialog]'),search=catalog.querySelector('[data-quote-client-search]'),results=catalog.querySelector('[data-client-results]'),clientNumber=dialog.querySelector('[data-quote-client-number]');
  const defaults=[['Surowiec','Composition'],['Gramatura','gsm'],['Szerokość','Width'],['Kolor','Colour']];
  const fields=['company','contact','address','phone','email'];
@@ -14,16 +15,88 @@
   if(['szerokosc','width'].includes(key))return (l==='en'?'Width':'Szerokość')+' [cm]';
   return label;
  };
+ const paperLabel=(p,l)=>{
+  const key=norm(p[l]||'');
+  if(['gramatura','grammage','gsm'].includes(key))return (l==='en'?'Grammage':'Gram')+' [g/m²]';
+  if(['szerokosc','width'].includes(key))return (l==='en'?'Width':'Szer.')+' [cm]';
+  return p[l]||'';
+ };
+ const measureContext=document.createElement('canvas').getContext('2d');
+ const measure=(s,size,bold)=>{measureContext.font=(bold?'bold ':'')+size+'px Arial';return measureContext.measureText(s).width;};
+ function useParameterRows(ps,l,items){
+  if(ps.length>4)return true;
+  if(!ps.length)return false;
+  const width=258/ps.length-6;
+  return ps.some(p=>measure(paperLabel(p,l),7.5,true)>width)
+   ||items.some(r=>ps.some(p=>measure(String(r.values?.[p.key]||''),8.5,false)>width));
+ }
+ function fitPaper(paper){
+  paper.querySelectorAll('.quote-paper-fit,.quote-field-label').forEach(el=>{
+   el.style.fontSize='';
+   if(el.clientWidth&&el.scrollWidth>el.clientWidth){
+    const size=parseFloat(getComputedStyle(el).fontSize);
+    el.style.fontSize=(size*el.clientWidth/el.scrollWidth*.98)+'px';
+   }
+  });
+ }
+ const paperObserver=new ResizeObserver(entries=>entries.forEach(e=>fitPaper(e.target===previewPaper?dialog:e.target)));
+ paperObserver.observe(previewPaper);
  const trash='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>';
  let standards=[],custom=[],rows=[],dirty=false,submitted=false,matches=[],active=-1,nextKey=0;
  const blank=()=>({product:'',values:{},price:'',currency:'EUR',unit:'mb'});
  const lang=()=>form.elements.language.value==='en'?'en':'pl';
  const params=()=>[...standards.filter(p=>p.selected),...custom];
+ function renderPaper(paper,data){
+  const l=data.language==='en'?'en':'pl',en=l==='en',ps=data.params||[],itemsData=data.rows||[],labels=en
+   ?{offer:'Offer No.',date:'Date',client:'Client',company:'Company',address:'Address',price:'Net price',currency:'Currency',unit:'Unit',product:'Product',params:'Parameters',notes:'Additional information',prepared:'Prepared by'}
+   :{offer:'Oferta nr',date:'Data sporządzenia',client:'Klient',company:'Firma',address:'Adres',price:'Cena netto',currency:'Waluta',unit:'J.m.',product:'Nazwa',params:'Parametry',notes:'Uwagi',prepared:'Przygotował(a)'};
+  const date=(data.date||'').split('-').reverse().join('.'),val=k=>data[k]||'';
+  const head=s=>`<th><span class="quote-paper-fit">${esc(s)}</span></th>`,cell=(s,cls='')=>`<td class="${cls}"><span class="quote-paper-fit">${esc(s??'')}</span></td>`;
+  const rowLayout=useParameterRows(ps,l,itemsData);
+  const headings=[en?'No.':'Lp',labels.product,...(rowLayout?[labels.params]:ps.map(p=>paperLabel(p,l))),labels.price];
+  const author={name:data.author,phone:data.authorPhone,email:data.authorEmail,number:data.number};
+  const widths=rowLayout?[22,105,258,96]:[22,ps.length?105:363,...ps.map(()=>258/ps.length),96];
+  const columns='<colgroup>'+widths.map(w=>`<col style="width:${w/481*100}%">`).join('')+'</colgroup>';
+  const items=itemsData.map((r,i)=>{
+   let middle='';
+   if(rowLayout){
+    const pairs=ps.map(p=>`<tr><th><span class="quote-paper-fit">${esc(paperLabel(p,l))}</span></th>${cell(r.values?.[p.key]||'—')}</tr>`).join('');
+    middle=`<td class="quote-paper-parameters"><table class="quote-paper-parameter-table"><colgroup><col style="width:38.76%"><col></colgroup><tbody>${pairs}</tbody></table></td>`;
+   }else middle=ps.map(p=>cell(r.values?.[p.key])).join('');
+   const suffix=[r.currency,r.unit].filter(Boolean).join('/');
+   return '<tr>'+cell(i+1)+`<td class="quote-paper-product">${esc(r.product||'—')}</td>`+middle+`<td class="quote-paper-price"><span class="quote-paper-fit"><b>${esc(r.price||'—')}</b> ${esc(suffix)}</span></td>`+'</tr>';
+  }).join('');
+  const party=(title,lines)=>`<div class="quote-paper-party"><strong>${esc(title)}</strong><div>${lines.map(v=>`<div>${esc(v)}</div>`).join('')}</div></div>`;
+  const number=author.number||(en?'Assigned on save':'Numer po zapisie');
+  paper.innerHTML=`<img class="quote-paper-logo" src="/static/technical-sheet-logo.jpeg" alt="MARAND"><div class="quote-paper-bandhead"><b>${esc(labels.offer)}: ${esc(number)}</b><span>${esc(date)}</span></div>
+   <div class="quote-paper-parties">${party('Marand',['MARAND',(en?'Address':'Adres')+': 93-478 Łódź, ul. Burtowa 10','Tel.: +48426800200','E-mail: biuro@marand.pl',(en?'Tax number':'NIP')+': 729-000-65-39'])}
+   ${party(labels.client,[val('contact'),labels.company+': '+val('company'),labels.address+': '+val('address'),'Tel.: '+val('phone'),'E-mail: '+val('email')])}</div>
+   <table class="quote-paper-table">${columns}<thead><tr>${head(headings[0])}<th class="quote-paper-product"><span class="quote-paper-fit">${esc(headings[1])}</span></th>${headings.slice(2).map(head).join('')}</tr></thead><tbody>${items}</tbody></table>
+   <div class="quote-paper-notes"><b>${esc(labels.notes)}:</b><div>${esc(data.notes)}</div></div>
+   <div class="quote-paper-author">${esc(labels.prepared)}:<br><b>${esc(author.name)}</b><br>${esc(author.phone)}<br>${esc(author.email)}</div>`;
+  requestAnimationFrame(()=>fitPaper(paper));
+ }
+ function preview(){
+  const author=form.elements.id.value&&previewAuthor.edit?previewAuthor.edit:previewAuthor.current;
+  const data=Object.fromEntries(['company','contact','address','phone','email','date','notes'].map(k=>[k,form.elements[k].value||'']));
+  renderPaper(previewPaper,{...data,language:lang(),params:params(),rows,author:author.name,authorPhone:author.phone,authorEmail:author.email,number:author.number});
+ }
+ const savedDialog=document.querySelector('[data-saved-quote-dialog]');
+ const savedQuotes=JSON.parse(document.querySelector('[data-saved-quote-previews]').value);
+ const savedPaper=savedDialog.querySelector('[data-saved-quote-paper]');
+ paperObserver.observe(savedPaper);
+ document.querySelectorAll('[data-quote-preview-id]').forEach(b=>b.addEventListener('click',()=>{
+  const q=savedQuotes.find(r=>String(r.id)===b.dataset.quotePreviewId);if(!q)return;
+  renderPaper(savedPaper,q);
+  savedDialog.querySelector('[data-saved-quote-pdf]').href='/sales/quotes/pdf/'+q.id;savedDialog.showModal();
+  requestAnimationFrame(()=>fitPaper(savedPaper));
+ }));
+ savedDialog.querySelectorAll('[data-saved-quote-close]').forEach(b=>b.addEventListener('click',()=>savedDialog.close()));
  function choose(c){
   form.elements.clientId.value=c?.id||'';
   for(const k of fields)form.elements[k].value=c?.[k]||'';
   clientNumber.textContent=c?c.company+' · '+(c.clientNumber||'Klient wpisany ręcznie') : 'Nie wybrano klienta.';
-  closeResults();
+  closeResults();preview();
  }
  function closeResults(){results.hidden=true;search.setAttribute('aria-expanded','false');search.removeAttribute('aria-activedescendant');active=-1;}
  function highlight(){
@@ -63,9 +136,10 @@
   dialog.querySelector('[data-quote-params]').innerHTML=custom.map((p,i)=>`<div class="quote-param"><input aria-label="Nazwa dodatkowego parametru" data-param-index="${i}" value="${esc(p[l])}" placeholder="Nazwa dodatkowego parametru"><button type="button" class="quote-icon" data-remove-param="${i}" title="Usuń parametr" aria-label="Usuń parametr">${trash}</button></div>`).join('');
   dialog.querySelector('[data-add-param]').disabled=activeParams.length>=30;dialog.querySelector('[data-add-row]').disabled=rows.length>=100;
   const labels=l==='en'?['Product','Net price','Currency','Unit']:['Artykuł','Cena netto','Waluta','J.m.'];
-  const field=(label,control)=>`<label>${esc(label)}${control}</label>`;
+  const field=(label,control)=>`<label><span class="quote-field-label">${esc(label)}</span>${control}</label>`;
   const input=(i,key,v,extra='')=>`<input data-row="${i}" data-field="${key}" value="${esc(v)}" ${extra}>`;
   dialog.querySelector('[data-quote-items]').innerHTML=rows.map((r,i)=>`<section class="quote-item"><div class="quote-item-head"><strong>${l==='en'?'Item':'Pozycja'} ${i+1}</strong><button type="button" class="quote-icon" data-remove-row="${i}" title="Usuń artykuł" aria-label="Usuń artykuł">${trash}</button></div><div class="quote-item-fields">${field(labels[0],input(i,'product',r.product))}${activeParams.map(p=>field(paramLabel(p,l),`<input data-row="${i}" data-value="${esc(p.key)}" value="${esc(r.values[p.key])}">`)).join('')}${field(labels[1],input(i,'price',r.price,'inputmode="decimal"'))}${field(labels[2],`<select data-row="${i}" data-field="currency">${['EUR','PLN','USD','GBP'].map(c=>`<option ${c===r.currency?'selected':''}>${c}</option>`).join('')}</select>`)}${field(labels[3],input(i,'unit',r.unit,'list="quote-units"'))}</div></section>`).join('');
+  preview();requestAnimationFrame(()=>fitPaper(dialog));
  }
  const units=document.createElement('datalist');units.id='quote-units';units.innerHTML=['mb','m²','kg','szt.','linear meter','m2','pcs'].map(u=>`<option value="${esc(u)}"></option>`).join('');dialog.append(units);
  search.addEventListener('input',suggest);
@@ -92,6 +166,7 @@
   dirty=true;const t=ev.target,d=t.dataset;
   if(d.paramIndex!==undefined)custom[Number(d.paramIndex)][lang()]=t.value;
   if(d.row!==undefined){const r=rows[Number(d.row)];if(d.field)r[d.field]=t.value;else if(d.value)r.values[d.value]=t.value;}
+  preview();
  });
  dialog.addEventListener('change',ev=>{
   const t=ev.target;
