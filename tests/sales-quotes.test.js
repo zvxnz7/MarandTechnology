@@ -30,12 +30,16 @@ test('oferta: dodatkowe parametry są w kolejnych wierszach na tej samej stronie
  assert.match(pdf.toString('latin1'),/\/Count 1\b/);
 });
 
-test('oferta: cztery mieszczące się parametry są w kolumnach, długie przechodzą do wierszy',()=>{
- const params=Array.from({length:4},(_,i)=>({key:'p'+i,pl:'P'+i}));
- const measure=(s,size)=>s.length*size/2;
- assert.equal(PDF.useParameterRows(params,[{values:{p0:'140'}}],'pl',measure),false);
- assert.equal(PDF.useParameterRows(params,[{values:{p0:'x'.repeat(30)}}],'pl',measure),true);
- assert.equal(PDF.useParameterRows([...params,{key:'p4',pl:'P4'}],[],'pl',measure),true);
+test('oferta: cztery parametry pozostają w kolumnach także przy długich nagłówkach i wartościach',()=>{
+ const params=['Composition','Grammage','Width','Colour'].map((en,i)=>({key:'p'+i,en}));
+ assert.equal(PDF.useParameterRows(params),false);
+ assert.equal(PDF.useParameterRows([...params,{key:'p4',en:'Finish'}]),true);
+ const value='Long composition '.repeat(5).trim();
+ const pdf=PDF.create({number:'8/ITECO/2026',date:'2026-12-28',company:'Iteco',language:'en',params,
+  rows:[{product:'PTS III',values:{p0:value},price:'0,94',currency:'EUR',unit:'mb'}]}).toString('latin1');
+ const regular=loadFont(false),bold=loadFont(true);
+ assert.ok(pdf.includes('<'+bold.encode('Grammage [g/m²]')+'> Tj'));
+ assert.ok(pdf.includes('<'+regular.encode(value)+'> Tj'));
 });
 
 test('oferta: cena, waluta i jednostka są w jednej komórce',()=>{

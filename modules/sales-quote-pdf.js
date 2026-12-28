@@ -10,13 +10,7 @@ function parameterHeading(p,lang){
  if(['szerokosc','width'].includes(key))return (lang==='en'?'Width':'Szer.')+' [cm]';
  return label;
 }
-function useParameterRows(params,rows,lang,measure){
- if(params.length>4)return true;
- if(!params.length)return false;
- const width=258/params.length-6;
- return params.some(p=>measure(parameterHeading(p,lang),7.5,true)>width)
-  ||rows.some(r=>params.some(p=>measure(String(r.values?.[p.key]||''),8.5,false)>width));
-}
+function useParameterRows(params){return params.length>4;}
 function jpegSize(b){
  for(let i=2;i<b.length-9;){
   if(b[i++]!==255)continue;
@@ -98,7 +92,7 @@ function create(q){
   headers.forEach((h,i)=>{rect(x,y,widths[i],height,true);fitText(x,y,widths[i],height,h,i>=2&&i<headers.length-1?7.5:8,true,i===1);x+=widths[i];});y+=height;
  }
  function next(){pages.push(ops);header();tableHead();}
- const rowLayout=useParameterRows(allParams,q.rows||[],en?'en':'pl',(s,size,bold)=>fonts[bold?1:0].measure(s,size));
+ const rowLayout=useParameterRows(allParams);
  if(!rowLayout){
   setup(allParams);header();tableHead();
   (q.rows||[]).forEach((r,index)=>{

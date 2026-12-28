@@ -21,15 +21,6 @@
   if(['szerokosc','width'].includes(key))return (l==='en'?'Width':'Szer.')+' [cm]';
   return p[l]||'';
  };
- const measureContext=document.createElement('canvas').getContext('2d');
- const measure=(s,size,bold)=>{measureContext.font=(bold?'bold ':'')+size+'px Arial';return measureContext.measureText(s).width;};
- function useParameterRows(ps,l,items){
-  if(ps.length>4)return true;
-  if(!ps.length)return false;
-  const width=258/ps.length-6;
-  return ps.some(p=>measure(paperLabel(p,l),7.5,true)>width)
-   ||items.some(r=>ps.some(p=>measure(String(r.values?.[p.key]||''),8.5,false)>width));
- }
  function fitPaper(paper){
   paper.querySelectorAll('.quote-paper-fit,.quote-field-label').forEach(el=>{
    el.style.fontSize='';
@@ -52,7 +43,7 @@
    :{offer:'Oferta nr',date:'Data sporządzenia',client:'Klient',company:'Firma',address:'Adres',price:'Cena netto',currency:'Waluta',unit:'J.m.',product:'Nazwa',params:'Parametry',notes:'Uwagi',prepared:'Przygotował(a)'};
   const date=(data.date||'').split('-').reverse().join('.'),val=k=>data[k]||'';
   const head=s=>`<th><span class="quote-paper-fit">${esc(s)}</span></th>`,cell=(s,cls='')=>`<td class="${cls}"><span class="quote-paper-fit">${esc(s??'')}</span></td>`;
-  const rowLayout=useParameterRows(ps,l,itemsData);
+  const rowLayout=ps.length>4;
   const headings=[en?'No.':'Lp',labels.product,...(rowLayout?[labels.params]:ps.map(p=>paperLabel(p,l))),labels.price];
   const author={name:data.author,phone:data.authorPhone,email:data.authorEmail,number:data.number};
   const widths=rowLayout?[22,105,258,96]:[22,ps.length?105:363,...ps.map(()=>258/ps.length),96];
