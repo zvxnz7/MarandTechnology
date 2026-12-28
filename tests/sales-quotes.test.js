@@ -8,7 +8,8 @@ const {loadFont}=require('../modules/pdf-truetype');
 test('nagłówki gramatury i szerokości mają jednostki w języku oferty',()=>{
  const weight={pl:'Gramatura',en:'gsm'},width={pl:'Szerokość',en:'Width'};
  assert.equal(PDF.parameterHeading(weight,'pl'),'Gram [g/m²]');
- assert.equal(PDF.parameterHeading(weight,'en'),'Grammage [g/m²]');
+ assert.equal(PDF.parameterHeading(weight,'en'),'gsm');
+ assert.equal(PDF.parameterHeading({en:'Composition'},'en'),'Yarn');
  assert.equal(PDF.parameterHeading(width,'pl'),'Szer. [cm]');
  assert.equal(PDF.parameterHeading(width,'en'),'Width [cm]');
  assert.equal(PDF.parameterHeading({pl:'Szerokość [cm]'},'pl'),'Szerokość [cm]');
@@ -38,7 +39,8 @@ test('oferta: cztery parametry pozostają w kolumnach także przy długich nagł
  const pdf=PDF.create({number:'8/ITECO/2026',date:'2026-12-28',company:'Iteco',language:'en',params,
   rows:[{product:'PTS III',values:{p0:value},price:'0,94',currency:'EUR',unit:'mb'}]}).toString('latin1');
  const regular=loadFont(false),bold=loadFont(true);
- assert.ok(pdf.includes('<'+bold.encode('Grammage [g/m²]')+'> Tj'));
+ assert.ok(pdf.includes('<'+bold.encode('gsm')+'> Tj'));
+ assert.ok(pdf.includes('<'+bold.encode('Yarn')+'> Tj'));
  assert.ok(pdf.includes('<'+regular.encode(value)+'> Tj'));
 });
 
@@ -48,6 +50,15 @@ test('oferta: cena, waluta i jednostka są w jednej komórce',()=>{
  const regular=loadFont(false),bold=loadFont(true);
  assert.ok(pdf.includes('<'+bold.encode('21,38')+'> Tj'));
  assert.ok(pdf.includes('<'+regular.encode(' EUR/mb')+'> Tj'));
+});
+
+test('oferta: warunki zamówienia są drukowane małą czcionką pod informacjami',()=>{
+ assert.equal(PDF.orderTerms('pl'),'Zamówienie produktu oznacza akceptację warunków oferty oraz Regulaminu zamówień.');
+ const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-28',company:'Test',notes:'Uwagi klienta',
+  rows:[{product:'A',price:'1',currency:'EUR',unit:'mb'}]}).toString('latin1');
+ const regular=loadFont(false);
+ assert.ok(pdf.includes('<'+regular.encode(PDF.orderTerms('pl'))+'> Tj'));
+ assert.match(PDF.orderTerms('en'),/acceptance of the terms/);
 });
 
 test('oferta: osadzone czcionki Unicode i stopka generowania',()=>{

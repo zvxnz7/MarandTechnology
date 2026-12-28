@@ -3,10 +3,16 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {loadFont}=require('./pdf-truetype');
 let fontPair;
+function orderTerms(lang){
+ return lang==='en'
+  ?'Placing an order for the product constitutes acceptance of the terms of the offer and the Order Terms and Conditions.'
+  :'Zamówienie produktu oznacza akceptację warunków oferty oraz Regulaminu zamówień.';
+}
 function parameterHeading(p,lang){
  const label=String(p[lang]??p.label??'').trim();
  const key=label.toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
- if(['gramatura','grammage','gsm'].includes(key))return (lang==='en'?'Grammage':'Gram')+' [g/m²]';
+ if(lang==='en'&&key==='composition')return 'Yarn';
+ if(['gramatura','grammage','gsm'].includes(key))return lang==='en'?'gsm':'Gram [g/m²]';
  if(['szerokosc','width'].includes(key))return (lang==='en'?'Width':'Szer.')+' [cm]';
  return label;
 }
@@ -41,18 +47,26 @@ function create(q){
   }return out;
  };
  const date=String(q.date||'').split('-').reverse().join('.');
+ const parties=[
+  [57,l.sender,['MARAND',l.address+': 93-478 Łódź, ul. Burtowa 10',l.phone+': +48426800200',l.email+': biuro@marand.pl',l.tax+': 729-000-65-39']],
+  [305,l.customer,[q.contact||'',l.company+': '+q.company,l.address+': '+(q.address||''),l.phone+': '+(q.phone||''),l.email+': '+(q.email||'')]]
+ ];
+ let partySize=8.5,partyLines;
+ do{
+  partyLines=parties.map(([, ,lines])=>lines.filter(Boolean).flatMap(line=>wrap(line,219,partySize)));
+  if(Math.max(...partyLines.map(lines=>lines.length))<=10||partySize<=4)break;
+  partySize-=0.25;
+ }while(true);
+ const partyLeading=partySize+2,partyHeight=Math.max(54,Math.max(...partyLines.map(lines=>lines.length))*partyLeading+8);
  const header=()=>{
-  ops='0.5 w 0 G 0 g\n';image(57,45,245,245*ih/iw);
+  ops='0.5 w 0 G 0 g\n';image(57,18,245,245*ih/iw);
   const dateLabel=l.date+': '+date;
-  rect(57,119,481,22,true);txt(62,123,l.offer+':  '+q.number,12,true);txt(533-fonts[0].measure(dateLabel,8),125,dateLabel,8);
-  for(const [x,title,lines] of [
-   [57,l.sender,['MARAND',l.address+': 93-478 Łódź, ul. Burtowa 10',l.phone+': +48426800200',l.email+': biuro@marand.pl',l.tax+': 729-000-65-39']],
-   [305,l.customer,[q.contact||'',l.company+': '+q.company,l.address+': '+(q.address||''),l.phone+': '+(q.phone||''),l.email+': '+(q.email||'')]]
-  ]){
-   rect(x,154,233,18,true);txt(x+7,157,title,10,true);rect(x,172,233,84);
-   let yy=176;for(const line of lines){for(const part of wrap(line,219,8.5)){if(yy<248)txt(x+6,yy,part,8.5);yy+=13;}}
-  }
-  y=268;
+  rect(57,89,481,22,true);txt(62,93,l.offer+':  '+q.number,12,true);txt(533-fonts[0].measure(dateLabel,8),95,dateLabel,8);
+  parties.forEach(([x,title],i)=>{
+   rect(x,118,233,16,true);txt(x+7,120,title,10,true);rect(x,134,233,partyHeight);
+   partyLines[i].forEach((line,j)=>txt(x+6,138+j*partyLeading,line,partySize));
+  });
+  y=134+partyHeight+8;
  };
  const allParams=q.params||[];
  let params=[],headers=[],widths=[];
@@ -89,7 +103,7 @@ function create(q){
  }
  function tableHead(){
   const height=22;let x=57;
-  headers.forEach((h,i)=>{rect(x,y,widths[i],height,true);fitText(x,y,widths[i],height,h,i>=2&&i<headers.length-1?7.5:8,true,i===1);x+=widths[i];});y+=height;
+  headers.forEach((h,i)=>{rect(x,y,widths[i],height,true);fitText(x,y,widths[i],height,h,i>=2&&i<headers.length-1?7:8,true,i===1);x+=widths[i];});y+=height;
  }
  function next(){pages.push(ops);header();tableHead();}
  const rowLayout=useParameterRows(allParams);
@@ -104,7 +118,7 @@ function create(q){
   while(remaining>0){
    if(y>765)next();
    const take=Math.min(remaining,Math.max(1,Math.floor((785-y-6)/11))),h=take*11+6;let x=57;
-   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);if(i===priceColumn)priceText(x,y,widths[i],h,prices.slice(offset,offset+take));else if(i>=2){if(offset===0)fitText(x,y,widths[i],h,lines[0],8.5,false);}else cellText(x,y,widths[i],h,lines.slice(offset,offset+take),8.5,false,i===1);x+=widths[i];});
+   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);if(i===priceColumn)priceText(x,y,widths[i],h,prices.slice(offset,offset+take));else if(i>=2){if(offset===0)fitText(x,y,widths[i],h,lines[0],8,false);}else cellText(x,y,widths[i],h,lines.slice(offset,offset+take),8.5,false,i===1);x+=widths[i];});
    y+=h;offset+=take;remaining-=take;if(remaining)next();
   }
   });
@@ -135,8 +149,8 @@ function create(q){
     remaining.slice(0,take).forEach((b,j)=>{
      const extra=j===take-1?height-remaining.slice(0,take).reduce((n,b)=>n+b.height,0):0;
      const h=b.height+extra;
-     rect(xs[2],by,100,h,true);fitText(xs[2],by,100,h,b.label,7.5,true,true);
-     rect(xs[2]+100,by,158,h);fitText(xs[2]+100,by,158,h,b.value,8.5,false,true);
+     rect(xs[2],by,100,h,true);fitText(xs[2],by,100,h,b.label,7,true,true);
+     rect(xs[2]+100,by,158,h);fitText(xs[2]+100,by,158,h,b.value,8,false,true);
      by+=h;
     });
     y+=height;offset+=take;if(offset<bands.length)next();
@@ -145,7 +159,10 @@ function create(q){
  }
  if(y>660){pages.push(ops);header();}
  y+=18;txt(57,y,l.notes+':',10,true);y+=17;
- for(const line of wrap(q.notes||'',475,9)){if(y>780){pages.push(ops);header();}txt(57,y,line,9);y+=12;}
+ for(const line of q.notes?wrap(q.notes,475,9):[]){if(y>780){pages.push(ops);header();}txt(57,y,line,9);y+=12;}
+ const terms=wrap(orderTerms(en?'en':'pl'),475,7.5);
+ if(y+terms.length*10+6>785){pages.push(ops);header();}
+ y+=4;for(const line of terms){txt(57,y,line,7.5);y+=10;}
  y+=24;if(y>730){pages.push(ops);header();y+=20;}
  txt(345,y,l.prepared+':',9);txt(345,y+15,q.author||'',10,true);txt(345,y+30,q.authorPhone||'',9);txt(345,y+43,q.authorEmail||'',9);
  pages.push(ops);
@@ -171,4 +188,4 @@ function create(q){
  const xref='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n';
  return Buffer.concat([...chunks,Buffer.from(xref)]);
 }
-module.exports={create,parameterHeading,useParameterRows};
+module.exports={create,parameterHeading,useParameterRows,orderTerms};

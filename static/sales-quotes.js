@@ -5,19 +5,21 @@
  const initial=JSON.parse(document.querySelector('[data-quote-initial]').value),clients=JSON.parse(document.querySelector('[data-quote-clients]').value);
  const previewAuthor=JSON.parse(document.querySelector('[data-quote-preview-author]').value),previewPaper=dialog.querySelector('[data-quote-preview]');
  const catalog= document.querySelector('[data-catalog-dialog]'),search=catalog.querySelector('[data-quote-client-search]'),results=catalog.querySelector('[data-client-results]'),clientNumber=dialog.querySelector('[data-quote-client-number]');
- const defaults=[['Surowiec','Composition'],['Gramatura','gsm'],['Szerokość','Width'],['Kolor','Colour']];
+ const defaults=[['Surowiec','Yarn'],['Gramatura','gsm'],['Szerokość','Width'],['Kolor','Colour']];
  const fields=['company','contact','address','phone','email'];
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const norm=v=>String(v||'').trim().toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
  const paramLabel=(p,l)=>{
   const label=p[l]||'',key=norm(label);
-  if(['gramatura','grammage','gsm'].includes(key))return (l==='en'?'Grammage':'Gramatura')+' [g/m²]';
+  if(l==='en'&&key==='composition')return 'Yarn';
+  if(['gramatura','grammage','gsm'].includes(key))return l==='en'?'gsm':'Gramatura [g/m²]';
   if(['szerokosc','width'].includes(key))return (l==='en'?'Width':'Szerokość')+' [cm]';
   return label;
  };
  const paperLabel=(p,l)=>{
   const key=norm(p[l]||'');
-  if(['gramatura','grammage','gsm'].includes(key))return (l==='en'?'Grammage':'Gram')+' [g/m²]';
+  if(l==='en'&&key==='composition')return 'Yarn';
+  if(['gramatura','grammage','gsm'].includes(key))return l==='en'?'gsm':'Gram [g/m²]';
   if(['szerokosc','width'].includes(key))return (l==='en'?'Width':'Szer.')+' [cm]';
   return p[l]||'';
  };
@@ -42,6 +44,8 @@
    ?{offer:'Offer No.',date:'Date',client:'Client',company:'Company',address:'Address',price:'Net price',currency:'Currency',unit:'Unit',product:'Product',params:'Parameters',notes:'Additional information',prepared:'Prepared by'}
    :{offer:'Oferta nr',date:'Data sporządzenia',client:'Klient',company:'Firma',address:'Adres',price:'Cena netto',currency:'Waluta',unit:'J.m.',product:'Nazwa',params:'Parametry',notes:'Uwagi',prepared:'Przygotował(a)'};
   const date=(data.date||'').split('-').reverse().join('.'),val=k=>data[k]||'';
+  const terms=en?'Placing an order for the product constitutes acceptance of the terms of the offer and the Order Terms and Conditions.'
+   :'Zamówienie produktu oznacza akceptację warunków oferty oraz Regulaminu zamówień.';
   const head=s=>`<th><span class="quote-paper-fit">${esc(s)}</span></th>`,cell=(s,cls='')=>`<td class="${cls}"><span class="quote-paper-fit">${esc(s??'')}</span></td>`;
   const rowLayout=ps.length>4;
   const headings=[en?'No.':'Lp',labels.product,...(rowLayout?[labels.params]:ps.map(p=>paperLabel(p,l))),labels.price];
@@ -57,13 +61,13 @@
    const suffix=[r.currency,r.unit].filter(Boolean).join('/');
    return '<tr>'+cell(i+1)+`<td class="quote-paper-product">${esc(r.product||'—')}</td>`+middle+`<td class="quote-paper-price"><span class="quote-paper-fit"><b>${esc(r.price||'—')}</b> ${esc(suffix)}</span></td>`+'</tr>';
   }).join('');
-  const party=(title,lines)=>`<div class="quote-paper-party"><strong>${esc(title)}</strong><div>${lines.map(v=>`<div>${esc(v)}</div>`).join('')}</div></div>`;
+  const party=(title,lines)=>`<div class="quote-paper-party"><strong>${esc(title)}</strong><div>${lines.filter(Boolean).map(v=>`<div>${esc(v)}</div>`).join('')}</div></div>`;
   const number=author.number||(en?'Assigned on save':'Numer po zapisie');
   paper.innerHTML=`<img class="quote-paper-logo" src="/static/technical-sheet-logo.jpeg" alt="MARAND"><div class="quote-paper-bandhead"><b>${esc(labels.offer)}: ${esc(number)}</b><span>${esc(date)}</span></div>
    <div class="quote-paper-parties">${party('Marand',['MARAND',(en?'Address':'Adres')+': 93-478 Łódź, ul. Burtowa 10','Tel.: +48426800200','E-mail: biuro@marand.pl',(en?'Tax number':'NIP')+': 729-000-65-39'])}
    ${party(labels.client,[val('contact'),labels.company+': '+val('company'),labels.address+': '+val('address'),'Tel.: '+val('phone'),'E-mail: '+val('email')])}</div>
    <table class="quote-paper-table">${columns}<thead><tr>${head(headings[0])}<th class="quote-paper-product"><span class="quote-paper-fit">${esc(headings[1])}</span></th>${headings.slice(2).map(head).join('')}</tr></thead><tbody>${items}</tbody></table>
-   <div class="quote-paper-notes"><b>${esc(labels.notes)}:</b><div>${esc(data.notes)}</div></div>
+   <div class="quote-paper-notes"><b>${esc(labels.notes)}:</b><div>${esc(data.notes)}</div><p class="quote-paper-terms">${esc(terms)}</p></div>
    <div class="quote-paper-author">${esc(labels.prepared)}:<br><b>${esc(author.name)}</b><br>${esc(author.phone)}<br>${esc(author.email)}</div>`;
   requestAnimationFrame(()=>fitPaper(paper));
  }
