@@ -6,6 +6,9 @@ const {randomUUID}=require('node:crypto');
 const Y=require('../modules/yarn-warehouse');
 const Q=require('../modules/sales-quotes');
 const Orders=require('../modules/yarn-order-support');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
 function post(db,module,path,form){
  return module.handle({db,p:path,req:{method:'POST',session:{csrf:'x'},user:{id:1,role:'admin',name:'Test'}},
   res:{},form,redirect(){},send(){},transaction(fn){db.exec('BEGIN');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}},
@@ -36,13 +39,14 @@ test('częściowo przyjętego zamówienia nie można anulować',()=>{
  }finally{db.close();}
 });
 test('oferty odrzucają nadmiar pozycji i zapis starszej wersji',()=>{
- const db=new DatabaseSync(':memory:');try{
+ const db=new DatabaseSync(':memory:'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-quotes-'));try{
   Q.init(db);
+  db.prepare("INSERT INTO sales_quote_settings VALUES('pdf-folder',?)").run(dir);
   const quote={company:'Alpha',date:'2026-01-01',rows:[{product:'A',price:'10'}]};
   assert.throws(()=>Q.validate(JSON.stringify({...quote,rows:Array(101).fill(quote.rows[0])})),/100/);
   assert.throws(()=>Q.validate(JSON.stringify({...quote,rows:[{price:'10'},...quote.rows]})),/nazwę/);
   post(db,Q,'/sales/quotes',{payload:JSON.stringify(quote)});
   assert.throws(()=>post(db,Q,'/sales/quotes',{id:1,version:'stara',payload:JSON.stringify(quote)}),/zmieniona/);
   assert.equal(db.prepare('SELECT count(*) n FROM sales_quotes').get().n,1);
- }finally{db.close();}
+ }finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}
 });

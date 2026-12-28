@@ -53,7 +53,7 @@ function required(path){
   if(/^\/magazyn-przedzy\/(nok|nok-count|resolve-nok|delete-nok)$/.test(path))return ['yarn_warehouse','yarn_nok'];
   if(/^\/magazyn-przedzy(\/|$)/.test(path))return ['yarn_warehouse'];
   if(/^\/finishing(\/|$)/.test(path))return ['finishing'];
-  if(/^\/sales\/quotes(\/|$)/.test(path))return ['sample_shipments'];
+  if(/^\/sales\/(quotes|clients)(\/|$)/.test(path))return ['sample_shipments'];
   if(/^\/sample-shipments(\/|$)/.test(path))return ['sample_shipments'];
   if(/^\/ai(\/|$)/.test(path))return ['ai'];
   if(/^\/(settings\/libraries|archive)(\/|$)/.test(path))return ['settings'];

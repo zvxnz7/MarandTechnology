@@ -42,7 +42,7 @@ function create(q){
  if(!groups.length)groups.push([]);
  let params=[],headers=[],widths=[];
  function setup(group){
-  params=group;headers=[en?'No.':'Lp',l.product,...params.map(p=>p.label),l.price,l.currency,l.unit];
+  params=group;headers=[en?'No.':'Lp',l.product,...params.map(p=>p[en?'en':'pl']??p.label),l.price,l.currency,l.unit];
   widths=[22,105,...params.map(()=>224/Math.max(1,params.length)),47,40,43];
   widths[1]+=481-widths.reduce((a,b)=>a+b,0);
  }

@@ -1,6 +1,8 @@
 'use strict';
 const V=require('../views');
 const PDF=require('./sales-quote-pdf');
+const Clients=require('./sales-clients');
+const Storage=require('./sales-quote-storage');
 const {initials}=require('./attribution');
 const {createHash}=require('node:crypto');
 const version=r=>createHash('sha256').update(JSON.stringify([r.number,r.company,r.date,r.data,r.updated_at])).digest('hex');
@@ -10,7 +12,9 @@ function init(db){
  db.exec(`CREATE TABLE IF NOT EXISTS sales_quotes(
   id INTEGER PRIMARY KEY,year INTEGER NOT NULL,sequence INTEGER NOT NULL,number TEXT NOT NULL UNIQUE,
   company TEXT NOT NULL,date TEXT NOT NULL,data TEXT NOT NULL,created_by INTEGER,updated_at TEXT NOT NULL,
-  UNIQUE(year,sequence));`);
+  UNIQUE(year,sequence));
+ CREATE TABLE IF NOT EXISTS sales_quote_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);
+ Clients.init(db);
 }
 const clean=(v,n=250)=>String(v??'').trim().slice(0,n);
 function validate(raw){
@@ -25,72 +29,111 @@ function validate(raw){
  for(const [key,value] of Object.entries(input))if(typeof value==='string'&&value.length>(key==='notes'?5000:250))invalid('Pole '+key+' przekracza dozwoloną długość.');
  const q={};for(const k of ['company','contact','address','phone','email','date','author','authorPhone','authorEmail','notes'])q[k]=clean(input[k],k==='notes'?5000:250);
  q.language=input.language==='en'?'en':'pl';
- q.company=q.company.replace(/\//g,'-');
- q.params=(Array.isArray(input.params)?input.params:[]).slice(0,30).map((p,i)=>({key:'p'+i,label:clean(p.label,45),pl:clean(p.pl||p.label,45),en:clean(p.en||p.label,45)})).filter(p=>p.label);
+ const lang=q.language;
+ q.params=(Array.isArray(input.params)?input.params:[]).slice(0,30).map((p,i)=>({key:'p'+i,label:clean(p[lang]??p.label,45),pl:clean(p.pl??(lang==='pl'?p.label:''),45),en:clean(p.en??(lang==='en'?p.label:''),45)}));
+ if(q.params.some(p=>!p.label))invalid('Uzupełnij nazwy parametrów w wybranym języku.');
  const keys=q.params.map(p=>p.key);
  q.rows=(Array.isArray(input.rows)?input.rows:[]).slice(0,100).map(r=>({product:clean(r.product,300),price:clean(r.price,40),currency:['EUR','PLN','USD','GBP'].includes(r.currency)?r.currency:'EUR',unit:clean(r.unit,30),values:Object.fromEntries(keys.map(k=>[k,clean(r.values?.[k],120)]))})).filter(r=>r.product);
  if(!q.company||!/^\d{4}-\d{2}-\d{2}$/.test(q.date)||!Number.isFinite(Date.parse(q.date))||new Date(q.date).toISOString().slice(0,10)!==q.date||!q.rows.length)throw Object.assign(Error('Podaj firmę, datę i przynajmniej jeden artykuł.'),{status:400});
  return q;
 }
+const icons={pdf:'<path d="M6 3h8l5 5v13H6zM14 3v6h5M9 15h7m-7 3h5"/>',
+ edit:'<path d="M4 20l4-1 12-12-3-3L5 16zM14 7l3 3"/>',
+ view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'};
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
+const iconLink=(kind,label,href,extra='')=>`<a class="quote-icon" href="${href}" title="${label}" aria-label="${label}" ${extra}>${icon(kind)}</a>`;
+const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('pl-PL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]);
 function page(ctx){
  const {db,req,res,send,url}=ctx;
- const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY date DESC,id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,number:r.number,version:version(r)}));
+ const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,clientId:r.client_id,number:r.number,version:version(r)}));
  const edit=rows.find(r=>r.id===Number(url.searchParams.get('edit')));
- const clientMap=new Map();
- for(const r of rows){
-  const key=r.company.toLocaleLowerCase('pl').trim();
-  if(!clientMap.has(key))clientMap.set(key,{company:r.company});
-  const client=clientMap.get(key);
-  for(const field of ['contact','address','phone','email'])if(!client[field]&&r[field])client[field]=r[field];
- }
- const clients=[...clientMap.values()];
+ const clients=db.prepare('SELECT * FROM sales_clients ORDER BY name').all().map(c=>({...c,company:c.name,clientNumber:Clients.number(c.id)}));
+ const years=[...new Set(rows.map(r=>r.date?.slice(0,4)).filter(Boolean))].sort().reverse();
+ const select=(label,key,options)=>`<label>${label}<select data-quote-filter="${key}"><option value="">Wszystkie</option>${options.map(([v,l])=>`<option value="${e(v)}">${e(l)}</option>`).join('')}</select></label>`;
+ const csrf=`<input type="hidden" name="csrf" value="${e(req.session.csrf)}">`;
  const initial=edit||{language:'pl',date:ctx.todayWarsaw(),author:req.user.name,params:[],rows:[]};
  const body=`<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Oferty cenowe</h1></div>
  <button class="primary" type="button" data-quote-new>+ Dodaj ofertę</button></div>
- <section class="panel padded"><label>Szukaj oferty<input type="search" data-quote-search autocomplete="off" placeholder="Numer, firma, artykuł"></label></section>
- <div class="panel scroll"><table class="listing compact"><thead><tr><th>Numer</th><th>Data</th><th>Firma</th><th>Język</th><th>Artykuły</th><th>Akcje</th></tr></thead><tbody>
- ${rows.map(r=>`<tr data-quote-row data-search="${e([r.number,r.company,...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td><a class="button" href="/sales/quotes/pdf/${r.id}" target="_blank" rel="noopener">PDF</a> <a class="button" href="/sales/quotes?edit=${r.id}">Edytuj</a></td></tr>`).join('')||'<tr><td colspan="6">Brak ofert cenowych.</td></tr>'}
+ <section class="panel padded quote-filters"><label>Szukaj oferty<input type="search" data-quote-search autocomplete="off" placeholder="Numer, klient, artykuł (min. 2 znaki)"></label>${select('Rok','year',years.map(y=>[y,y]))}${select('Miesiąc','month',months)}</section>
+ <div class="panel scroll"><table class="listing compact"><thead><tr><th>Numer oferty</th><th>Data</th><th>Nr klienta</th><th>Firma</th><th>Język</th><th>Artykuły</th><th>Akcje</th></tr></thead><tbody>
+ ${rows.map(r=>`<tr data-quote-row data-year="${e(r.date.slice(0,4))}" data-month="${e(r.date.slice(5,7))}" data-search="${e([r.number,r.company,r.clientId?Clients.number(r.clientId):'',...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${r.clientId?Clients.number(r.clientId):'—'}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td><div class="quote-actions">${iconLink('view','Otwórz PDF','/sales/quotes/pdf/'+r.id,'target="_blank" rel="noopener"')}<form method="post" action="/sales/quotes/save-pdf">${csrf}<input type="hidden" name="id" value="${r.id}"><button class="quote-icon" title="Zapisz PDF na serwerze" aria-label="Zapisz PDF na serwerze">${icon('pdf')}</button></form>${iconLink('edit','Edytuj ofertę','/sales/quotes?edit='+r.id)}</div></td></tr>`).join('')||'<tr><td colspan="7">Brak ofert cenowych.</td></tr>'}
  </tbody></table></div>
- <dialog class="form-dialog quote-dialog" data-quote-dialog><div class="dialog-head"><h2>${edit?'Edytuj ofertę':'Nowa oferta cenowa'}</h2><button type="button" data-quote-close aria-label="Zamknij">×</button></div>
+ ${req.user.role==='admin'?`<details class="panel padded"><summary>Folder do zapisywania ofert PDF</summary><p>PDF zapisuje się w podfolderach według roku. Konto usługi musi mieć dostęp do folderu.</p><form method="post" action="/sales/quotes/folder">${csrf}<label>Folder na serwerze<input name="folder" required value="${e(Storage.folder(db))}"></label><button class="primary">Sprawdź i zapisz</button></form></details>`:''}
+ <dialog class="form-dialog quote-dialog" data-quote-dialog data-draggable-dialog aria-labelledby="quote-dialog-title"><div class="dialog-head" data-dialog-drag-handle><div><strong id="quote-dialog-title">${edit?'Edytuj ofertę':'Nowa oferta cenowa'}</strong><small>Sprzedaż · Oferty cenowe</small></div><button type="button" class="dialog-close" data-quote-close aria-label="Zamknij">×</button></div>
  <form method="post" action="/sales/quotes" data-quote-form>
+ <div class="dialog-body quote-body">
  <input type="hidden" name="csrf" value="${e(req.session.csrf)}"><input type="hidden" name="id" value="${edit?.id||''}"><input type="hidden" name="version" value="${edit?.version||''}"><textarea name="payload" hidden></textarea>
  <textarea hidden data-quote-initial>${e(JSON.stringify(initial))}</textarea><textarea hidden data-quote-clients>${e(JSON.stringify(clients))}</textarea>
  <div class="quote-fields">
  <label>Język<select name="language"><option value="pl">Polski</option><option value="en">English</option></select></label>
  <label>Data<input name="date" type="date" required></label>
- <label class="quote-client-field">Firma klienta<input name="company" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="quote-client-options"><span id="quote-client-options" class="quote-client-options" role="listbox" hidden></span></label>
+ <div class="quote-client-select"><label>Klient z listy<select data-quote-client-select><option value="">Wpisz ręcznie</option></select></label><button type="button" data-add-client>+ Dodaj klienta</button></div>
+ <input type="hidden" name="clientId"><label>Firma klienta<input name="company" required autocomplete="off"><small data-quote-client-number></small></label>
  <label>Kontakt<input name="contact"></label><label>Adres<input name="address"></label><label>Telefon<input name="phone"></label><label>E-mail<input name="email"></label>
  <label>Przygotował(a)<input name="author"></label><label>Telefon autora<input name="authorPhone"></label><label>E-mail autora<input name="authorEmail"></label>
  </div>
  <h3>Parametry tabeli</h3><div data-quote-params></div><button type="button" data-add-param>+ Parametr</button>
  <h3>Pozycje oferty</h3><div class="scroll"><table class="listing compact"><thead data-quote-head></thead><tbody data-quote-items></tbody></table></div>
  <button type="button" data-add-row>+ Artykuł</button>
- <label>Uwagi<textarea name="notes" rows="3"></textarea></label>
+ <label>Uwagi<textarea name="notes" rows="3"></textarea></label></div>
  <div class="actions"><button class="primary" type="submit">Zapisz ofertę</button><button type="button" data-quote-close>Anuluj</button></div>
  </form></dialog>
- <style>[data-quote-row][hidden]{display:none!important}.quote-dialog{width:min(1100px,96vw);max-width:96vw;max-height:92vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:10px}.quote-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.quote-param{display:flex;gap:8px;align-items:center;margin-bottom:8px}.quote-dialog td input,.quote-dialog td select{min-width:85px}.quote-dialog .dialog-head{display:flex;justify-content:space-between;align-items:center}.quote-dialog h3{margin-top:22px}</style>
- <style>.quote-client-field{position:relative}.quote-client-options:not([hidden]){display:block;position:absolute;top:100%;left:0;right:0;z-index:5;max-height:230px;overflow:auto;background:white;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 16px #0002}.quote-client-options button{display:block;width:100%;text-align:left;border:0;border-radius:0;font-size:13px;font-weight:500}.quote-client-options button[aria-selected="true"]{background:#e8eff5}.quote-client-options small{display:block;color:var(--muted)}</style>
+ <dialog class="form-dialog quote-client-dialog" data-client-dialog aria-labelledby="client-dialog-title"><div class="dialog-head"><strong id="client-dialog-title">Dodaj klienta</strong><button type="button" class="dialog-close" data-client-close aria-label="Zamknij">×</button></div>
+ <form data-client-form><div class="dialog-body quote-fields"><label>Nazwa firmy<input name="company" required maxlength="250"></label><label>Kontakt<input name="contact" maxlength="250"></label><label>Adres<input name="address" maxlength="250"></label><label>Telefon<input name="phone" maxlength="250"></label><label>E-mail<input name="email" maxlength="250"></label><p data-client-error role="alert" hidden></p></div><div class="actions"><button type="button" data-client-close>Anuluj</button><button type="submit" class="primary">Dodaj klienta</button></div></form></dialog>
+ <style>[data-quote-row][hidden]{display:none!important}.quote-dialog[open]{position:fixed;inset:12px 16px auto;margin:0 auto;display:flex;flex-direction:column;width:min(980px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 24px);padding:0;overflow:hidden}.quote-dialog .dialog-head{gap:14px;cursor:move;user-select:none;touch-action:none;flex:none}.quote-dialog .dialog-head>div{display:grid;gap:2px;flex:1}.quote-dialog .dialog-head small{color:var(--muted);font-size:12px;font-weight:400}.quote-dialog form[data-quote-form]{display:flex;flex-direction:column;min-height:0;margin:0;padding:0;border:0;background:#fff;gap:0}.quote-dialog .quote-body{flex:1;min-height:0;max-height:none;overflow:auto;padding:18px 22px}.quote-dialog .actions{flex:none;padding:12px 22px;margin:0;border-top:1px solid var(--line);background:#fafbfc;justify-content:flex-end}.quote-fields,.quote-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}.quote-param,.quote-actions{display:flex;gap:8px;align-items:center}.quote-param{margin-bottom:8px}.quote-param input{flex:1}.quote-actions form{margin:0}.quote-icon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:5px;border:1px solid #d2dbe3;border-radius:5px;background:#fff;color:#405363;cursor:pointer;flex:none}.quote-icon svg{width:17px;height:17px}.quote-icon:hover,.quote-icon:focus-visible{background:#e8eef3;color:#20394d}.quote-dialog td input,.quote-dialog td select{min-width:85px}.quote-dialog h3{margin:18px 0 10px}.quote-dialog .quote-fields,.quote-dialog .quote-param{min-width:0}.quote-dialog .quote-body>label{margin-top:14px}</style>
+ <style>.quote-client-select{display:flex;align-items:end;gap:6px}.quote-client-select label{flex:1;min-width:0}.quote-client-select button{white-space:nowrap}.quote-client-dialog{width:min(580px,calc(100vw - 32px))}.quote-client-dialog .actions{padding:12px 22px;justify-content:flex-end;border-top:1px solid var(--line)}.quote-client-dialog [role=alert]{color:#a12727;grid-column:1/-1;margin:0}</style>
  <script defer src="/static/sales-quotes.js"></script>`;
  send(req,res,200,V.layout({title:'Oferty cenowe',user:req.user,csrf:req.session.csrf,flashes:ctx.getFlashes(req),body}));
 }
 function handle(ctx){
  const {p,req,res,db,form,send,redirect,transaction,fail}=ctx;
+ if(p==='/sales/clients'&&req.method==='GET'){clientsPage(ctx);return true;}
+ if(p==='/sales/clients'&&req.method==='POST'){
+  const data=clientData(form);
+  transaction(()=>form.id?Clients.update(db,Number(form.id),data):Clients.register(db,data));
+  redirect(req,res,'/sales/clients','Zapisano klienta.');return true;
+ }
  if(p==='/sales/quotes'&&req.method==='GET'){page(ctx);return true;}
+ if(p==='/sales/quotes/clients'&&req.method==='POST'){
+  try{
+   const data=clientData(form);
+   const client=transaction(()=>Clients.register(db,data));
+   send(req,res,200,JSON.stringify({...client,company:client.name,clientNumber:Clients.number(client.id)}),'application/json; charset=utf-8');
+  }catch(error){send(req,res,error.status||500,JSON.stringify({error:error.status?error.message:'Nie udało się dodać klienta.'}),'application/json; charset=utf-8');}
+  return true;
+ }
+ if(p==='/sales/quotes/folder'&&req.method==='POST'){
+  if(req.user.role!=='admin')fail(403,'Zmiana folderu jest dostępna tylko dla administratora.');
+  Storage.configure(db,form.folder);
+  redirect(req,res,'/sales/quotes','Zapisano folder ofert PDF.');return true;
+ }
  if(p==='/sales/quotes'&&req.method==='POST'){
-  const q=validate(form.payload);const id=Number(form.id||0);
+  const q=validate(form.payload);const raw=JSON.parse(form.payload),id=Number(form.id||0),clientId=Number(raw.clientId||0);
+  if(clientId){
+   const client=db.prepare('SELECT * FROM sales_clients WHERE id=?').get(clientId);
+   const old=id?db.prepare('SELECT company,client_id FROM sales_quotes WHERE id=?').get(id):null;
+   if(!client||(Clients.key(client.name)!==Clients.key(q.company)&&!(old?.client_id===clientId&&old.company===q.company)))invalid('Wybierz klienta ponownie z listy lub wpisz firmę ręcznie.');
+  }
   const saved=transaction(()=>{
    if(id){
     const old=db.prepare('SELECT * FROM sales_quotes WHERE id=?').get(id);if(!old)fail(404,'Nie znaleziono oferty.');
     if(form.version!==version(old))fail(409,'Oferta została zmieniona przez innego użytkownika. Zachowaj swoje zmiany i otwórz aktualną ofertę.');
     if(q.company!==old.company||q.date.slice(0,4)!==String(old.year))fail(400,'Firma i rok są częścią numeru oferty. Dla innej firmy lub roku utwórz nową ofertę.');
-    db.prepare('UPDATE sales_quotes SET company=?,date=?,data=?,updated_at=? WHERE id=?').run(q.company,q.date,JSON.stringify(q),new Date().toISOString(),id);
+    db.prepare('UPDATE sales_quotes SET company=?,date=?,data=?,updated_at=?,client_id=? WHERE id=?').run(q.company,q.date,JSON.stringify(q),new Date().toISOString(),clientId||null,id);
     return id;
    }
    const year=Number(q.date.slice(0,4)),seq=Number(db.prepare('SELECT coalesce(max(sequence),0)+1 n FROM sales_quotes WHERE year=?').get(year).n);
-   const number=seq+'/'+q.company.toUpperCase()+'/'+year;
-   return Number(db.prepare('INSERT INTO sales_quotes(year,sequence,number,company,date,data,created_by,updated_at) VALUES(?,?,?,?,?,?,?,?)').run(year,seq,number,q.company,q.date,JSON.stringify(q),req.user.id,new Date().toISOString()).lastInsertRowid);
+   const number=seq+'/'+q.company.toUpperCase().replace(/\//g,'-')+'/'+year;
+   return Number(db.prepare('INSERT INTO sales_quotes(year,sequence,number,company,date,data,created_by,updated_at,client_id) VALUES(?,?,?,?,?,?,?,?,?)').run(year,seq,number,q.company,q.date,JSON.stringify(q),req.user.id,new Date().toISOString(),clientId||null).lastInsertRowid);
   });
-  return redirect(req,res,'/sales/quotes','Zapisano ofertę.'),true;
+  try{writePdf(db,saved,req.user);redirect(req,res,'/sales/quotes','Zapisano ofertę i PDF na serwerze.');}
+  catch(error){redirect(req,res,'/sales/quotes','Oferta została zapisana. '+error.message,'warning');}
+  return true;
+ }
+ if(p==='/sales/quotes/save-pdf'&&req.method==='POST'){
+  try{writePdf(db,Number(form.id),req.user);redirect(req,res,'/sales/quotes','Zapisano PDF na serwerze.');}
+  catch(error){redirect(req,res,'/sales/quotes',error.message,'warning');}
+  return true;
  }
  const pdf=p.match(/^\/sales\/quotes\/pdf\/(\d+)$/);
  if(pdf&&req.method==='GET'){
@@ -99,5 +142,29 @@ function handle(ctx){
   send(req,res,200,bytes,'application/pdf',{'Content-Disposition':'inline; filename="oferta-'+row.id+'.pdf"'});return true;
  }
  return false;
+}
+function clientData(form){
+ const data=Object.fromEntries(['company','contact','address','phone','email'].map(k=>[k,clean(form[k])]));
+ if(!data.company)invalid('Podaj nazwę klienta.');
+ if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))invalid('Podaj poprawny adres e-mail.');
+ return data;
+}
+function clientsPage(ctx){
+ const {db,req,res,send}=ctx;
+ const clients=db.prepare('SELECT c.*,count(q.id) quote_count FROM sales_clients c LEFT JOIN sales_quotes q ON q.client_id=c.id GROUP BY c.id ORDER BY c.name').all();
+ const csrf=`<input type="hidden" name="csrf" value="${e(req.session.csrf)}">`;
+ const body=`<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Klienci</h1></div><button class="primary" type="button" data-client-new>+ Dodaj klienta</button></div>
+ <section class="panel padded"><label>Szukaj klienta<input type="search" data-client-search placeholder="Numer, nazwa, kontakt (min. 2 znaki)"></label></section>
+ <div class="panel scroll"><table class="listing compact"><thead><tr><th>Nr klienta</th><th>Firma</th><th>Kontakt</th><th>Adres</th><th>Telefon</th><th>E-mail</th><th>Oferty</th><th>Akcje</th></tr></thead><tbody>
+ ${clients.map(c=>`<tr data-client-row data-search="${e([Clients.number(c.id),c.name,c.contact,c.address,c.phone,c.email].join(' '))}"><td><strong>${Clients.number(c.id)}</strong></td><td>${e(c.name)}</td><td>${e(c.contact)}</td><td>${e(c.address)}</td><td>${e(c.phone)}</td><td>${e(c.email)}</td><td>${c.quote_count}</td><td><button type="button" class="quote-icon" data-client-edit="${e(JSON.stringify(c))}" title="Edytuj klienta" aria-label="Edytuj klienta">${icon('edit')}</button></td></tr>`).join('')||'<tr><td colspan="8">Brak klientów.</td></tr>'}</tbody></table></div>
+ <dialog class="form-dialog" data-client-editor><div class="dialog-head"><strong>Dane klienta</strong><button type="button" class="dialog-close" data-close-dialog aria-label="Zamknij">×</button></div><form method="post" action="/sales/clients">${csrf}<input type="hidden" name="id"><div class="dialog-body quote-fields">${[['Nazwa firmy','company'],['Kontakt','contact'],['Adres','address'],['Telefon','phone'],['E-mail','email']].map(([l,k])=>`<label>${l}<input name="${k}" maxlength="250" ${k==='company'?'required':''} ${k==='email'?'type="email"':''}></label>`).join('')}</div><div class="actions"><button type="button" data-close-dialog>Wróć</button><button class="primary">Zapisz klienta</button></div></form></dialog>
+ <style>[data-client-row][hidden]{display:none!important}.quote-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.quote-icon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:5px;border:1px solid #d2dbe3;border-radius:5px;background:#fff;color:#405363}.quote-icon svg{width:17px;height:17px}.form-dialog .actions{padding:12px 22px;justify-content:flex-end}</style><script defer src="/static/sales-clients.js"></script>`;
+ send(req,res,200,V.layout({title:'Klienci',user:req.user,csrf:req.session.csrf,flashes:ctx.getFlashes(req),body}));
+}
+function writePdf(db,id,user){
+ const row=db.prepare('SELECT * FROM sales_quotes WHERE id=?').get(id);
+ if(!row)throw Object.assign(Error('Nie znaleziono oferty.'),{status:404});
+ const bytes=PDF.create({...JSON.parse(row.data),number:row.number,generatedBy:initials(user.name),generatedAt:new Date().toISOString()});
+ return Storage.save(row.number,bytes,Storage.folder(db));
 }
 module.exports={init,handle,validate};

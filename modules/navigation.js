@@ -43,6 +43,7 @@ const navigation = [
   { id: 'sales', label: 'SPRZEDAŻ', href: '/sample-shipments', children: [
     { id: 'sample-shipments', label: 'Wysyłka próbek', href: '/sample-shipments' },
     { id: 'sales-quotes', label: 'Oferty cenowe', href: '/sales/quotes' },
+    { id: 'sales-clients', label: 'Klienci', href: '/sales/clients' },
   ] },
   { id: 'settings', label: 'USTAWIENIA', children: [
     { id: 'users', label: 'Użytkownicy i dostęp', href: '/admin/users', roles: ['admin'] },
