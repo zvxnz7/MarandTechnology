@@ -28,7 +28,6 @@ const SalesQuotes = require('./modules/sales-quotes');
 const Access = require('./modules/access-policy');
 const Accounts = require('./modules/accounts');
 const StartAppearance = require('./modules/start-appearance');
-const AdminPasswordReset = require('./modules/admin-password-reset');
 const ArticleMerge = require('./modules/article-merge');
 
 const ROOT = __dirname;
@@ -65,7 +64,6 @@ ArticleStudies.init(db);
 SampleShipments.init(db);
 SalesQuotes.init(db);
 Access.init(db);
-AdminPasswordReset.init(db);
 StartAppearance.init(db);
 V.setNavigationDb(db);
 migrateDraftThreadCounts();
@@ -900,7 +898,6 @@ async function handle(req, res) {
     }
 
     if (fs.existsSync(path.join(DATA, 'maintenance.json'))) return send(req, res, 503, 'Trwa aktualizacja programu. Wróć za kilka minut; dane pozostają zachowane.', 'text/plain; charset=utf-8');
-    if(await AdminPasswordReset.handle({db,p,req,res,form,send,redirect}))return;
     if (p !== '/login' && (!req.user || !req.user.active)) return redirect(req, res, '/login');
     const recordAccess=p.match(/^\/records\/(\d+)(?:\/|$)/);
     const cardAccess=p.match(/^\/cards\/(\d+)(?:\/|$)/);
