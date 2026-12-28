@@ -118,3 +118,21 @@ test('lista ofert pokazuje inicjały autora i podgląd w programie',()=>{
   assert.doesNotMatch(html,/title="Otwórz PDF"/);
  }finally{db.close();}
 });
+
+test('lista ofert domyślnie pokazuje 50 najnowszych i udostępnia pozostałe do filtrowania',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Quotes.init(db);
+  const insert=db.prepare('INSERT INTO sales_quotes(year,sequence,number,company,date,data,updated_at) VALUES(?,?,?,?,?,?,?)');
+  for(let i=1;i<=105;i++){
+   const data={company:'Firma '+i,date:'2026-12-23',rows:[{product:'Artykuł '+i}],params:[]};
+   insert.run(2026,i,i+'/FIRMA/2026',data.company,data.date,JSON.stringify(data),data.date);
+  }
+  let html='';Quotes.handle({db,p:'/sales/quotes',req:{method:'GET',user:{name:'Test'},session:{csrf:'x'}},res:{},
+   url:new URL('http://localhost/sales/quotes'),todayWarsaw:()=> '2026-12-23',getFlashes:()=>[],
+   send:(req,res,status,body)=>{html=body;}});
+  assert.match(html,/data-quote-page-size><option selected>50<\/option><option>100<\/option>/);
+  assert.equal((html.match(/<tr data-quote-row hidden/g)||[]).length,55);
+  assert.equal((html.match(/<tr data-quote-row/g)||[]).length,105);
+  assert.match(html,/data-quote-pagination/);
+ }finally{db.close();}
+});

@@ -547,7 +547,7 @@ function handle(ctx){
    }),{moves:true})+'<p data-move-filter-empty hidden>Brak wydań dla wybranych filtrów.</p>'+MoveActions.dialogs(base,csrf,ownerNames);
   }
  }else if(tab==='deliveries'){
-  content=(req.user.role==='admin'?DeliveryWorkbook.render(csrf):'')+DeliveriesView.render({db,base,all,table,post,esc,fmt,Colors,StockActions});
+  content=(req.user.role==='admin'?DeliveryWorkbook.render(csrf):'')+DeliveriesView.render({db,base,all,table,post,esc,fmt,Colors,StockActions,currentYear:today().slice(0,4)});
  }else if(tab==='settings'){
   const section=url.searchParams.get('section')||'suppliers';
   content=Settings.render(db,base,csrf,['suppliers','delivery','yarns','links'].includes(section)||section==='pdf'&&req.user.role==='admin'?section:'suppliers',req.user.role==='admin',PdfStorage.root(db,storage.get(db)));

@@ -9,6 +9,31 @@
  const fields=['company','contact','address','phone','email'];
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const norm=v=>String(v||'').trim().toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+ const quoteSearch=document.querySelector('[data-quote-search]'),pageSize=document.querySelector('[data-quote-page-size]');
+ const quoteRows=[...document.querySelectorAll('[data-quote-row]')],quoteFilters=[...document.querySelectorAll('[data-quote-filter]')];
+ const pager=document.querySelector('[data-quote-pagination]'),pageSelect=pager.querySelector('[data-quote-page]');
+ const previous=pager.querySelector('[data-quote-prev]'),next=pager.querySelector('[data-quote-next]'),count=pager.querySelector('[data-quote-count]');
+ const empty=document.querySelector('[data-quote-empty]');let quotePage=1;
+ function showQuotes(reset=false,scroll=false){
+  if(reset)quotePage=1;
+  const q=norm(quoteSearch.value),filters=Object.fromEntries(quoteFilters.map(f=>[f.dataset.quoteFilter,f.value]));
+  const matches=quoteRows.filter(r=>(q.length<2||norm(r.dataset.search).includes(q))
+   &&(!filters.year||r.dataset.year===filters.year)&&(!filters.month||r.dataset.month===filters.month));
+  const size=Number(pageSize.value)||50,pages=Math.max(1,Math.ceil(matches.length/size));
+  quotePage=Math.min(Math.max(1,quotePage),pages);
+  const start=(quotePage-1)*size,visible=new Set(matches.slice(start,start+size));
+  quoteRows.forEach(r=>r.hidden=!visible.has(r));empty.hidden=matches.length>0;
+  count.textContent=matches.length?`${start+1}–${Math.min(start+size,matches.length)} z ${matches.length} ofert`:'0 ofert';
+  pageSelect.innerHTML=Array.from({length:pages},(_,i)=>`<option value="${i+1}">${i+1} / ${pages}</option>`).join('');
+  pageSelect.value=String(quotePage);previous.disabled=quotePage===1;next.disabled=quotePage===pages;
+  if(scroll)pager.previousElementSibling.scrollIntoView({block:'start'});
+ }
+ quoteSearch.addEventListener('input',()=>showQuotes(true));quoteSearch.addEventListener('search',()=>showQuotes(true));
+ quoteFilters.forEach(f=>f.addEventListener('change',()=>showQuotes(true)));pageSize.addEventListener('change',()=>showQuotes(true));
+ previous.addEventListener('click',()=>{quotePage--;showQuotes(false,true);});
+ next.addEventListener('click',()=>{quotePage++;showQuotes(false,true);});
+ pageSelect.addEventListener('change',()=>{quotePage=Number(pageSelect.value);showQuotes(false,true);});
+ showQuotes();
  const paramLabel=(p,l)=>{
   const label=p[l]||'',key=norm(label);
   if(l==='en'&&key==='composition')return 'Yarn';

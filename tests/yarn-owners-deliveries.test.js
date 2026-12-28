@@ -28,3 +28,17 @@ test('filtry dostaw rozpoznają daty ISO i polskie',()=>{
  assert.deepEqual(dateParts('24.12.2026'),['2026','12']);
  assert.deepEqual(dateParts(''),['','']);
 });
+
+test('dostawy domyślnie pokazują bieżący rok i pozwalają wybrać starsze',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Y.init(db);
+  const insert=db.prepare('INSERT INTO yw_deliveries(data) VALUES(?)');
+  for(const date of ['2026-12-24','2025-12-24'])insert.run(JSON.stringify({date,yarn:'PA',supplier:'KSO',qty:1}));
+  const html=require('../modules/yarn-deliveries-view').render({db,base:'/magazyn-przedzy',all:[],currentYear:'2026',
+   table:(head,rows)=>rows.join(''),post:()=>'',esc:v=>String(v??''),fmt:String,
+   Colors:{lotBadge:()=>''},StockActions:{editButton:()=>''}});
+  assert.match(html,/<option value="2026" selected>/);
+  assert.match(html,/data-year="2026" data-month="12">/);
+  assert.match(html,/data-year="2025" data-month="12" hidden>/);
+ }finally{db.close();}
+});
