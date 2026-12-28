@@ -19,6 +19,7 @@ const MoveWorkbook=require('./yarn-move-workbook');
 const DeliveryWorkbook=require('./yarn-delivery-workbook');
 const Owners=require('./yarn-owners');
 const DeliveriesView=require('./yarn-deliveries-view');
+const IssueReport=require('./yarn-issue-report');
 const storage=new WeakMap();
 const IssuePlans=require('./yarn-issue-plans');
 const {createHash}=require('node:crypto');
@@ -525,15 +526,23 @@ function handle(ctx){
    content=Delete.confirmation(order,base,csrf);
   }else content=Orders.render(db,orders,base,csrf,req.user);
  }else if(tab==='moves'){
+  if(url.searchParams.get('report')==='1'){
+   const report=IssueReport.build(db,url.searchParams,today());
+   if(url.searchParams.get('format')==='csv'&&!report.error){
+    send(req,res,200,Buffer.from(IssueReport.csv(report),'utf8'),'text/csv; charset=utf-8',{'Content-Disposition':'attachment; filename="wydania-przedzy-'+report.from+'-'+report.to+'.csv"'});return true;
+   }
+   content=IssueReport.render(report,base,today());
+  }else{
   const moves=db.prepare("SELECT m.*,coalesce(s.data,m.history_data,'{}') AS data FROM yw_moves m LEFT JOIN yw_stock s ON s.id=m.stock_id WHERE m.cancelled=0 ORDER BY m.date DESC,m.id DESC").all();
   const currentMoveMonth=today().slice(0,7);
-  content=`<div class="yw-order-toolbar yw-issue-toolbar"><button type="button" class="primary" data-yw-open-issue>+ Wydanie do snucia / na maszynę</button><button type="button" class="button" data-plan-open-create>+ Zaplanuj wydanie</button><button type="button" class="button" data-open-receipt>Cofnij ze snowalni do magazynu</button></div>`
+  content=`<div class="yw-order-toolbar yw-issue-toolbar"><button type="button" class="primary" data-yw-open-issue>+ Wydanie do snucia / na maszynę</button><button type="button" class="button" data-plan-open-create>+ Zaplanuj wydanie</button><button type="button" class="button" data-open-receipt>Cofnij ze snowalni do magazynu</button><a class="button" href="${base}?tab=moves&amp;report=1">Raport wydań</a></div>`
    +IssuePlans.render(db,req,{stocks},url.searchParams.get('plans')==='1')+(req.user.role==='admin'?MoveWorkbook.render(csrf):'')+moveFilters(moves)
    +table(['Data','Przędza','Dostawca','Właściciel','LOT','Typ','Szt.','Kg / szt.','Kg','Rozmiar','Przeznaczenie','Uwagi','Akcje'],moves.map(m=>{
     const s=JSON.parse(m.data);if(m.stock_id&&!s.owner)s.owner='Marand';
     const sort={date:moveDateKey(m.date),yarn:s.yarn||'',supplier:s.supplier||'',lot:s.lot||'',owner:s.owner||''};
     return `<tr data-yw-move-row data-move-purpose="${esc(m.purpose||'Snucie')}" data-move-values="${esc(JSON.stringify(sort))}"${sort.date.slice(0,7)===currentMoveMonth?'':' hidden'}>${[stockDateLabel(m.date)||'—',s.yarn,s.supplier,s.owner,s.lot,m.type+' · '+(m.purpose||'Snucie'),m.qty,m.qty?unitKg(m.kg/m.qty):'—',fmt(m.kg),s.size||'—',m.destination,m.note].map((v,i)=>`<td${i===0?' class="yw-date-cell"':''}>${i===3?Owners.badge(v):i===4?Colors.lotBadge(v):esc(v)}</td>`).join('')}<td>${MoveActions.buttons(m,s)}</td></tr>`;
    }),{moves:true})+'<p data-move-filter-empty hidden>Brak wydań dla wybranych filtrów.</p>'+MoveActions.dialogs(base,csrf,ownerNames);
+  }
  }else if(tab==='deliveries'){
   content=(req.user.role==='admin'?DeliveryWorkbook.render(csrf):'')+DeliveriesView.render({db,base,all,table,post,esc,fmt,Colors,StockActions});
  }else if(tab==='settings'){
