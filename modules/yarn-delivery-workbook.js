@@ -22,7 +22,7 @@ function rowsFromWorkbook(bytes){
  const header=sheet.rows.find(r=>r.map(norm).includes('data dostawy')&&r.map(norm).includes('dostawca'));
  if(!header)continue;
  const h=header.map(norm),col=(...names)=>h.findIndex(x=>names.includes(x));
- const c={date:col('data dostawy'),supplier:col('dostawca'),yarn:col('przedza','rodzaj przedzy'),qty:col('ilosc [szt.]','ilosc sztuk'),kg:col('ilosc [kg]','waga total'),lot:col('lot'),threads:col('ilosc nici'),warp:col('nr osnowy'),note:col('uwagi')};
+ const c={date:col('data dostawy'),supplier:col('dostawca'),yarn:col('przedza','rodzaj przedzy'),qty:col('ilosc [szt.]','ilosc sztuk'),kg:col('ilosc [kg]','waga total'),lot:col('lot'),threads:col('ends','ilosc ends','liczba ends','ilosc nici'),warp:col('nr osnowy'),note:col('uwagi')};
  if(c.yarn<0||c.qty<0||c.kg<0)throw Error('Brak kolumn przędzy, ilości lub masy.');
  for(const r of sheet.rows){
   if(Owners.inLabel(r[c.supplier])!=='Baltex')continue;

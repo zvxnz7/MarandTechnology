@@ -46,7 +46,7 @@ function dialogs(base,csrf,today,suggestions={}){
  row('Masa łączna [kg]',input('kg','Masa łączna [kg]','number','min="0.001" step="any" required'))+
  row('Waga jednej sztuki','<output data-edit-unit>—</output>')+
  row('Rozmiar',input('size','Rozmiar','text','list="yw-edit-sizes"'),'data-edit-beam')+
- row('Liczba nici',input('threads','Liczba nici'),'data-edit-beam')+
+ row('Ends',input('threads','Ends'),'data-edit-beam')+
  row('Liczba metrów',input('meters','Liczba metrów'),'data-edit-beam')+
  '</tbody><tbody data-delivery-only hidden>'+row('WZ',input('wz','WZ'))+
  row('Cena za 1 kg','<div class="yw-pair">'+input('price_value','Cena za 1 kg','text','inputmode="decimal"')+'<select name="currency" aria-label="Waluta"><option value="">Wybierz</option><option>EUR</option><option>PLN</option><option>USD</option><option>GBP</option></select></div>')+

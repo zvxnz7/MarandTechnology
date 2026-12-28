@@ -17,6 +17,22 @@ test('PDF zamówienia przędzy pokazuje godziny pracy po polsku i angielsku',()=
  const label=require('../modules/pdf-truetype').loadFont(true).encode('Godziny pracy magazynu / Warehouse working hours:');
  assert.ok(pdf.toString('binary').includes('<'+label+'>'));
 });
+
+test('PDF używa ends, pogrubia uwagi i nie dodaje pustych wierszy',()=>{
+ const pdf=require('../modules/yarn-order-pdf').create({number:'1/2026',yarn:'PA 22',note:'Sprawdzić',schedule:[{kind:'tarczówki',packages:1,threads:'600'}]}).toString('binary');
+ const fonts=require('../modules/pdf-truetype'),regular=fonts.loadFont(false),bold=fonts.loadFont(true);
+ assert.ok(pdf.includes('<'+bold.encode('600 ends')+'>'));
+ assert.ok(pdf.includes('BT /F2 10 Tf')&&pdf.includes('<'+bold.encode('Uwagi / Additional information:')+'>'));
+ assert.ok(!pdf.includes('<'+regular.encode('2')+'> Tj ET'));
+});
+test('kilka terminów jednego artykułu pozostaje w jednym wierszu PDF',()=>{
+ const pdf=require('../modules/yarn-order-pdf').create({number:'1/2026',yarn:'PA 22',schedule:[
+  {kind:'tarczówki',packages:2,eta:'styczeń'},{kind:'tarczówki',packages:3,eta:'luty'}
+ ]}).toString('binary');
+ const fonts=require('../modules/pdf-truetype'),regular=fonts.loadFont(false),bold=fonts.loadFont(true);
+ assert.ok(pdf.includes('<'+bold.encode('styczeń')+'>'));assert.ok(pdf.includes('<'+bold.encode('luty')+'>'));
+ assert.ok(!pdf.includes('<'+regular.encode('2')+'> Tj ET'));
+});
 test('usunięty dostawca znika z wyboru także po ponownym uruchomieniu',()=>{
  const db=new DatabaseSync(':memory:');try{
   Y.init(db);O.saveSupplier(db,{supplier:'KSO',tax:'123',email:'a@example.com'});

@@ -51,7 +51,7 @@ function row(data={}){
  el.innerHTML='<div class="yw-schedule-entry-head"><label>Rodzaj<select data-kind><option value="tarczówki">beam</option><option value="kopsy">cone</option></select></label><button type="button" class="yw-icon-button" data-remove aria-label="Usuń pozycję">×</button></div>'+
   '<div class="yw-schedule-fields">'+input('packages','Ilość','type="text" min="1" step="1"')+
   '<label data-beam-field>Rozmiar<select data-size><option value="">Wybierz</option><option>21x21</option><option>30x21</option><option>21x42</option><option>30x42</option></select></label>'+
-  '<span data-beam-field>'+input('threads','Liczba nici','inputmode="numeric"')+'</span>'+
+  '<span data-beam-field>'+input('threads','Ends','inputmode="numeric"')+'</span>'+
   '<span data-beam-field>'+input('meters','Liczba metrów','inputmode="numeric"')+'</span>'+
   '<span data-cone-field>'+input('unitKg','Waga cone [kg]','inputmode="decimal"')+'</span>'+
   '<input type="hidden" data-container data-cone-field>'+

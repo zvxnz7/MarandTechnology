@@ -6,6 +6,12 @@ const {workbook}=require('../modules/xlsx');
 const Y=require('../modules/yarn-warehouse');
 const W=require('../modules/yarn-delivery-workbook');
 const headers=['Data dostawy','Dostawca','Przędza','Ilość nici','Ilość [szt.]','Ilość [kg]','LOT','Nr osnowy'];
+test('import rozpoznaje Ends oraz starszą nazwę Ilość nici',()=>{
+ for(const label of ['Ends','Ilość ends','Ilość nici']){
+  const bytes=workbook(headers.map(h=>h==='Ilość nici'?label:h),[['2026-12-24','Baltex','PES 22/1 dtex',600,'10T 30x21',100,'L1','']],'Rejestr Dostaw');
+  assert.equal(W.rowsFromWorkbook(bytes).rows[0].data.threads,'600');
+ }
+});
 test('import Baltexu uzupełnia historyczne dostawy i dodaje brakujące bez zmiany stanów',()=>{
  const bytes=workbook(headers,[
   ['2026-12-24','KSO (Baltex)','PES 22/1 dtex',600,'10T 30x21',100,'L1',''],

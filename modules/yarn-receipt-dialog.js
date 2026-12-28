@@ -31,7 +31,7 @@ function render(db,base,csrf,orders,today,initial={}){
  '<tr data-container-row hidden><th>Liczba kontenerów</th><td data-ordered="containers">—</td><td>'+field('Liczba kontenerów','container_qty','','number','min="1" step="1"')+'</td></tr>'+
  '<tr><th data-qty-label>Liczba sztuk</th><td data-ordered="qty">—</td><td>'+field('Liczba sztuk','qty','','number','min="1" step="1" required')+'</td></tr>'+
  '<tr data-beam-row><th>Rozmiar tarczówki</th><td data-ordered="size">—</td><td>'+select('Rozmiar tarczówki','size',[['','Wybierz'],...['21x21','30x21','21x42','30x42'].map(x=>[x,x])])+'</td></tr>'+
- '<tr data-beam-row><th>Liczba nici / metrów</th><td data-ordered="threads_meters">—</td><td><div class="yw-pair">'+field('Liczba nici','threads')+field('Liczba metrów','meters')+'</div></td></tr>'+
+ '<tr data-beam-row><th>Ends / metry</th><td data-ordered="threads_meters">—</td><td><div class="yw-pair">'+field('Ends','threads')+field('Liczba metrów','meters')+'</div></td></tr>'+
  '<tr><th>Masa łączna [kg]</th><td data-ordered="kg">—</td><td>'+field('Masa łączna [kg]','kg','','number','min="0.001" step="any" required')+'</td></tr>'+
  '<tr data-price-row><th>Cena za 1 kg</th><td data-ordered="price">—</td><td><div class="yw-pair">'+field('Cena','price_value','','text','inputmode="decimal"')+select('Waluta','currency',[['EUR','EUR'],['PLN','PLN'],['USD','USD']])+'</div></td></tr>'+
  '<tr><th>Waga jednej sztuki</th><td data-ordered="unit">—</td><td><output data-unit-weight>—</output></td></tr></tbody></table>'+

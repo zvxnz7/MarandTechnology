@@ -25,7 +25,7 @@ function rowsFromWorkbook(bytes){
     const index=(...names)=>cells.findIndex(v=>names.includes(v));
     const beam=index('ilosc tarczowek')>=0;
     columns={yarn:start,supplier:index('dostawca'),lot:index('lot'),qty:beam?index('ilosc tarczowek'):index('ilosc kopsow','ilosc [szt.]'),
-     kg:beam?index('kg total'):index('waga total','ilosc [kg]'),threads:index('ilosc nici'),size:index('rozmiar tarczowki'),
+     kg:beam?index('kg total'):index('waga total','ilosc [kg]'),threads:index('ends','ilosc ends','liczba ends','ilosc nici'),size:index('rozmiar tarczowki'),
      meters:index('metry'),date:index('data dostawy'),location:index('miejsce magazynowe'),note:index('uwagi'),beam};
     owner=Owners.inLabel(heading)||(norm(sheet.name)==='baltex'?'Baltex':'Marand');
     continue;
