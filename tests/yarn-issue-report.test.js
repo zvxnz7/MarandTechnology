@@ -38,6 +38,7 @@ test('raport jest dostępny z wydań i można pobrać CSV',()=>{
   assert.match(request('tab=moves').body,/Raport wydań/);
   assert.match(request('tab=moves&report=1').body,/Raport wydań przędzy/);
   assert.match(request('tab=moves&report=1').body,/data-report-month/);
+  assert.doesNotMatch(request('tab=moves&report=1').body,/Bieżący miesiąc|Poprzedni miesiąc|Bieżący rok|yw-report-shortcuts/);
   const csv=request('tab=moves&report=1&format=csv');assert.match(csv.type,/text\/csv/);assert.match(csv.body.toString(),/Masa \[kg\]/);
  }finally{db.close();}
 });

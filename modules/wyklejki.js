@@ -182,7 +182,7 @@ function render(db,req,url){
  '<label>Przędza<select data-wj-yarn><option value="">Wszystkie artykuły</option>'+yarns.map(y=>'<option>'+esc(y)+'</option>').join('')+'</select></label>'+
  '<button type="button" class="button" data-wj-clear>Wyczyść</button><small data-wj-count aria-live="polite"></small></div>';
  const table='<div class="panel scroll wj-table-scroll"><table class="listing compact wj-table"><thead><tr>'+
- headers.map((h,i)=>i<10?'<th scope="col" aria-sort="'+(i===0?'descending':'none')+'"><button type="button" class="yw-stock-sort" data-wj-sort="'+i+'">'+esc(h)+' <span aria-hidden="true">'+(i===0?'↓':'↕')+'</span></button></th>':'<th>'+h+'</th>').join('')+
+ headers.map((h,i)=>i<3?'<th scope="col" aria-sort="'+(i===0?'descending':'none')+'"><button type="button" class="yw-stock-sort" data-wj-sort="'+i+'">'+esc(h)+' <span aria-hidden="true">'+(i===0?'↓':'↕')+'</span></button></th>':'<th scope="col">'+esc(h)+'</th>').join('')+
  '</tr></thead><tbody>'+body+'</tbody></table><p data-wj-empty'+(rows.length?' hidden':'')+'>Brak wyklejek dla wybranych filtrów.</p></div>';
  return '<div class="yw-module">'+nav(db,req.user,'wyklejki')+'<div class="pagehead"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h1>Wyklejki</h1></div></div>'+
  '<div class="wj-tabs"><a class="button '+(stockView?'selected':'')+'" href="'+base+'">Stan wyklejek</a><a class="button '+(issuesView?'selected':'')+'" href="'+base+'?view=issues">Wydania</a><a class="button '+(deletedView?'selected':'')+'" href="'+base+'?view=deleted">Usunięte</a></div>'+

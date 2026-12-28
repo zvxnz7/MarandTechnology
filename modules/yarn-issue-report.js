@@ -48,16 +48,14 @@ function build(db,query,today){
 const mass=n=>Number(n).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1});
 const url=(base,values)=>base+'?'+new URLSearchParams({tab:'moves',report:'1',...values}).toString();
 function render(report,base,today){
- const r=report,p=periods(today),selected={from:r.from,to:r.to,owner:r.owner,purpose:r.purpose,q:r.search};
+ const r=report,selected={from:r.from,to:r.to,owner:r.owner,purpose:r.purpose,q:r.search};
  const option=(v,l,cur)=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`;
  const year=r.from.slice(0,4)===r.to.slice(0,4)?r.from.slice(0,4):'';
  const fullYear=selectedPeriod(year,'all'),fullMonth=selectedPeriod(year,r.from.slice(5,7));
  const month=fullYear&&r.from===fullYear[0]&&r.to===fullYear[1]?'all':fullMonth&&r.from===fullMonth[0]&&r.to===fullMonth[1]?r.from.slice(5,7):'custom';
  const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('pl-PL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]);
- const shortcut=(label,range)=>`<a class="button" href="${esc(url(base,{...selected,from:range[0],to:range[1]}))}">${label}</a>`;
  return `<div class="yw-order-toolbar"><a class="button" href="${base}?tab=moves">← Wróć do wydań</a></div>
  <section class="panel padded"><h2>Raport wydań przędzy</h2><p>Rzeczywiste wydania w wybranym okresie. Zwroty i anulowane wydania nie są uwzględniane.</p>
- <div class="yw-report-shortcuts">${shortcut('Bieżący miesiąc',p.month)}${shortcut('Poprzedni miesiąc',p.previous)}${shortcut('Bieżący rok',p.year)}</div>
  <form class="yw-form" method="get" action="${base}" data-yarn-issue-report><input type="hidden" name="tab" value="moves"><input type="hidden" name="report" value="1">
  <label>Rok<select name="period_year" data-report-year>${option('','Własny zakres',year)}${r.years.map(y=>option(y,y,year)).join('')}</select></label>
  <label>Miesiąc<select name="period_month" data-report-month>${option('custom','Własny zakres',month)}${option('all','Cały rok',month)}${months.map(([v,l])=>option(v,l,month)).join('')}</select></label>
@@ -65,7 +63,7 @@ function render(report,base,today){
  <label>Właściciel<select name="owner">${option('','Wszyscy',r.owner)}${r.owners.map(o=>option(o,o,r.owner)).join('')}</select></label>
  <label>Przeznaczenie<select name="purpose">${[['','Wszystkie'],['Snucie','Snucie'],['Osnowy','Na maszynę']].map(([v,l])=>option(v,l,r.purpose)).join('')}</select></label>
  <label>Przędza<input type="search" name="q" value="${esc(r.search)}" placeholder="Nazwa przędzy"></label><button class="primary">Pokaż raport</button></form></section>
- <link rel="stylesheet" href="/static/yarn-issue-report.css"><script defer src="/static/yarn-issue-report.js"></script>
+ <script defer src="/static/yarn-issue-report.js"></script>
  ${r.error?`<p class="notice" role="alert">${esc(r.error)}</p>`:`<section class="panel padded"><div class="pagehead"><div><strong>${esc(mass(r.total))} kg</strong> · ${r.count} wydań · ${r.rows.length} rodzajów przędzy</div><a class="button" href="${esc(url(base,{...selected,format:'csv'}))}">Pobierz CSV</a></div>
  ${r.undated?`<p class="muted">Pominięto wydania bez poprawnej daty: ${r.undated}.</p>`:''}
  <div class="scroll"><table class="listing compact yw-list"><thead><tr><th>Przędza</th><th>Wydania</th><th>Wydana masa [kg]</th></tr></thead><tbody>

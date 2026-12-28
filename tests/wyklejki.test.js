@@ -109,6 +109,7 @@ test('wydanie do snucia ma listę partii i style są w nagłówku strony',()=>{
   assert.match(html,/Wydanie do snucia/);
   const stock=W.render(db,{user:{id:1,role:'admin'},session:{csrf:'x'}},new URL('http://localhost'+W.base));
   assert.match(stock,/data-wj-action="delete"/);
+  assert.deepEqual([...stock.matchAll(/data-wj-sort="(\d+)"/g)].map(m=>m[1]),['0','1','2']);
  }finally{db.close();}
 });
 test('migracja starszej tabeli wyklejek jest bezpieczna przy ponownym uruchomieniu',()=>{
