@@ -80,3 +80,41 @@ test('widok zawiera filtry, obwód, wydanie i import tylko dla administratora',(
   }
  }finally{db.close();}
 });
+test('usunięcie wymaga potwierdzenia, zachowuje wydania i pozwala przywrócić',()=>{
+ const db=database();try{
+  W.importFiles(db,[{name:'PA.ods',file_base64:fixture().toString('base64')}],true,1);
+  let s=W.stock(db).find(r=>r.yarn==='PA 22/1');
+  W.issue(db,{id:s.id,version:s.version,qty:2,kg:20,date:'2026-12-26',token:'archive-test'},1);
+  s=W.stock(db).find(r=>r.id===s.id);
+  assert.throws(()=>W.archive(db,{id:s.id,version:s.version},1),/potwierdzenia/);
+  W.archive(db,{id:s.id,version:s.version,confirm:'1'},1);
+  const removed=W.stock(db).find(r=>r.id===s.id),move=db.prepare('SELECT * FROM wj_issues').get();
+  assert.ok(removed.archived_at);assert.throws(()=>W.undo(db,move.id,1),/przywróć/);
+  assert.throws(()=>W.issue(db,{id:s.id,version:removed.version,qty:1,kg:1,date:'2026-12-26',token:'other'},1),/zmienił/);
+  assert.equal(W.importFiles(db,[{name:'PA.ods',file_base64:fixture().toString('base64')}],true,1).existing,2);
+  W.archive(db,{id:s.id,version:removed.version,confirm:'1'},1,true);
+  W.undo(db,move.id,1);
+  assert.equal(W.stock(db).find(r=>r.id===s.id).qty,8);
+ }finally{db.close();}
+});
+test('wydanie do snucia ma listę partii i style są w nagłówku strony',()=>{
+ const db=database();try{
+  W.save(db,{yarn:'PA 22/1',qty:4,kg:40,date:'2026-12-24',circumference:'120'},1);
+  let html='';
+  W.handle({db,p:W.base,req:{method:'GET',user:{id:1,role:'admin'},session:{csrf:'x'}},res:{},
+   url:new URL('http://localhost'+W.base+'?view=issues'),getFlashes:()=>[],send:(a,b,c,body)=>html=body});
+  const head=html.slice(0,html.indexOf('</head>'));
+  assert.match(head,/\/static\/wyklejki.css/);assert.match(head,/\/static\/wyklejki.js/);
+  assert.match(html,/data-wj-issue-search/);assert.match(html,/data-wj-issue-lots/);
+  assert.match(html,/Wydanie do snucia/);
+  const stock=W.render(db,{user:{id:1,role:'admin'},session:{csrf:'x'}},new URL('http://localhost'+W.base));
+  assert.match(stock,/data-wj-action="delete"/);
+ }finally{db.close();}
+});
+test('migracja starszej tabeli wyklejek jest bezpieczna przy ponownym uruchomieniu',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  db.exec('CREATE TABLE wj_stock(id INTEGER PRIMARY KEY,data TEXT NOT NULL,qty INTEGER NOT NULL,kg REAL,source_file TEXT,source_row INTEGER,UNIQUE(source_file,source_row))');
+  W.init(db);W.init(db);
+  assert.ok(db.prepare('PRAGMA table_info(wj_stock)').all().some(c=>c.name==='archived_at'));
+ }finally{db.close();}
+});

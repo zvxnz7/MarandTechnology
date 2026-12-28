@@ -46,34 +46,52 @@ if(filters){
  }));
  apply();
 }
-const save=document.querySelector('[data-wj-dialog="save"]'),issue=document.querySelector('[data-wj-dialog="issue"]');
+const save=document.querySelector('[data-wj-dialog="save"]'),issue=document.querySelector('[data-wj-dialog="issue"]'),archive=document.querySelector('[data-wj-dialog="archive"]');
 if(save&&issue){
  const sf=save.querySelector('form'),f=issue.querySelector('form'),el=(form,n)=>form.elements.namedItem(n);
  const stock=JSON.parse(issue.querySelector('[data-wj-stock]').value);
- const search=issue.querySelector('[data-wj-issue-search]'),select=issue.querySelector('[data-wj-issue-select]'),description=issue.querySelector('[data-wj-description]');
- const selected=()=>stock.find(s=>String(s.id)===select.value);
+ const search=issue.querySelector('[data-wj-issue-search]'),lots=issue.querySelector('[data-wj-issue-lots]'),description=issue.querySelector('[data-wj-description]');
+ const selected=()=>stock.find(s=>String(s.id)===el(f,'id').value);
  const mass=()=>{
   const s=selected(),qty=Number(el(f,'qty').value);
   el(f,'kg').value=s&&s.kg!=null&&qty>0&&qty<=s.qty?String(qty===s.qty?s.kg:Math.round(s.kg*qty/s.qty*1000)/1000):'';
  };
- const show=()=>{
-  const s=selected();el(f,'id').value=s?.id||'';el(f,'version').value=s?.version||'';
+ const show=id=>{
+  const s=stock.find(s=>String(s.id)===String(id));el(f,'id').value=s?.id||'';el(f,'version').value=s?.version||'';
   el(f,'qty').value='';el(f,'qty').max=s?.qty||'';el(f,'kg').required=s?.kg!=null;
   description.textContent=s?[s.yarn,s.lot?'LOT '+s.lot:'Bez LOT',s.qty+' szpul',s.kg==null?'Masa nieznana':s.kg+' kg',s.circumference?'Obwód '+s.circumference+' cm':'',s.location].filter(Boolean).join(' · '):'Brak wybranej partii.';
+  lots.querySelectorAll('[data-wj-lot-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.wjLotId===String(s?.id))));
   mass();
  };
  const options=id=>{
   const words=norm(search.value).trim().split(/\s+/).filter(Boolean);
   const matches=stock.filter(s=>words.every(w=>norm([s.yarn,s.lot,s.location,s.size,s.circumference].join(' ')).includes(w)));
-  select.replaceChildren(new Option('Wybierz partię',''),...matches.map(s=>new Option([s.yarn,s.lot||'Bez LOT',s.qty+' szt.',s.circumference?'Obwód '+s.circumference+' cm':'',s.location].filter(Boolean).join(' · '),String(s.id))));
-  select.value=matches.some(s=>String(s.id)===String(id))?String(id):'';show();
+  lots.replaceChildren();
+  for(const s of matches){
+   const b=document.createElement('button');b.type='button';b.className='yw-issue-lot';b.dataset.wjLotId=String(s.id);
+   const title=document.createElement('strong');title.textContent=s.yarn;
+   const detail=document.createElement('span');detail.textContent=[s.lot?'LOT '+s.lot:'Bez LOT',s.size,s.circumference?'Obwód '+s.circumference+' cm':'',s.location].filter(Boolean).join(' · ');
+   const amount=document.createElement('span');amount.className='yw-issue-lot-amount';amount.textContent=s.qty+' szpul · '+(s.kg==null?'masa nieznana':Number(s.kg).toLocaleString('pl-PL')+' kg');
+   b.append(title,detail,amount);b.addEventListener('click',()=>show(s.id));lots.append(b);
+  }
+  if(!matches.length){const p=document.createElement('p');p.textContent='Brak pasujących wyklejek.';lots.append(p);}
+  show(matches.some(s=>String(s.id)===String(id))?id:'');lots.scrollTop=0;
  };
  const openIssue=id=>{f.reset();search.value='';options(id);issue.showModal();};
- search.addEventListener('input',()=>options(select.value));select.addEventListener('change',show);
+ search.addEventListener('input',()=>options(el(f,'id').value));
  el(f,'qty').addEventListener('input',mass);
  document.querySelectorAll('[data-wj-action]').forEach(b=>b.addEventListener('click',()=>{
   const action=b.dataset.wjAction,s=b.dataset.wjRecord?JSON.parse(b.dataset.wjRecord):null;
   if(action==='issue'){openIssue(s?.id);return;}
+  if(action==='delete'||action==='restore'){
+   const af=archive.querySelector('form'),restoring=action==='restore';
+   af.action='/magazyn-przedzy/wyklejki/'+(restoring?'restore':'delete');
+   el(af,'id').value=s.id;el(af,'version').value=s.version;
+   archive.querySelector('h2').textContent=restoring?'Przywróć wyklejkę':'Usuń wyklejkę';
+   archive.querySelector('[data-wj-archive-description]').textContent=[s.yarn,s.lot?'LOT '+s.lot:'Bez LOT',s.qty+' szpul',s.location].filter(Boolean).join(' · ')+(restoring?' — wpis wróci do stanów.':' — wpis trafi do Usuniętych. Historia wydań pozostanie.');
+   af.querySelector('button.primary').textContent=restoring?'Potwierdź przywrócenie':'Potwierdź usunięcie';
+   archive.showModal();return;
+  }
   if(action==='undo'){
    if(!confirm('Cofnąć wydanie '+s.yarn+' ('+s.qty+' szpul)?'))return;
    const form=document.createElement('form');form.method='post';form.action='/magazyn-przedzy/wyklejki/undo';
@@ -90,8 +108,10 @@ if(save&&issue){
   save.querySelector('h2').textContent=s?'Edytuj wyklejkę':'Nowa wyklejka';save.showModal();
  }));
  document.querySelectorAll('[data-wj-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
- for(const form of [sf,f])form.addEventListener('submit',()=>{const b=form.querySelector('button.primary');if(b)b.disabled=true;});
- addEventListener('pageshow',()=>{for(const form of [sf,f])form.querySelector('button.primary').disabled=false;});
+ const forms=[sf,f,archive.querySelector('form')];
+ f.addEventListener('submit',e=>{if(!el(f,'id').value){e.preventDefault();search.focus();description.textContent='Wybierz partię wyklejki.';}});
+ for(const form of forms)form.addEventListener('submit',e=>{if(e.defaultPrevented)return;const b=form.querySelector('button.primary');if(b)b.disabled=true;});
+ addEventListener('pageshow',()=>{for(const form of forms)form.querySelector('button.primary').disabled=false;});
 }
 const panel=document.querySelector('[data-wj-import]');
 if(panel){
