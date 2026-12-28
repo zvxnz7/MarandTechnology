@@ -41,6 +41,7 @@ test('częściowo przyjętego zamówienia nie można anulować',()=>{
 test('oferty odrzucają nadmiar pozycji i zapis starszej wersji',()=>{
  const db=new DatabaseSync(':memory:'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-quotes-'));try{
   Q.init(db);
+  require('../modules/accounts').init(db);
   db.prepare("INSERT INTO sales_quote_settings VALUES('pdf-folder',?)").run(dir);
   const quote={company:'Alpha',date:'2026-01-01',rows:[{product:'A',price:'10'}]};
   assert.throws(()=>Q.validate(JSON.stringify({...quote,rows:Array(101).fill(quote.rows[0])})),/100/);

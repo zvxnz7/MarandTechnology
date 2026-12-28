@@ -1,0 +1,26 @@
+.quote-dialog .quote-body{display:grid;gap:14px;background:#f6f7f8}
+.quote-dialog .quote-section{min-width:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.quote-dialog .quote-section h3{margin:0 0 10px;font-size:15px;color:#304454}
+.quote-dialog .quote-section p{margin:0 0 9px;font-size:12px}
+.quote-dialog .quote-section label{margin:0}
+.quote-dialog .quote-basics{display:grid;grid-template-columns:minmax(180px,1fr) minmax(160px,1fr);gap:14px;align-items:end}
+.quote-client-dialog .quote-save-client{display:flex;align-items:center;gap:7px;margin:0;font-weight:500;white-space:nowrap}
+.quote-client-dialog .quote-save-client input{width:auto;margin:0;accent-color:var(--red)}
+.quote-dialog .quote-client-picker{display:flex;align-items:end;gap:10px}
+.quote-dialog .quote-search-wrap{position:relative;flex:1;min-width:0}
+.quote-dialog .quote-client-picker>button{flex:none;white-space:nowrap}
+.quote-dialog [data-client-results]:not([hidden]){position:absolute;z-index:5;top:100%;left:0;right:0;max-height:230px;overflow:auto;background:white;border:1px solid #cbd4dc;border-radius:6px;box-shadow:0 8px 18px #0002}
+.quote-dialog [data-client-results] button{display:flex;justify-content:space-between;width:100%;border:0;border-radius:0;text-align:left;padding:8px 12px;font-size:13px}
+.quote-dialog [data-client-results] button[aria-selected=true]{background:#e8eff5}
+.quote-dialog [data-quote-client-number]:not(:empty){display:block;color:var(--muted);margin-top:7px}
+.quote-dialog .quote-standard-params{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+.quote-dialog .quote-param-choice{padding:7px 12px;font-size:13px;color:#465463;border:1px solid #cbd4dc;border-radius:6px}
+.quote-dialog .quote-param-choice[aria-pressed=true]{background:#e5edf3;color:#29445a;border-color:#94aabc}
+.quote-dialog .quote-param-choice span{font-weight:700}
+.quote-dialog .quote-param input{min-width:0}
+.quote-dialog .quote-section>button{margin-top:5px}
+.quote-dialog .quote-section .scroll{margin-bottom:8px}
+.quote-dialog .quote-section>label textarea{width:100%}
+.quote-client-dialog .quote-fields{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.quote-client-dialog .quote-save-client{grid-column:1/-1}
+@media(max-width:600px){.quote-dialog .quote-basics,.quote-client-dialog .quote-fields{grid-template-columns:1fr}.quote-dialog .quote-client-picker{align-items:stretch;flex-direction:column}.quote-dialog .quote-client-picker>button{align-self:flex-start}}

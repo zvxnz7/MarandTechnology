@@ -19,7 +19,7 @@ function context(db,p,method,form={}){
 test('klient jest dodawany wyłącznie jawnie, a oferta może pozostać tekstowa',()=>{
  const db=new DatabaseSync(':memory:'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-clients-'));
  try{
-  Quotes.init(db);db.prepare("INSERT INTO sales_quote_settings VALUES('pdf-folder',?)").run(dir);
+  Quotes.init(db);require('../modules/accounts').init(db);db.prepare("INSERT INTO sales_quote_settings VALUES('pdf-folder',?)").run(dir);
   const q={company:'Firma próbna',date:'2026-12-23',rows:[{product:'A',price:'12'}]};
   const first=context(db,'/sales/quotes','POST',{payload:JSON.stringify(q)});Quotes.handle(first);
   assert.equal(first.res.category,undefined);assert.equal(db.prepare('SELECT count(*) n FROM sales_clients').get().n,0);
@@ -70,4 +70,21 @@ test('folder ofert jest osobną kartą obok klientów, a edycja jest dla adminis
   const post=context(db,'/sales/quotes/folder','POST',{folder:'C:\\test'});post.req.user.role='employee';
   assert.throws(()=>Quotes.handle(post),/tylko dla administratora/);
  }finally{db.close();}
+});
+test('nowa oferta pobiera autora i kontakt z konta, a edycja zachowuje autora',()=>{
+ const db=new DatabaseSync(':memory:'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-author-'));try{
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT); INSERT INTO users VALUES(1,\'Test Admin\')');
+  const Accounts=require('../modules/accounts');Accounts.init(db);Quotes.init(db);
+  db.prepare('INSERT INTO user_contact_details VALUES(?,?,?)').run(1,'123','admin@example.com');
+  db.prepare("INSERT INTO sales_quote_settings VALUES('pdf-folder',?)").run(dir);
+  const q={company:'Test',date:'2026-12-23',author:'Obcy',authorPhone:'999',rows:[{product:'A'}]};
+  Quotes.handle(context(db,'/sales/quotes','POST',{payload:JSON.stringify(q)}));
+  const row=db.prepare('SELECT * FROM sales_quotes').get(),data=JSON.parse(row.data);
+  assert.equal(data.author,'Test Admin');assert.equal(data.authorPhone,'123');assert.equal(data.authorEmail,'admin@example.com');
+  const list=context(db,'/sales/quotes','GET');list.url.searchParams.set('edit',String(row.id));Quotes.handle(list);
+  const version=list.res.body.match(/name="version" value="([a-f0-9]+)"/)[1];
+  const edit=context(db,'/sales/quotes','POST',{id:row.id,version,payload:JSON.stringify({...q,author:'Inny'})});
+  edit.req.user.name='Inny';Quotes.handle(edit);
+  assert.equal(JSON.parse(db.prepare('SELECT data FROM sales_quotes').get().data).author,'Test Admin');
+ }finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}
 });

@@ -256,6 +256,16 @@ test('employee passwords, editing and local connection permissions',async()=>{
   assert.equal(response.status,403);
 });
 
+test('dane kontaktowe konta można uzupełnić i odczytać w użytkownikach',async()=>{
+  const admin=await session('admin');
+  const saved=await post(admin,'/account',{action:'contact',phone:'+48 123 456 789',email:'admin@example.com'});
+  assert.equal(saved.status,303);
+  const users=await request(baseUrl+'/admin/users',{headers:{cookie:admin.cookie}});
+  assert.match(users.text(),/admin@example\.com/);assert.match(users.text(),/\+48 123 456 789/);
+  const invalid=await post(admin,'/account',{action:'contact',phone:'',email:'nie-email'});
+  assert.equal(invalid.status,400);
+});
+
 test('administrator sees the GitHub update link and install button only for a newer release', () => {
   const user = { name: 'Test Admin', role: 'admin' };
   const home = V.homePage({ user, csrf: 'csrf', flashes: [], projects: [], total: 0, page: 1, q: '', state: '', backupState: null });
