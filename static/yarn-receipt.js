@@ -67,6 +67,7 @@ function update(){
  const qty=number(el('qty').value),kg=number(el('kg').value);
  dialog.querySelector('[data-unit-weight]').textContent=qty>0&&kg>0?unitFmt(kg/qty)+' kg':'—';
  dialog.querySelectorAll('[data-beam-row]').forEach(x=>x.hidden=kind!=='beam');
+ el('threads').disabled=kind!=='beam';
  dialog.querySelector('[data-container-row]').hidden=kind!=='container';
  dialog.querySelector('[data-qty-label]').textContent=kind==='beam'?'Liczba beams':'Liczba conesów';
  el('container_qty').required=kind==='container';

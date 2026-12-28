@@ -51,7 +51,7 @@ function row(data={}){
  el.innerHTML='<div class="yw-schedule-entry-head"><label>Rodzaj<select data-kind><option value="tarczówki">beam</option><option value="kopsy">cone</option></select></label><button type="button" class="yw-icon-button" data-remove aria-label="Usuń pozycję">×</button></div>'+
   '<div class="yw-schedule-fields">'+input('packages','Ilość','type="text" min="1" step="1"')+
   '<label data-beam-field>Rozmiar<select data-size><option value="">Wybierz</option><option>21x21</option><option>30x21</option><option>21x42</option><option>30x42</option></select></label>'+
-  '<span data-beam-field>'+input('threads','Ends','inputmode="numeric"')+'</span>'+
+  '<span data-beam-field>'+input('threads','Ends','inputmode="numeric" pattern="[0-9]+([.,]0+)?" title="Ends musi być liczbą całkowitą"')+'</span>'+
   '<span data-beam-field>'+input('meters','Liczba metrów','inputmode="numeric"')+'</span>'+
   '<span data-cone-field>'+input('unitKg','Waga cone [kg]','inputmode="decimal"')+'</span>'+
   '<input type="hidden" data-container data-cone-field>'+
@@ -61,7 +61,7 @@ function row(data={}){
  const legacyContainer=data.kind==='kontenery';
  for(const key of ['kind','packages','size','threads','meters','unitKg','container','kg','eta','info'])if(data[key]!==undefined&&data[key]!==null&&!legacyContainer) {
   if(key==='size'&&data[key]&&![...get('size').options].some(o=>o.value===data[key]))get('size').append(new Option(data[key],data[key]));
-  get(key).value=data[key];
+  get(key).value=['threads','meters'].includes(key)?String(data[key]).replace(/^(\d+)[.,]0+$/,'$1'):data[key];
  }
  if(data.kind==='kopsy'&&data.containerQty)get('packages').value=data.containerLabel||data.containerQty+(Number(data.containerQty)===1?' container':' containers');
  if(legacyContainer){get('kind').value='kopsy';get('kg').value=data.kg??'';get('eta').value=data.eta||'';get('info').value=[data.info,'kontener'+(data.packages?' · '+data.packages+' szt.':'')].filter(Boolean).join(' · ');}

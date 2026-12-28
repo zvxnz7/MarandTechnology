@@ -1,5 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
+const Counts=require('./yarn-counts');
 const {readWorkbook,normalizeHeader:norm}=require('./xlsx-reader');
 const clean=v=>String(v??'').trim();
 const num=v=>Number(clean(v).replace(/\s/g,'').replace(',','.'));
@@ -22,6 +23,7 @@ function rowsFromWorkbook(bytes){
    const yarn=clean(cells[1]),qty=num(cells[beam?5:4]),kg=num(cells[beam?9:6]);
    if(!yarn||!/[\p{L}]/u.test(yarn)||norm(yarn)==='rodzaj przedzy')continue;
    if(!Number.isInteger(qty)||qty<=0||!Number.isFinite(kg)||kg<=0){skipped++;continue;}
+   if(beam)Counts.ends(cells[4]);
    const data={yarn,supplier:clean(cells[2]),lot:clean(cells[3]),owner:'',kind:beam?'tarczówki':'kopsy',
     size:beam?clean(cells[6]):'',threads:beam?clean(cells[4]):'',meters:beam?clean(cells[7]):'',
     location:clean(cells[beam?11:8]),delivery_date:clean(cells[beam?10:7]),warp:beam?clean(cells[13]):''};

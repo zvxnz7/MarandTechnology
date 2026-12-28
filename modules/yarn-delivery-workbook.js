@@ -3,6 +3,7 @@ const {createHash}=require('node:crypto');
 const {readWorkbook,normalizeHeader:norm}=require('./xlsx-reader');
 const Owners=require('./yarn-owners');
 const Orders=require('./yarn-order-support');
+const Counts=require('./yarn-counts');
 const clean=v=>String(v??'').trim();
 const num=v=>Number(clean(v).replace(/\s/g,'').replace(',','.'));
 const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -29,6 +30,7 @@ function rowsFromWorkbook(bytes){
   const quantity=clean(r[c.qty]),beam=quantity.match(/^(\d+)\s*T(?:\s+(\S+))?/i);
   const qty=beam?Number(beam[1]):num(quantity),kg=num(r[c.kg]),day=date(r[c.date]),yarn=clean(r[c.yarn]);
   if(!day||!yarn||!Number.isInteger(qty)||qty<=0||!Number.isFinite(kg)||kg<=0){skipped++;continue;}
+  if(beam)Counts.ends(r[c.threads]);
   const data={date:day,supplier:clean(r[c.supplier]),owner:'Baltex',yarn,qty,quantity,kg,lot:clean(r[c.lot]),
    kind:beam?'tarczówki':'kopsy',size:beam?.[2]||'',threads:clean(r[c.threads]),warp:clean(r[c.warp]),note:clean(r[c.note])};
   const hash=createHash('sha256').update(JSON.stringify(data)).digest('hex'),n=(occurrences.get(hash)||0)+1;occurrences.set(hash,n);

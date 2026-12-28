@@ -2,6 +2,7 @@
 const {readWorkbook,normalizeHeader:norm}=require('./xlsx-reader');
 const Owners=require('./yarn-owners');
 const Orders=require('./yarn-order-support');
+const Counts=require('./yarn-counts');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=v=>String(v??'').trim();
 const num=v=>Number(clean(v).replace(',','.'));
@@ -33,6 +34,7 @@ function rowsFromWorkbook(bytes){
    if(!columns||cells.some(v=>v==='total:')){columns=null;heading=clean(row[1]||row[2]||row[0]);continue;}
    const c=columns,yarn=clean(row[c.yarn]),qty=num(row[c.qty]),kg=num(row[c.kg]);
    if(!/^PES\b/i.test(yarn)||!Number.isInteger(qty)||qty<=0||!Number.isFinite(kg)||kg<=0)continue;
+   if(c.beam)Counts.ends(row[c.threads]);
    result.push({yarn,supplier:clean(row[c.supplier]),lot:clean(row[c.lot]),owner,kind:c.beam?'tarczówki':'kopsy',
     qty,kg,unit_kg:kg/qty,threads:clean(row[c.threads]),size:clean(row[c.size]),meters:clean(row[c.meters]),
     date:date(row[c.date]),location:clean(row[c.location]),note:clean(row[c.note]),source:sheet.name+':'+row.number});

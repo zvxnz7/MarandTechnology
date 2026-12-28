@@ -83,7 +83,7 @@ function updateEdit(){
  if(!editDialog)return;
  const form=editDialog.querySelector('form'),el=n=>form.elements.namedItem(n);
  const beam=el('kind').value==='tarczówki';
- editDialog.querySelectorAll('[data-edit-beam]').forEach(row=>row.hidden=!beam);
+ editDialog.querySelectorAll('[data-edit-beam]').forEach(row=>{row.hidden=!beam;row.querySelectorAll('input,select').forEach(input=>input.disabled=!beam);});
  const qty=number(el('qty').value),kg=number(el('kg').value);
  editDialog.querySelector('[data-edit-unit]').textContent=qty>0&&kg>0?(kg/qty).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1,useGrouping:false})+' kg':'—';
 }

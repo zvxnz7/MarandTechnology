@@ -1,5 +1,6 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
+const {wholeLabel}=require('./yarn-counts');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
  send:'<path d="M3 9l9-5 9 5v10l-9 5-9-5zM3 9l9 5 9-5M12 14v10M12 2v7m-3-3 3 3 3-3"/>',
@@ -9,7 +10,7 @@ const paths={
 function button(action,label,data,caption=''){
  return '<button type="button" class="'+(caption?'button yw-delivery-edit':'yw-icon-button')+'" data-yw-stock-action="'+action+'" data-yw-stock="'+esc(JSON.stringify(data))+'" title="'+esc(label)+'" aria-label="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[action]+'</svg>'+esc(caption)+'</button>';
 }
-function data(s,deliveryId){return {id:s.id,version:s.version,delivery_id:deliveryId||'',yarn:s.yarn,supplier:s.supplier,owner:s.owner,lot:s.lot,kind:s.kind,package_kind:s.package_kind,qty:s.qty,kg:s.kg,available_qty:s.available_qty,available_kg:s.available_kg,threads:s.threads,size:s.size,meters:s.meters,date:s.date,location:s.location,note:s.note};}
+function data(s,deliveryId){return {id:s.id,version:s.version,delivery_id:deliveryId||'',yarn:s.yarn,supplier:s.supplier,owner:s.owner,lot:s.lot,kind:s.kind,package_kind:s.package_kind,qty:s.qty,kg:s.kg,available_qty:s.available_qty,available_kg:s.available_kg,threads:wholeLabel(s.threads),size:s.size,meters:wholeLabel(s.meters),date:s.date,location:s.location,note:s.note};}
 function stockButtons(s){return '<div class="yw-actions">'+button('send','Wyślij do snucia / na maszynę',data(s))+button('edit','Edytuj stan',{...data(s),edit_scope:'stock'})+button('delete','Usuń ze stanu',data(s))+'</div>';}
 function editButton(s,deliveryId,entry={},deliveryVersion=''){return button('edit','Edytuj dostawę',{...data(s,deliveryId),delivery_version:deliveryVersion,wz:entry.wz,price_value:entry.price_value,currency:entry.currency},'Edytuj');}
 function dialogs(base,csrf,today,suggestions={}){
@@ -46,7 +47,7 @@ function dialogs(base,csrf,today,suggestions={}){
  row('Masa łączna [kg]',input('kg','Masa łączna [kg]','number','min="0.001" step="any" required'))+
  row('Waga jednej sztuki','<output data-edit-unit>—</output>')+
  row('Rozmiar',input('size','Rozmiar','text','list="yw-edit-sizes"'),'data-edit-beam')+
- row('Ends',input('threads','Ends'),'data-edit-beam')+
+ row('Ends',input('threads','Ends','text','inputmode="numeric" pattern="[0-9]+([.,]0+)?" title="Ends musi być liczbą całkowitą"'),'data-edit-beam')+
  row('Liczba metrów',input('meters','Liczba metrów'),'data-edit-beam')+
  '</tbody><tbody data-delivery-only hidden>'+row('WZ',input('wz','WZ'))+
  row('Cena za 1 kg','<div class="yw-pair">'+input('price_value','Cena za 1 kg','text','inputmode="decimal"')+'<select name="currency" aria-label="Waluta"><option value="">Wybierz</option><option>EUR</option><option>PLN</option><option>USD</option><option>GBP</option></select></div>')+

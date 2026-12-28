@@ -12,6 +12,7 @@ const ReceiptDialog=require('./yarn-receipt-dialog');
 const Nok=require('./yarn-receipt-nok');
 const Colors=require('./yarn-colors');
 const {unitKg}=require('./yarn-weight-format');
+const Counts=require('./yarn-counts');
 const StockActions=require('./yarn-stock-actions');
 const MoveActions=require('./yarn-move-actions');
 const StockWorkbook=require('./yarn-stock-workbook');
@@ -123,7 +124,7 @@ function stocks(db){
  const owners=Owners.names(db.prepare("SELECT json_extract(data,'$.owner') owner FROM yw_stock ORDER BY id").all().map(r=>r.owner));
  return db.prepare(`SELECT s.*,s.qty+coalesce(sum(CASE WHEN m.cancelled=0 THEN CASE WHEN m.type='wydanie' THEN -m.qty ELSE m.qty END ELSE 0 END),0) available_qty,
  s.kg+coalesce(sum(CASE WHEN m.cancelled=0 THEN CASE WHEN m.type='wydanie' THEN -m.kg ELSE m.kg END ELSE 0 END),0) available_kg
- FROM yw_stock s LEFT JOIN yw_moves m ON m.stock_id=s.id WHERE s.archived_at IS NULL GROUP BY s.id ORDER BY s.id`).all().map(s=>{const d=JSON.parse(s.data);return {...d,...s,version:stockVersion(s),owner:owners.find(n=>Owners.key(n)===Owners.key(d.owner))||'Marand',yarn_source:d.yarn,yarn:Orders.findYarn(db,d.yarn)?.label||Orders.yarnLabel(d.yarn)};});
+ FROM yw_stock s LEFT JOIN yw_moves m ON m.stock_id=s.id WHERE s.archived_at IS NULL GROUP BY s.id ORDER BY s.id`).all().map(s=>{const d=JSON.parse(s.data);return {...d,...s,threads:Counts.wholeLabel(d.threads),meters:Counts.wholeLabel(d.meters),version:stockVersion(s),owner:owners.find(n=>Owners.key(n)===Owners.key(d.owner))||'Marand',yarn_source:d.yarn,yarn:Orders.findYarn(db,d.yarn)?.label||Orders.yarnLabel(d.yarn)};});
 }
 function audit(db,entity,id,action,previous,user){
  db.prepare('INSERT INTO yw_audit(entity,entity_id,action,previous,user_id,at) VALUES(?,?,?,?,?,?)').run(entity,id,action,JSON.stringify(previous||{}),user||null,new Date().toISOString());
@@ -184,6 +185,7 @@ function receive(db,f,user){
  const token=String(f.submission_token||'');
  const data={};for(const k of ['yarn','supplier','owner','lot','kind','threads','size','meters','date','location','note'])data[k]=String(f[k]||'').trim();
  data.yarn=Orders.yarnLabel(data.yarn);data.kind=kind;data.package_kind=ReceiptCheck.packageKind(f.kind);
+ data.threads=kind==='tarczówki'?Counts.ends(data.threads):'';
  const knownOwners=Owners.names(db.prepare("SELECT json_extract(data,'$.owner') owner FROM yw_stock ORDER BY id").all().map(r=>r.owner));
  if(data.owner==='__new__'){data.owner=String(f.owner_new||'').trim();if(!data.owner||data.owner==='__new__')error('Podaj nazwę nowego właściciela.');}
  data.owner=knownOwners.find(n=>Owners.key(n)===Owners.key(data.owner))||Owners.canonical(data.owner)||'Marand';data.date=data.date||today();data.unit_kg=kg/qty;
@@ -417,6 +419,7 @@ function handle(ctx){
     if(st)checkBalance(st.available_qty-old.qty+qty,st.available_kg-old.kg+kg);
     const data={...(old?JSON.parse(old.data):previous)};
     for(const k of ['yarn','supplier','owner','lot','kind','threads','size','meters','date','location','note'])data[k]=String(form[k]??data[k]??'');
+    data.threads=ReceiptCheck.kind(data.kind)==='tarczówki'?Counts.ends(data.threads):'';
     data.unit_kg=kg/qty;data.owner=Owners.canonical(data.owner)||'Marand';data.package_kind=ReceiptCheck.packageKind(data.kind)||data.package_kind;data.kind=ReceiptCheck.kind(data.kind);
     if(old)db.prepare('UPDATE yw_stock SET data=?,qty=?,kg=? WHERE id=?').run(JSON.stringify(data),qty,kg,old.id);
     if(delivery){

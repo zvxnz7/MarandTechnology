@@ -1,6 +1,7 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const Orders=require('./yarn-order-support');
+const Counts=require('./yarn-counts');
 const Owners=require('./yarn-owners');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(db,base,csrf,orders,today,initial={}){
@@ -13,7 +14,7 @@ function render(db,base,csrf,orders,today,initial={}){
  const catalog=db?Orders.yarnCatalog(db).map(y=>y.label):[];
  const suppliers=db?db.prepare('SELECT name FROM yw_suppliers WHERE active=1 ORDER BY name').all().map(s=>s.name):[];
  const standard=v=>{const y=db&&Orders.findYarn(db,v);return y?.is_standard?y.label:'';};
- const open=orders.filter(o=>['open','partial'].includes(o.status)).map(o=>({id:o.id,number:o.number,yarn:standard(o.yarn),supplier:o.supplier,owner:o.owner||o.buyerCompany||'',price_value:o.price_value??String(o.price||'').match(/\d+(?:[.,]\d+)?/)?.[0]??'',currency:o.currency||String(o.price||'').match(/EUR|PLN|USD|GBP/i)?.[0]?.toUpperCase()||'EUR',schedule:o.schedule||[],orderedKg:o.orderedKg,receivedQty:Orders.receivedQty(db,o.id),receivedKg:Orders.receivedKg(db,o.id)}));
+ const open=orders.filter(o=>['open','partial'].includes(o.status)).map(o=>({id:o.id,number:o.number,yarn:standard(o.yarn),supplier:o.supplier,owner:o.owner||o.buyerCompany||'',price_value:o.price_value??String(o.price||'').match(/\d+(?:[.,]\d+)?/)?.[0]??'',currency:o.currency||String(o.price||'').match(/EUR|PLN|USD|GBP/i)?.[0]?.toUpperCase()||'EUR',schedule:(o.schedule||[]).map(s=>({...s,threads:Counts.wholeLabel(s.threads),meters:Counts.wholeLabel(s.meters)})),orderedKg:o.orderedKg,receivedQty:Orders.receivedQty(db,o.id),receivedKg:Orders.receivedKg(db,o.id)}));
  const field=(label,name,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
  const select=(label,name,options)=>'<label>'+esc(label)+'<select name="'+name+'">'+options.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('')+'</select></label>';
  return '<link rel="stylesheet" href="/static/yarn-orders.css"><script defer src="/static/yarn-receipt.js"></script>'+
@@ -31,7 +32,7 @@ function render(db,base,csrf,orders,today,initial={}){
  '<tr data-container-row hidden><th>Liczba kontenerów</th><td data-ordered="containers">—</td><td>'+field('Liczba kontenerów','container_qty','','number','min="1" step="1"')+'</td></tr>'+
  '<tr><th data-qty-label>Liczba sztuk</th><td data-ordered="qty">—</td><td>'+field('Liczba sztuk','qty','','number','min="1" step="1" required')+'</td></tr>'+
  '<tr data-beam-row><th>Rozmiar tarczówki</th><td data-ordered="size">—</td><td>'+select('Rozmiar tarczówki','size',[['','Wybierz'],...['21x21','30x21','21x42','30x42'].map(x=>[x,x])])+'</td></tr>'+
- '<tr data-beam-row><th>Ends / metry</th><td data-ordered="threads_meters">—</td><td><div class="yw-pair">'+field('Ends','threads')+field('Liczba metrów','meters')+'</div></td></tr>'+
+ '<tr data-beam-row><th>Ends / metry</th><td data-ordered="threads_meters">—</td><td><div class="yw-pair">'+field('Ends','threads','text','inputmode="numeric" pattern="[0-9]+([.,]0+)?" title="Ends musi być liczbą całkowitą"')+field('Liczba metrów','meters')+'</div></td></tr>'+
  '<tr><th>Masa łączna [kg]</th><td data-ordered="kg">—</td><td>'+field('Masa łączna [kg]','kg','','number','min="0.001" step="any" required')+'</td></tr>'+
  '<tr data-price-row><th>Cena za 1 kg</th><td data-ordered="price">—</td><td><div class="yw-pair">'+field('Cena','price_value','','text','inputmode="decimal"')+select('Waluta','currency',[['EUR','EUR'],['PLN','PLN'],['USD','USD']])+'</div></td></tr>'+
  '<tr><th>Waga jednej sztuki</th><td data-ordered="unit">—</td><td><output data-unit-weight>—</output></td></tr></tbody></table>'+
