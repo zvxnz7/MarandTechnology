@@ -36,6 +36,7 @@ const navigation = [
     { id: 'yarn-orders', label: 'Zamówienia', href: '/magazyn-przedzy?tab=orders' },
     { id: 'yarn-deliveries', label: 'Dostawy', href: '/magazyn-przedzy?tab=deliveries' },
     { id: 'yarn-moves', label: 'Wydania', href: '/magazyn-przedzy?tab=moves' },
+    { id: 'yarn-wyklejki', label: 'Wyklejki', href: '/magazyn-przedzy/wyklejki' },
   ] },
   { id: 'finishing', label: 'WYKAŃCZANIE', href: '/finishing/orders', children: [
     ...finishingLinks,

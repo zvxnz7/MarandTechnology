@@ -22,8 +22,8 @@ function unzip(buffer) {
     const localNameLength=buffer.readUInt16LE(localOffset+26),localExtraLength=buffer.readUInt16LE(localOffset+28),start=localOffset+30+localNameLength+localExtraLength,end=start+compressedSize;
     if(end>buffer.length)fail('Ucięty element w pliku XLSX.');
     const compressed=buffer.subarray(start,end);let content;
-    try{content=method===0?Buffer.from(compressed):method===8?inflateRawSync(compressed):null;}catch{fail('Nie można rozpakować elementu pliku XLSX.');}
-    if(!content)fail('Plik XLSX używa nieobsługiwanej kompresji.');
+    try{content=method===0?Buffer.from(compressed):method===8?inflateRawSync(compressed,{maxOutputLength:Math.max(1,size)}):null;}catch{fail('Nie można rozpakować elementu pliku XLSX.');}
+    if(!content||content.length!==size)fail('Nieprawidłowa kompresja lub rozmiar elementu pliku.');
     files.set(name,content.toString('utf8'));
     cursor+=46+nameLength+extraLength+commentLength;
   }
@@ -119,4 +119,4 @@ function readCalculationWorkbook(buffer) {
   return {sheet:selected.name,rows,duplicateCount};
 }
 
-module.exports={readWorkbook,readCalculationWorkbook,normalizeHeader};
+module.exports={readWorkbook,readCalculationWorkbook,normalizeHeader,unzip,decodeXml,attributes};

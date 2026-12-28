@@ -19,6 +19,7 @@ const DatabaseSnapshot = require('./modules/database-snapshot');
 const Production = require('./modules/production');
 const Warehouse = require('./modules/warehouse');
 const YarnWarehouse = require('./modules/yarn-warehouse');
+const Wyklejki = require('./modules/wyklejki');
 const Finishing = require('./modules/finishing');
 const FinishingCosting = require('./modules/finishing-costing');
 const MarandAI = require('./modules/marand-ai');
@@ -135,6 +136,7 @@ const Photos = require('./modules/photos').create({db,DATA,fail,role,transaction
 Production.initialize(db);
 Warehouse.initialize(db);
 YarnWarehouse.init(db, DATA);
+Wyklejki.init(db);
 
 
 class HttpError extends Error {
@@ -866,7 +868,7 @@ async function handle(req, res) {
       }
     }
     if (req.method === 'POST' && !p.startsWith('/static/')) {
-      if(p==='/magazyn-przedzy/stock-workbook'||p==='/magazyn-przedzy/moves-workbook'||p==='/magazyn-przedzy/deliveries-workbook'){
+      if(p==='/magazyn-przedzy/wyklejki/import'||p==='/magazyn-przedzy/stock-workbook'||p==='/magazyn-przedzy/moves-workbook'||p==='/magazyn-przedzy/deliveries-workbook'){
         if(!req.user||req.user.role!=='admin')fail(403,'Import jest dostępny dla administratora.');
         try{form=JSON.parse((await readImportBody(req)).toString('utf8'));}catch(e){if(e.status)throw e;fail(400,'Nieprawidłowe dane importu.');}
       }else form = await readBody(req);
@@ -1018,6 +1020,7 @@ async function handle(req, res) {
     }
     if (Photos.handle(context) || res.writableEnded) return;
     try {
+      if (Wyklejki.handle(context) || res.writableEnded) return;
       if (YarnWarehouse.handle(context) || res.writableEnded) return;
     } catch (error) {
       if (error.status === 400 || error.status === 503) fail(error.status, error.message);

@@ -495,10 +495,7 @@ function handle(ctx){
   const file=savePdf(db,{...o,generatedBy:require('./attribution').initials(req.user.name)});
   send(req,res,200,fs.readFileSync(file),'application/pdf',{'Content-Disposition':'inline; filename="'+path.basename(file)+'"'});return true;
  }
- const tabs=[['stock','Stany'],['orders','Zamówienia'],['deliveries','Dostawy'],['moves','Wydania'],['nok','NOK'],['settings','Ustawienia']];
- const nokCount=Nok.count(db,req.user);
- const yarnAccess=require('./access-policy').permits(req.user,['yarn_warehouse']);
- const nav=`<nav class="module-tabs" aria-label="Magazyn przędzy">${tabs.filter(([k])=>yarnAccess||k==='nok').map(([k,l])=>`<a class="${tab===k?'selected':''}" ${tab===k?'aria-current="page"':''} href="${k==='nok'?base+'/nok':base+'?tab='+k}">${l}${k==='nok'?`<span class="yw-nok-count" data-yarn-nok-bubble aria-label="${nokCount} otwartych zgłoszeń NOK">${nokCount}</span>`:''}</a>`).join('')}</nav>`;
+ const nav=require('./wyklejki').nav(db,req.user,tab);
  const table=(headers,rows,options={})=>{
   const sortKeys={'Przędza':'yarn','Dostawca':'supplier','LOT':'lot','Data':'date'};
   const stockTable=headers[0]==='Przędza'&&headers[1]==='Dostawca';
