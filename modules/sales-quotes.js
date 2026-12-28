@@ -58,7 +58,6 @@ function page(ctx){
  <div class="panel scroll"><table class="listing compact"><thead><tr><th>Numer oferty</th><th>Data</th><th>Nr klienta</th><th>Firma</th><th>Język</th><th>Artykuły</th><th>Akcje</th></tr></thead><tbody>
  ${rows.map(r=>`<tr data-quote-row data-year="${e(r.date.slice(0,4))}" data-month="${e(r.date.slice(5,7))}" data-search="${e([r.number,r.company,r.clientId?Clients.number(r.clientId):'',...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${r.clientId?Clients.number(r.clientId):'—'}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td><div class="quote-actions">${iconLink('view','Otwórz PDF','/sales/quotes/pdf/'+r.id,'target="_blank" rel="noopener"')}<form method="post" action="/sales/quotes/save-pdf">${csrf}<input type="hidden" name="id" value="${r.id}"><button class="quote-icon" title="Zapisz PDF na serwerze" aria-label="Zapisz PDF na serwerze">${icon('pdf')}</button></form>${iconLink('edit','Edytuj ofertę','/sales/quotes?edit='+r.id)}</div></td></tr>`).join('')||'<tr><td colspan="7">Brak ofert cenowych.</td></tr>'}
  </tbody></table></div>
- ${req.user.role==='admin'?`<details class="panel padded"><summary>Folder do zapisywania ofert PDF</summary><p>PDF zapisuje się w podfolderach według roku. Konto usługi musi mieć dostęp do folderu.</p><form method="post" action="/sales/quotes/folder">${csrf}<label>Folder na serwerze<input name="folder" required value="${e(Storage.folder(db))}"></label><button class="primary">Sprawdź i zapisz</button></form></details>`:''}
  <dialog class="form-dialog quote-dialog" data-quote-dialog data-draggable-dialog aria-labelledby="quote-dialog-title"><div class="dialog-head" data-dialog-drag-handle><div><strong id="quote-dialog-title">${edit?'Edytuj ofertę':'Nowa oferta cenowa'}</strong><small>Sprzedaż · Oferty cenowe</small></div><button type="button" class="dialog-close" data-quote-close aria-label="Zamknij">×</button></div>
  <form method="post" action="/sales/quotes" data-quote-form>
  <div class="dialog-body quote-body">
@@ -87,6 +86,14 @@ function page(ctx){
 }
 function handle(ctx){
  const {p,req,res,db,form,send,redirect,transaction,fail}=ctx;
+ if(p==='/sales/quotes/folder'&&req.method==='GET'){
+  const csrf=`<input type="hidden" name="csrf" value="${e(req.session.csrf)}">`,folder=Storage.folder(db);
+  const body=`<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Folder ofert PDF</h1></div></div>
+   <section class="panel padded"><h2>Folder do zapisywania ofert</h2><p>Obecny folder na serwerze</p><p><strong>${e(folder)}</strong></p>
+   <p>PDF zapisuje się w podfolderach według roku. Konto usługi musi mieć dostęp do zapisu.</p>
+   ${req.user.role==='admin'?`<form method="post" action="/sales/quotes/folder">${csrf}<label>Ścieżka folderu na serwerze<input name="folder" required value="${e(folder)}"></label><button class="primary">Sprawdź i zapisz</button></form>`:''}</section>`;
+  send(req,res,200,V.layout({title:'Folder ofert PDF',user:req.user,csrf:req.session.csrf,flashes:ctx.getFlashes(req),body}));return true;
+ }
  if(p==='/sales/clients'&&req.method==='GET'){clientsPage(ctx);return true;}
  if(p==='/sales/clients'&&req.method==='POST'){
   const data=clientData(form);
@@ -105,7 +112,7 @@ function handle(ctx){
  if(p==='/sales/quotes/folder'&&req.method==='POST'){
   if(req.user.role!=='admin')fail(403,'Zmiana folderu jest dostępna tylko dla administratora.');
   Storage.configure(db,form.folder);
-  redirect(req,res,'/sales/quotes','Zapisano folder ofert PDF.');return true;
+  redirect(req,res,'/sales/quotes/folder','Zapisano folder ofert PDF.');return true;
  }
  if(p==='/sales/quotes'&&req.method==='POST'){
   const q=validate(form.payload);const raw=JSON.parse(form.payload),id=Number(form.id||0),clientId=Number(raw.clientId||0);

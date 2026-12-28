@@ -44,6 +44,7 @@ const navigation = [
     { id: 'sample-shipments', label: 'Wysyłka próbek', href: '/sample-shipments' },
     { id: 'sales-quotes', label: 'Oferty cenowe', href: '/sales/quotes' },
     { id: 'sales-clients', label: 'Klienci', href: '/sales/clients' },
+    { id: 'sales-quote-folder', label: 'Folder ofert PDF', href: '/sales/quotes/folder' },
   ] },
   { id: 'settings', label: 'USTAWIENIA', children: [
     { id: 'users', label: 'Użytkownicy i dostęp', href: '/admin/users', roles: ['admin'] },

@@ -58,3 +58,16 @@ test('PDF zachowuje ścieżkę roku, bezpieczną nazwę i zgłasza brak dostępu
   assert.equal(Clients.number(42),'K000042');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('folder ofert jest osobną kartą obok klientów, a edycja jest dla administratora',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  Quotes.init(db);
+  const nav=require('../modules/navigation').salesTabs('/sales/quotes/folder');
+  assert.match(nav,/Klienci/);assert.match(nav,/selected[^>]*>Folder ofert PDF/);
+  const admin=context(db,'/sales/quotes/folder','GET');Quotes.handle(admin);
+  assert.match(admin.res.body,/Sprawdź i zapisz/);assert.match(admin.res.body,/Marand-serwer/);
+  const reader=context(db,'/sales/quotes/folder','GET');reader.req.user.role='employee';Quotes.handle(reader);
+  assert.doesNotMatch(reader.res.body,/Sprawdź i zapisz/);
+  const post=context(db,'/sales/quotes/folder','POST',{folder:'C:\\test'});post.req.user.role='employee';
+  assert.throws(()=>Quotes.handle(post),/tylko dla administratora/);
+ }finally{db.close();}
+});
