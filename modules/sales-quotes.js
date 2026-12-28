@@ -15,6 +15,9 @@ function init(db){
   company TEXT NOT NULL,date TEXT NOT NULL,data TEXT NOT NULL,created_by INTEGER,updated_at TEXT NOT NULL,
   UNIQUE(year,sequence));
  CREATE TABLE IF NOT EXISTS sales_quote_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);
+ const columns=db.prepare('PRAGMA table_info(sales_quotes)').all().map(c=>c.name);
+ if(!columns.includes('deleted_at'))db.exec('ALTER TABLE sales_quotes ADD COLUMN deleted_at TEXT');
+ if(!columns.includes('deleted_by'))db.exec('ALTER TABLE sales_quotes ADD COLUMN deleted_by INTEGER');
  Clients.init(db);
 }
 const clean=(v,n=250)=>String(v??'').trim().slice(0,n);
@@ -39,6 +42,7 @@ function validate(raw){
  return q;
 }
 const icons={pdf:'<path d="M6 3h8l5 5v13H6zM14 3v6h5M9 15h7m-7 3h5"/>',
+ delete:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
  edit:'<path d="M4 20l4-1 12-12-3-3L5 16zM14 7l3 3"/>',
  view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'};
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
@@ -46,7 +50,7 @@ const iconLink=(kind,label,href,extra='')=>`<a class="quote-icon" href="${href}"
 const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('pl-PL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]);
 function page(ctx){
  const {db,req,res,send,url}=ctx;
- const rows=db.prepare('SELECT * FROM sales_quotes ORDER BY id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,clientId:r.client_id,number:r.number,version:version(r)}));
+ const rows=db.prepare('SELECT * FROM sales_quotes WHERE deleted_at IS NULL ORDER BY id DESC').all().map(r=>({...JSON.parse(r.data),id:r.id,clientId:r.client_id,number:r.number,version:version(r)}));
  const edit=rows.find(r=>r.id===Number(url.searchParams.get('edit')));
  const clients=db.prepare('SELECT * FROM sales_clients ORDER BY name').all().map(c=>({...c,company:c.name,clientNumber:Clients.number(c.id)}));
  const years=[...new Set(rows.map(r=>r.date?.slice(0,4)).filter(Boolean))].sort().reverse();
@@ -57,8 +61,9 @@ function page(ctx){
  <button class="primary" type="button" data-quote-new>+ Dodaj ofertę</button></div>
  <section class="panel padded quote-filters"><label>Szukaj oferty<input type="search" data-quote-search autocomplete="off" placeholder="Numer, klient, artykuł (min. 2 znaki)"></label>${select('Rok','year',years.map(y=>[y,y]))}${select('Miesiąc','month',months)}</section>
  <div class="panel scroll"><table class="listing compact"><thead><tr><th>Numer oferty</th><th>Data</th><th>Nr klienta</th><th>Firma</th><th>Język</th><th>Artykuły</th><th>Akcje</th></tr></thead><tbody>
- ${rows.map(r=>`<tr data-quote-row data-year="${e(r.date.slice(0,4))}" data-month="${e(r.date.slice(5,7))}" data-search="${e([r.number,r.company,r.clientId?Clients.number(r.clientId):'',...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${r.clientId?Clients.number(r.clientId):'—'}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td><div class="quote-actions">${iconLink('view','Otwórz PDF','/sales/quotes/pdf/'+r.id,'target="_blank" rel="noopener"')}<form method="post" action="/sales/quotes/save-pdf">${csrf}<input type="hidden" name="id" value="${r.id}"><button class="quote-icon" title="Zapisz PDF na serwerze" aria-label="Zapisz PDF na serwerze">${icon('pdf')}</button></form>${iconLink('edit','Edytuj ofertę','/sales/quotes?edit='+r.id)}</div></td></tr>`).join('')||'<tr><td colspan="7">Brak ofert cenowych.</td></tr>'}
+ ${rows.map(r=>`<tr data-quote-row data-year="${e(r.date.slice(0,4))}" data-month="${e(r.date.slice(5,7))}" data-search="${e([r.number,r.company,r.clientId?Clients.number(r.clientId):'',...r.rows.map(x=>x.product)].join(' '))}"><td><strong>${e(r.number)}</strong></td><td>${e(V.datepl(r.date))}</td><td>${r.clientId?Clients.number(r.clientId):'—'}</td><td>${e(r.company)}</td><td>${r.language==='en'?'English':'Polski'}</td><td>${e(r.rows.map(x=>x.product).join(', '))}</td><td><div class="quote-actions">${iconLink('view','Otwórz PDF','/sales/quotes/pdf/'+r.id,'target="_blank" rel="noopener"')}<form method="post" action="/sales/quotes/save-pdf">${csrf}<input type="hidden" name="id" value="${r.id}"><button class="quote-icon" title="Zapisz PDF na serwerze" aria-label="Zapisz PDF na serwerze">${icon('pdf')}</button></form>${iconLink('edit','Edytuj ofertę','/sales/quotes?edit='+r.id)}<button type="button" class="quote-icon" data-delete-quote="${r.id}" data-number="${e(r.number)}" title="Usuń ofertę" aria-label="Usuń ofertę">${icon('delete')}</button></div></td></tr>`).join('')||'<tr><td colspan="7">Brak ofert cenowych.</td></tr>'}
  </tbody></table></div>
+ <dialog class="form-dialog" data-delete-quote-dialog><div class="dialog-head"><strong>Usuń ofertę</strong><button type="button" class="dialog-close" data-delete-close aria-label="Zamknij">×</button></div><div class="dialog-body"><p>Usunąć ofertę <strong data-delete-number></strong>?</p><p>Zapisany PDF zostanie przeniesiony do podfolderu „usunięte”.</p></div><form method="post" action="/sales/quotes/delete" class="actions quote-delete-actions">${csrf}<input type="hidden" name="id"><button type="button" data-delete-close>Anuluj</button><button class="primary">Potwierdź usunięcie</button></form></dialog>
  <dialog class="form-dialog quote-dialog" data-quote-dialog data-draggable-dialog aria-labelledby="quote-dialog-title"><div class="dialog-head" data-dialog-drag-handle><div><strong id="quote-dialog-title">${edit?'Edytuj ofertę':'Nowa oferta cenowa'}</strong><small>Sprzedaż · Oferty cenowe</small></div><button type="button" class="dialog-close" data-quote-close aria-label="Zamknij">×</button></div>
  <form method="post" action="/sales/quotes" data-quote-form>
  <div class="dialog-body quote-body">
@@ -67,7 +72,7 @@ function page(ctx){
  <section class="quote-section"><h3>Dane oferty</h3><div class="quote-basics">
  <label>Język oferty<select name="language"><option value="pl">Polski</option><option value="en">English</option></select></label>
  <label>Data<input name="date" type="date" required></label></div></section>
- <section class="quote-section"><h3>Klient</h3><div class="quote-client-picker"><div class="quote-search-wrap"><label>Wyszukaj klienta<input type="search" data-quote-client-search placeholder="Wpisz co najmniej 2 znaki" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="quote-client-results"></label><div id="quote-client-results" data-client-results role="listbox" hidden></div></div><button type="button" data-manual-client>Klient ręczny</button></div>
+ <section class="quote-section"><h3>Klient</h3><div class="quote-client-picker"><button type="button" data-catalog-client>Klient z katalogu</button><button type="button" data-manual-client>Klient wpisany ręcznie</button></div>
  <small data-quote-client-number aria-live="polite"></small>
  ${['clientId','company','contact','address','phone','email'].map(k=>`<input type="hidden" name="${k}">`).join('')}</section>
  <section class="quote-section"><h3>Parametry tabeli</h3><p class="muted">Kliknij parametr, aby go zaznaczyć lub odznaczyć.</p><div class="quote-standard-params" data-standard-params></div><div data-quote-params></div><button type="button" data-add-param>+ Dodatkowy parametr</button></section>
@@ -77,7 +82,8 @@ function page(ctx){
  <div class="actions"><button class="primary" type="submit">Zapisz ofertę</button><button type="button" data-quote-close>Anuluj</button></div>
  </form></dialog>
  <dialog class="form-dialog quote-client-dialog" data-client-dialog aria-labelledby="client-dialog-title"><div class="dialog-head"><strong id="client-dialog-title">Klient ręczny</strong><button type="button" class="dialog-close" data-client-close aria-label="Zamknij">×</button></div>
- <form data-client-form><div class="dialog-body quote-fields"><label>Nazwa firmy<input name="company" required maxlength="250"></label><label>Kontakt<input name="contact" maxlength="250"></label><label>Adres<input name="address" maxlength="250"></label><label>Telefon<input name="phone" maxlength="250"></label><label>E-mail<input type="email" name="email" maxlength="250"></label><label class="quote-save-client"><input type="checkbox" name="saveClient"> Dodaj do bazy klientów</label><p data-client-error role="alert" hidden></p></div><div class="actions"><button type="button" data-client-close>Anuluj</button><button type="submit" class="primary">Użyj klienta</button></div></form></dialog>
+ <form data-client-form><div class="dialog-body quote-fields"><label>Nazwa firmy<input name="company" required maxlength="250"></label><label>Kontakt<input name="contact" maxlength="250"></label><label>Adres<input name="address" maxlength="250"></label><label>Telefon<input name="phone" maxlength="250"></label><label>E-mail<input type="email" name="email" maxlength="250"></label><label class="quote-save-client"><input type="checkbox" name="saveClient"> Dodaj klienta do katalogu</label><p data-client-error role="alert" hidden></p></div><div class="actions"><button type="button" data-client-close>Anuluj</button><button type="submit" class="primary">Użyj klienta</button></div></form></dialog>
+ <dialog class="form-dialog quote-catalog-dialog" data-catalog-dialog><div class="dialog-head"><strong>Klient z katalogu</strong><button type="button" class="dialog-close" data-catalog-close aria-label="Zamknij">×</button></div><div class="dialog-body"><label>Wyszukaj klienta<input type="search" data-quote-client-search placeholder="Wpisz co najmniej 2 znaki" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="quote-client-results"></label><div id="quote-client-results" data-client-results role="listbox" hidden></div><p data-catalog-hint class="muted">Wpisz nazwę lub numer klienta.</p></div><div class="actions"><button type="button" data-catalog-close>Anuluj</button><button type="button" data-catalog-add>+ Dodaj klienta</button></div></dialog>
  <style>[data-quote-row][hidden]{display:none!important}.quote-dialog[open]{position:fixed;inset:12px 16px auto;margin:0 auto;display:flex;flex-direction:column;width:min(980px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 24px);padding:0;overflow:hidden}.quote-dialog .dialog-head{gap:14px;cursor:move;user-select:none;touch-action:none;flex:none}.quote-dialog .dialog-head>div{display:grid;gap:2px;flex:1}.quote-dialog .dialog-head small{color:var(--muted);font-size:12px;font-weight:400}.quote-dialog form[data-quote-form]{display:flex;flex-direction:column;min-height:0;margin:0;padding:0;border:0;background:#fff;gap:0}.quote-dialog .quote-body{flex:1;min-height:0;max-height:none;overflow:auto;padding:18px 22px}.quote-dialog .actions{flex:none;padding:12px 22px;margin:0;border-top:1px solid var(--line);background:#fafbfc;justify-content:flex-end}.quote-fields,.quote-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}.quote-param,.quote-actions{display:flex;gap:8px;align-items:center}.quote-param{margin-bottom:8px}.quote-param input{flex:1}.quote-actions form{margin:0}.quote-icon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:5px;border:1px solid #d2dbe3;border-radius:5px;background:#fff;color:#405363;cursor:pointer;flex:none}.quote-icon svg{width:17px;height:17px}.quote-icon:hover,.quote-icon:focus-visible{background:#e8eef3;color:#20394d}.quote-dialog td input,.quote-dialog td select{min-width:85px}.quote-dialog h3{margin:18px 0 10px}.quote-dialog .quote-fields,.quote-dialog .quote-param{min-width:0}.quote-dialog .quote-body>label{margin-top:14px}</style>
  <style>.quote-client-select{display:flex;align-items:end;gap:6px}.quote-client-select label{flex:1;min-width:0}.quote-client-select button{white-space:nowrap}.quote-client-dialog{width:min(580px,calc(100vw - 32px))}.quote-client-dialog .actions{padding:12px 22px;justify-content:flex-end;border-top:1px solid var(--line)}.quote-client-dialog [role=alert]{color:#a12727;grid-column:1/-1;margin:0}</style>
  <link rel="stylesheet" href="/static/sales-quotes.css"><script defer src="/static/sales-quotes.js"></script>`;
@@ -113,6 +119,21 @@ function handle(ctx){
   Storage.configure(db,form.folder);
   redirect(req,res,'/sales/quotes/folder','Zapisano folder ofert PDF.');return true;
  }
+ if(p==='/sales/quotes/delete'&&req.method==='POST'){
+  const row=db.prepare('SELECT * FROM sales_quotes WHERE id=? AND deleted_at IS NULL').get(Number(form.id));
+  if(!row)fail(404,'Nie znaleziono aktywnej oferty.');
+  let archived=null;
+  try{
+   transaction(()=>{
+    archived=Storage.archive(row.number,Storage.folder(db));
+    db.prepare('UPDATE sales_quotes SET deleted_at=?,deleted_by=? WHERE id=? AND deleted_at IS NULL').run(new Date().toISOString(),req.user.id,row.id);
+   });
+  }catch(error){
+   try{Storage.restoreArchive(archived);}catch{console.error('Nie udało się przywrócić PDF po błędzie usuwania oferty.');}
+   redirect(req,res,'/sales/quotes',error.message,'warning');return true;
+  }
+  redirect(req,res,'/sales/quotes','Usunięto ofertę z listy.');return true;
+ }
  if(p==='/sales/quotes'&&req.method==='POST'){
   const q=validate(form.payload);const raw=JSON.parse(form.payload),id=Number(form.id||0),clientId=Number(raw.clientId||0);
   if(clientId){
@@ -122,7 +143,7 @@ function handle(ctx){
   }
   const saved=transaction(()=>{
    if(id){
-    const old=db.prepare('SELECT * FROM sales_quotes WHERE id=?').get(id);if(!old)fail(404,'Nie znaleziono oferty.');
+    const old=db.prepare('SELECT * FROM sales_quotes WHERE id=? AND deleted_at IS NULL').get(id);if(!old)fail(404,'Nie znaleziono oferty.');
     if(form.version!==version(old))fail(409,'Oferta została zmieniona przez innego użytkownika. Zachowaj swoje zmiany i otwórz aktualną ofertę.');
     if(q.company!==old.company||q.date.slice(0,4)!==String(old.year))fail(400,'Firma i rok są częścią numeru oferty. Dla innej firmy lub roku utwórz nową ofertę.');
     const previous=JSON.parse(old.data);for(const k of ['author','authorPhone','authorEmail'])q[k]=previous[k]||'';
@@ -145,7 +166,7 @@ function handle(ctx){
  }
  const pdf=p.match(/^\/sales\/quotes\/pdf\/(\d+)$/);
  if(pdf&&req.method==='GET'){
-  const row=db.prepare('SELECT * FROM sales_quotes WHERE id=?').get(Number(pdf[1]));if(!row)fail(404,'Nie znaleziono oferty.');
+  const row=db.prepare('SELECT * FROM sales_quotes WHERE id=? AND deleted_at IS NULL').get(Number(pdf[1]));if(!row)fail(404,'Nie znaleziono oferty.');
   const bytes=PDF.create({...JSON.parse(row.data),number:row.number,generatedBy:initials(req.user.name),generatedAt:new Date().toISOString()});
   send(req,res,200,bytes,'application/pdf',{'Content-Disposition':'inline; filename="oferta-'+row.id+'.pdf"'});return true;
  }
@@ -159,7 +180,7 @@ function clientData(form){
 }
 function clientsPage(ctx){
  const {db,req,res,send}=ctx;
- const clients=db.prepare('SELECT c.*,count(q.id) quote_count FROM sales_clients c LEFT JOIN sales_quotes q ON q.client_id=c.id GROUP BY c.id ORDER BY c.name').all();
+ const clients=db.prepare('SELECT c.*,count(q.id) quote_count FROM sales_clients c LEFT JOIN sales_quotes q ON q.client_id=c.id AND q.deleted_at IS NULL GROUP BY c.id ORDER BY c.name').all();
  const csrf=`<input type="hidden" name="csrf" value="${e(req.session.csrf)}">`;
  const body=`<div class="pagehead"><div><span class="eyebrow">SPRZEDAŻ</span><h1>Klienci</h1></div><button class="primary" type="button" data-client-new>+ Dodaj klienta</button></div>
  <section class="panel padded"><label>Szukaj klienta<input type="search" data-client-search placeholder="Numer, nazwa, kontakt (min. 2 znaki)"></label></section>
@@ -170,7 +191,7 @@ function clientsPage(ctx){
  send(req,res,200,V.layout({title:'Klienci',user:req.user,csrf:req.session.csrf,flashes:ctx.getFlashes(req),body}));
 }
 function writePdf(db,id,user){
- const row=db.prepare('SELECT * FROM sales_quotes WHERE id=?').get(id);
+ const row=db.prepare('SELECT * FROM sales_quotes WHERE id=? AND deleted_at IS NULL').get(id);
  if(!row)throw Object.assign(Error('Nie znaleziono oferty.'),{status:404});
  const bytes=PDF.create({...JSON.parse(row.data),number:row.number,generatedBy:initials(user.name),generatedAt:new Date().toISOString()});
  return Storage.save(row.number,bytes,Storage.folder(db));

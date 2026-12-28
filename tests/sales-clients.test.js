@@ -48,6 +48,28 @@ test('migracja zachowuje starsze oferty bez automatycznego tworzenia klientów',
   assert.equal(db.prepare('SELECT count(*) n FROM sales_clients').get().n,0);
  }finally{db.close();}
 });
+
+test('wybór klienta ma osobne okna, a usunięcie oferty archiwizuje PDF i zachowuje numer',()=>{
+ const db=new DatabaseSync(':memory:'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-delete-'));try{
+  Quotes.init(db);require('../modules/accounts').init(db);
+  db.prepare("INSERT INTO sales_quote_settings VALUES('pdf-folder',?)").run(dir);
+  const q={company:'Test',date:'2026-12-23',rows:[{product:'A'}]};
+  Quotes.handle(context(db,'/sales/quotes','POST',{payload:JSON.stringify(q)}));
+  const list=context(db,'/sales/quotes','GET');Quotes.handle(list);
+  assert.match(list.res.body,/Klient z katalogu/);assert.match(list.res.body,/Klient wpisany ręcznie/);
+  assert.match(list.res.body,/Dodaj klienta/);assert.match(list.res.body,/Potwierdź usunięcie/);
+  const original=path.join(dir,'2026','Oferta-2026-1-TEST.pdf');assert.ok(fs.existsSync(original));
+  Quotes.handle(context(db,'/sales/quotes/delete','POST',{id:1}));
+  assert.ok(db.prepare('SELECT deleted_at FROM sales_quotes WHERE id=1').get().deleted_at);
+  assert.equal(fs.existsSync(original),false);assert.equal(fs.readdirSync(path.join(dir,'usunięte','2026')).length,1);
+  assert.throws(()=>Quotes.handle(context(db,'/sales/quotes/pdf/1','GET')),/Nie znaleziono/);
+  Quotes.handle(context(db,'/sales/quotes','POST',{payload:JSON.stringify(q)}));
+  assert.equal(db.prepare('SELECT max(sequence) n FROM sales_quotes').get().n,2);
+  db.prepare("UPDATE sales_quote_settings SET value=? WHERE key='pdf-folder'").run(path.join(dir,'missing'));
+  const blocked=context(db,'/sales/quotes/delete','POST',{id:2});Quotes.handle(blocked);
+  assert.equal(blocked.res.category,'warning');assert.equal(db.prepare('SELECT deleted_at FROM sales_quotes WHERE id=2').get().deleted_at,null);
+ }finally{db.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('PDF zachowuje ścieżkę roku, bezpieczną nazwę i zgłasza brak dostępu',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'marand-pdf-'));try{
   const file=Storage.save('12/ŁÓDŹ: A/2026',Buffer.from('%PDF-test'),dir);

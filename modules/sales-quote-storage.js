@@ -42,4 +42,17 @@ function save(number,bytes,directory){
   throw Object.assign(Error('Nie udało się zapisać PDF w folderze '+directory+'. Sprawdź dostęp i uprawnienia konta usługi. Ofertę można zapisać ponownie ikoną PDF.'),{cause,code:'SALES_QUOTE_PDF_WRITE'});
  }
 }
-module.exports={DEFAULT_FOLDER,folder,configure,filename,save};
+function archive(number,directory){
+ try{
+  if(!fs.statSync(directory).isDirectory())throw Error('To nie jest folder.');
+  const year=String(number).split('/').at(-1);
+  if(!/^\d{4}$/.test(year))throw Error('Nieprawidłowy rok oferty.');
+  const original=path.join(directory,year,filename(number));
+  try{fs.statSync(original);}catch(error){if(error.code==='ENOENT')return null;throw error;}
+  const dir=path.join(directory,'usunięte',year);fs.mkdirSync(dir,{recursive:true});
+  const archived=path.join(dir,randomUUID()+'-'+filename(number));fs.renameSync(original,archived);
+  return {original,archived};
+ }catch(cause){throw Object.assign(Error('Nie udało się przenieść PDF do folderu usuniętych ofert. Sprawdź dostęp serwera do folderu.'),{cause,code:'SALES_QUOTE_PDF_ARCHIVE'});}
+}
+function restoreArchive(entry){if(entry)fs.renameSync(entry.archived,entry.original);}
+module.exports={DEFAULT_FOLDER,folder,configure,filename,save,archive,restoreArchive};

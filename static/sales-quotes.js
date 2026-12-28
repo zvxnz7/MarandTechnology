@@ -3,7 +3,7 @@
  const dialog=document.querySelector('[data-quote-dialog]');if(!dialog)return;
  const form=dialog.querySelector('[data-quote-form]'),clientDialog=document.querySelector('[data-client-dialog]'),clientForm=clientDialog.querySelector('form');
  const initial=JSON.parse(document.querySelector('[data-quote-initial]').value),clients=JSON.parse(document.querySelector('[data-quote-clients]').value);
- const search=dialog.querySelector('[data-quote-client-search]'),results=dialog.querySelector('[data-client-results]'),clientNumber=dialog.querySelector('[data-quote-client-number]');
+ const catalog= document.querySelector('[data-catalog-dialog]'),search=catalog.querySelector('[data-quote-client-search]'),results=catalog.querySelector('[data-client-results]'),clientNumber=dialog.querySelector('[data-quote-client-number]');
  const defaults=[['Surowiec','Composition'],['Gramatura','gsm'],['Szerokość','Width'],['Kolor','Colour']];
  const fields=['company','contact','address','phone','email'];
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,8 +16,7 @@
  function choose(c){
   form.elements.clientId.value=c?.id||'';
   for(const k of fields)form.elements[k].value=c?.[k]||'';
-  search.value=c?.company||'';
-  clientNumber.textContent=c?(c.clientNumber||'Klient wpisany ręcznie'):'';
+  clientNumber.textContent=c?c.company+' · '+(c.clientNumber||'Klient wpisany ręcznie') : 'Nie wybrano klienta.';
   closeResults();
  }
  function closeResults(){results.hidden=true;search.setAttribute('aria-expanded','false');search.removeAttribute('aria-activedescendant');active=-1;}
@@ -35,9 +34,9 @@
  function selectClient(c){
   if(!c)return;
   if(form.elements.id.value&&norm(c.company)!==norm(initial.company)){
-   search.value=form.elements.company.value||initial.company;closeResults();window.alert('W edycji istniejącej oferty nie można zmienić firmy.');return;
+   closeResults();window.alert('W edycji istniejącej oferty nie można zmienić firmy.');return;
   }
-  choose(c);dirty=true;
+  choose(c);dirty=true;catalog.close();
  }
  function load(data){
   form.elements.language.value=data.language||'pl';form.elements.date.value=data.date||'';form.elements.notes.value=data.notes||'';
@@ -63,10 +62,7 @@
   dialog.querySelector('[data-quote-items]').innerHTML=rows.map((r,i)=>`<tr><td>${input(i,'product',r.product)}</td>${activeParams.map(p=>`<td><input data-row="${i}" data-value="${esc(p.key)}" value="${esc(r.values[p.key])}"></td>`).join('')}<td>${input(i,'price',r.price)}</td><td><select data-row="${i}" data-field="currency">${['EUR','PLN','USD','GBP'].map(c=>`<option ${c===r.currency?'selected':''}>${c}</option>`).join('')}</select></td><td><input list="quote-units" data-row="${i}" data-field="unit" value="${esc(r.unit)}"></td><td><button type="button" class="quote-icon" data-remove-row="${i}" title="Usuń artykuł" aria-label="Usuń artykuł">${trash}</button></td></tr>`).join('');
  }
  const units=document.createElement('datalist');units.id='quote-units';units.innerHTML=['mb','m²','kg','szt.','linear meter','m2','pcs'].map(u=>`<option value="${esc(u)}"></option>`).join('');dialog.append(units);
- search.addEventListener('input',()=>{
-  if(search.value!==form.elements.company.value){form.elements.clientId.value='';for(const k of fields)form.elements[k].value='';clientNumber.textContent='';}
-  dirty=true;suggest();
- });
+ search.addEventListener('input',suggest);
  search.addEventListener('focus',suggest);
  search.addEventListener('keydown',ev=>{
   if(results.hidden)return;
@@ -76,7 +72,16 @@
  });
  results.addEventListener('mousedown',ev=>ev.preventDefault());
  results.addEventListener('click',ev=>{const b=ev.target.closest('[data-match]');if(b)selectClient(matches[Number(b.dataset.match)]);});
- search.addEventListener('blur',()=>setTimeout(closeResults,120));
+ catalog.querySelectorAll('[data-catalog-close]').forEach(b=>b.addEventListener('click',()=>catalog.close()));
+ catalog.querySelector('[data-catalog-add]').addEventListener('click',()=>{
+  catalog.close();openManual(true,search.value.trim());
+ });
+ function openManual(save=false,query=''){
+  clientForm.reset();for(const k of fields)clientForm.elements[k].value=save?'':form.elements[k].value||'';
+  if(!clientForm.elements.company.value)clientForm.elements.company.value=query;
+  clientForm.elements.saveClient.checked=save;
+  clientDialog.querySelector('[data-client-error]').hidden=true;clientDialog.showModal();
+ }
  dialog.addEventListener('input',ev=>{
   dirty=true;const t=ev.target,d=t.dataset;
   if(d.paramIndex!==undefined)custom[Number(d.paramIndex)][lang()]=t.value;
@@ -87,10 +92,9 @@
   const b=ev.target.closest('button');if(!b)return;
   if(b.hasAttribute('data-quote-close')){if(!dirty||window.confirm('Zamknąć formularz bez zapisywania zmian?')){dirty=false;dialog.close();}return;}
   if(b.hasAttribute('data-manual-client')){
-   clientForm.reset();for(const k of fields)clientForm.elements[k].value=form.elements[k].value||'';
-   if(!clientForm.elements.company.value)clientForm.elements.company.value=search.value;
-   clientDialog.querySelector('[data-client-error]').hidden=true;closeResults();clientDialog.showModal();return;
+   openManual();return;
   }
+  if(b.hasAttribute('data-catalog-client')){search.value='';closeResults();catalog.showModal();search.focus();return;}
   if(b.dataset.standard!==undefined){const p=standards[Number(b.dataset.standard)];if(!p.selected&&params().length>=30)return;p.selected=!p.selected;dirty=true;render();}
   if(b.hasAttribute('data-add-param')){custom.push({key:'custom'+(++nextKey),pl:'',en:''});dirty=true;render();dialog.querySelector('[data-quote-params] .quote-param:last-child input')?.focus();}
   if(b.dataset.removeParam!==undefined){custom.splice(Number(b.dataset.removeParam),1);dirty=true;render();}
@@ -126,6 +130,12 @@
   const data=Object.fromEntries(new FormData(form));data.params=normalized;data.rows=items;form.elements.payload.value=JSON.stringify(data);submitted=true;
  });
  window.addEventListener('beforeunload',ev=>{if(dirty&&!submitted){ev.preventDefault();ev.returnValue='';}});
+ const deleteDialog=document.querySelector('[data-delete-quote-dialog]');
+ document.querySelectorAll('[data-delete-quote]').forEach(b=>b.addEventListener('click',()=>{
+  deleteDialog.querySelector('[name=id]').value=b.dataset.deleteQuote;deleteDialog.querySelector('[data-delete-number]').textContent=b.dataset.number;deleteDialog.showModal();
+ }));
+ deleteDialog.querySelectorAll('[data-delete-close]').forEach(b=>b.addEventListener('click',()=>deleteDialog.close()));
+ deleteDialog.querySelector('form').addEventListener('submit',ev=>{ev.currentTarget.querySelector('[type=submit],.primary').disabled=true;});
  document.querySelector('[data-quote-new]').addEventListener('click',()=>{
   form.elements.id.value='';form.elements.version.value='';dialog.querySelector('#quote-dialog-title').textContent='Nowa oferta cenowa';
   load({...initial,clientId:'',company:'',contact:'',address:'',phone:'',email:'',notes:'',params:[],rows:[]});dirty=false;submitted=false;dialog.showModal();

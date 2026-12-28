@@ -24,3 +24,8 @@
 .quote-client-dialog .quote-fields{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
 .quote-client-dialog .quote-save-client{grid-column:1/-1}
 @media(max-width:600px){.quote-dialog .quote-basics,.quote-client-dialog .quote-fields{grid-template-columns:1fr}.quote-dialog .quote-client-picker{align-items:stretch;flex-direction:column}.quote-dialog .quote-client-picker>button{align-self:flex-start}}
+.quote-catalog-dialog{width:min(580px,calc(100vw - 32px))}
+.quote-catalog-dialog [data-client-results]:not([hidden]){max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.quote-catalog-dialog [data-client-results] button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;padding:9px 12px;font-size:13px}
+.quote-catalog-dialog [data-client-results] button[aria-selected=true]{background:#e8eff5}
+.quote-catalog-dialog .actions,.quote-delete-actions{padding:12px 22px;justify-content:flex-end;border-top:1px solid var(--line)}
