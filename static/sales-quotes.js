@@ -67,7 +67,8 @@
    <div class="quote-paper-parties">${party('Marand',['MARAND',(en?'Address':'Adres')+': 93-478 Łódź, ul. Burtowa 10','Tel.: +48426800200','E-mail: biuro@marand.pl',(en?'Tax number':'NIP')+': 729-000-65-39'])}
    ${party(labels.client,[val('contact'),labels.company+': '+val('company'),labels.address+': '+val('address'),'Tel.: '+val('phone'),'E-mail: '+val('email')])}</div>
    <table class="quote-paper-table">${columns}<thead><tr>${head(headings[0])}<th class="quote-paper-product"><span class="quote-paper-fit">${esc(headings[1])}</span></th>${headings.slice(2).map(head).join('')}</tr></thead><tbody>${items}</tbody></table>
-   <div class="quote-paper-notes"><b>${esc(labels.notes)}:</b><div>${esc(data.notes)}</div><p class="quote-paper-terms">${esc(terms)}</p></div>
+   ${String(data.notes||'').trim()?`<div class="quote-paper-notes"><b>${esc(labels.notes)}:</b><div>${esc(data.notes)}</div></div>`:''}
+   <p class="quote-paper-terms">${esc(terms)}</p>
    <div class="quote-paper-author">${esc(labels.prepared)}:<br><b>${esc(author.name)}</b><br>${esc(author.phone)}<br>${esc(author.email)}</div>`;
   requestAnimationFrame(()=>fitPaper(paper));
  }

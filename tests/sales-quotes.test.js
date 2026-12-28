@@ -62,6 +62,14 @@ test('oferta: warunki zamówienia są drukowane małą czcionką pod informacjam
  assert.match(PDF.orderTerms('en'),/acceptance of the terms/);
 });
 
+test('oferta bez informacji dodatkowych nie drukuje pustej sekcji',()=>{
+ const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-28',company:'Test',notes:'  ',
+  rows:[{product:'A',price:'1',currency:'EUR',unit:'mb'}]}).toString('latin1');
+ const bold=loadFont(true),italic=loadFont(false,true);
+ assert.ok(!pdf.includes('<'+bold.encode('Uwagi:')+'> Tj'));
+ assert.ok(pdf.includes('<'+italic.encode(PDF.orderTerms('pl'))+'> Tj'));
+});
+
 test('oferta: osadzone czcionki Unicode i stopka generowania',()=>{
  const pdf=PDF.create({number:'1/ŁÓDŹ/2026',date:'2026-12-23',company:'Łódź',author:'Wojtek Mantusz',generatedBy:'WM',generatedAt:'2026-12-23T12:00:00Z',rows:[{product:'Przędza'}]});
  const text=pdf.toString('latin1');
@@ -98,5 +106,7 @@ test('lista ofert pokazuje inicjały autora i podgląd w programie',()=>{
    send:(req,res,status,body)=>{html=body;}});
   assert.match(html,/<th>Autor<\/th>/);assert.match(html,/<td>WM<\/td>/);
   assert.match(html,/data-quote-preview-id="1"/);assert.match(html,/data-saved-quote-dialog/);
+  assert.doesNotMatch(html,/action="\/sales\/quotes\/save-pdf"/);
+  assert.doesNotMatch(html,/title="Otwórz PDF"/);
  }finally{db.close();}
 });
