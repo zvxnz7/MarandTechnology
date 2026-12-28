@@ -36,6 +36,12 @@ test('oferta: osadzone czcionki Unicode i stopka generowania',()=>{
  assert.equal((text.match(/\/FontFile2\b/g)||[]).length,2);
  assert.equal((text.match(/\/ToUnicode\b/g)||[]).length,2);
 });
+
+test('cena netto w pozycjach PDF jest pogrubiona',()=>{
+ const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-23',company:'Test',params:[],
+  rows:[{product:'A',price:'21,38',currency:'EUR',unit:'mb'},{product:'B',price:'25,00',currency:'PLN',unit:'kg'}]});
+ assert.equal((pdf.toString('latin1').match(/BT \/F2 8\.5 Tf/g)||[]).length,2);
+});
 test('oferty: inicjalizacja i pusty widok',()=>{
  const db=new DatabaseSync(':memory:');try{
   Quotes.init(db);Quotes.init(db);let html='';

@@ -76,12 +76,13 @@ function create(q){
   setup(group);header();tableHead();
   (q.rows||[]).forEach((r,index)=>{
   const values=[index+1,r.product,...params.map(p=>r.values?.[p.key]||''),r.price,r.currency,r.unit];
-  const cells=values.map((v,i)=>wrap(v,widths[i]-6,8.5));
+  const priceColumn=params.length+2;
+  const cells=values.map((v,i)=>wrap(v,widths[i]-6,8.5,i===priceColumn));
   let remaining=Math.max(...cells.map(c=>c.length)),offset=0;
   while(remaining>0){
    if(y>765)next();
    const take=Math.min(remaining,Math.max(1,Math.floor((785-y-6)/11))),h=take*11+6;let x=57;
-   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);cellText(x,y,widths[i],h,lines.slice(offset,offset+take),8.5,false,i===1);x+=widths[i];});
+   cells.forEach((lines,i)=>{rect(x,y,widths[i],h);cellText(x,y,widths[i],h,lines.slice(offset,offset+take),8.5,i===priceColumn,i===1);x+=widths[i];});
    y+=h;offset+=take;remaining-=take;if(remaining)next();
   }
   });
