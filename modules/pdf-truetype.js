@@ -4,13 +4,14 @@ const path=require('node:path');
 const zlib=require('node:zlib');
 
 // Embed an installed TrueType font so PDF viewers use its actual glyphs and metrics.
-function loadFont(bold){
+function loadFont(bold,italic=false){
  const win=process.env.WINDIR||'C:/Windows';
- const candidates=[path.join(win,'Fonts',bold?'arialbd.ttf':'arial.ttf'),
-  `/usr/share/fonts/truetype/liberation2/LiberationSans-${bold?'Bold':'Regular'}.ttf`,
-  `/usr/share/fonts/truetype/liberation/LiberationSans-${bold?'Bold':'Regular'}.ttf`,
-  `/usr/share/fonts/truetype/dejavu/DejaVuSans${bold?'-Bold':''}.ttf`,
-  `/Library/Fonts/Arial${bold?' Bold':''}.ttf`];
+ const style=bold?(italic?'BoldItalic':'Bold'):(italic?'Italic':'Regular');
+ const candidates=[path.join(win,'Fonts',bold?(italic?'arialbi.ttf':'arialbd.ttf'):(italic?'ariali.ttf':'arial.ttf')),
+  `/usr/share/fonts/truetype/liberation2/LiberationSans-${style}.ttf`,
+  `/usr/share/fonts/truetype/liberation/LiberationSans-${style}.ttf`,
+  `/usr/share/fonts/truetype/dejavu/DejaVuSans${bold?(italic?'-BoldOblique':'-Bold'):(italic?'-Oblique':'')}.ttf`,
+  `/Library/Fonts/Arial${bold?(italic?' Bold Italic':' Bold'):(italic?' Italic':'')}.ttf`];
  let b;
  for(const file of candidates){
   try{
@@ -69,7 +70,7 @@ function loadFont(bold){
   const compressed=zlib.deflateSync(d),file=add(stream(`/Filter /FlateDecode /Length1 ${d.length}`,compressed));
   const bbox=[36,38,40,42].map(o=>scale(d.readInt16BE(head+o))).join(' ');
   const ascent=scale(d.readInt16BE(hhea+4)),descent=scale(d.readInt16BE(hhea+6));
-  const desc=add(`<< /Type /FontDescriptor /FontName /${name} /Flags 32 /FontBBox [${bbox}] /ItalicAngle 0 /Ascent ${ascent} /Descent ${descent} /CapHeight ${ascent} /StemV ${bold?120:80} /FontFile2 ${file} 0 R >>`);
+  const desc=add(`<< /Type /FontDescriptor /FontName /${name} /Flags ${italic?96:32} /FontBBox [${bbox}] /ItalicAngle ${italic?-12:0} /Ascent ${ascent} /Descent ${descent} /CapHeight ${ascent} /StemV ${bold?120:80} /FontFile2 ${file} 0 R >>`);
   const widths=[...used.keys()].sort((a,b)=>a-b).map(g=>`${g} [${width(g)}]`).join(' ');
   const cid=add(`<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${desc} 0 R /CIDToGIDMap /Identity /DW 1000 /W [${widths}] >>`);
   const pairs=[...used].map(([g,c])=>{

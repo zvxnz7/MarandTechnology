@@ -56,17 +56,18 @@ test('oferta: warunki zamówienia są drukowane małą czcionką pod informacjam
  assert.equal(PDF.orderTerms('pl'),'Zamówienie produktu oznacza akceptację warunków oferty oraz Regulaminu zamówień.');
  const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-28',company:'Test',notes:'Uwagi klienta',
   rows:[{product:'A',price:'1',currency:'EUR',unit:'mb'}]}).toString('latin1');
- const regular=loadFont(false);
- assert.ok(pdf.includes('<'+regular.encode(PDF.orderTerms('pl'))+'> Tj'));
+ const italic=loadFont(false,true);
+ assert.ok(pdf.includes('BT /F3 7.5 Tf'));
+ assert.ok(pdf.includes('<'+italic.encode(PDF.orderTerms('pl'))+'> Tj'));
  assert.match(PDF.orderTerms('en'),/acceptance of the terms/);
 });
 
 test('oferta: osadzone czcionki Unicode i stopka generowania',()=>{
  const pdf=PDF.create({number:'1/ŁÓDŹ/2026',date:'2026-12-23',company:'Łódź',author:'Wojtek Mantusz',generatedBy:'WM',generatedAt:'2026-12-23T12:00:00Z',rows:[{product:'Przędza'}]});
  const text=pdf.toString('latin1');
- assert.equal((text.match(/\/Subtype \/Type0\b/g)||[]).length,2);
- assert.equal((text.match(/\/FontFile2\b/g)||[]).length,2);
- assert.equal((text.match(/\/ToUnicode\b/g)||[]).length,2);
+ assert.equal((text.match(/\/Subtype \/Type0\b/g)||[]).length,3);
+ assert.equal((text.match(/\/FontFile2\b/g)||[]).length,3);
+ assert.equal((text.match(/\/ToUnicode\b/g)||[]).length,3);
 });
 
 test('cena netto w pozycjach PDF jest pogrubiona',()=>{

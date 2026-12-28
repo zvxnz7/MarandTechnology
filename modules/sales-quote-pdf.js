@@ -27,17 +27,17 @@ function jpegSize(b){
  throw Error('Nieprawidłowe logo JPEG.');
 }
 function create(q){
- const fonts=fontPair||=( [loadFont(false),loadFont(true)] );
+ const fonts=fontPair||=( [loadFont(false),loadFont(true),loadFont(false,true)] );
  const en=q.language==='en',l=en?{
   offer:'Offer No.',date:'Date',sender:'Marand',customer:'Client',company:'Company',address:'Address',phone:'Tel.',email:'E-mail',tax:'Tax number',product:'Product',price:'Net price',currency:'Currency',unit:'Unit',notes:'Additional information',prepared:'Prepared by'
  }:{offer:'Oferta nr',date:'Data sporządzenia',sender:'Marand',customer:'Klient',company:'Firma',address:'Adres',phone:'Tel.',email:'E-mail',tax:'NIP',product:'Nazwa',price:'Cena netto',currency:'Waluta',unit:'J.m.',notes:'Uwagi',prepared:'Przygotował(a)'};
  const logo=fs.readFileSync(path.join(__dirname,'../static/technical-sheet-logo.jpeg')),[iw,ih]=jpegSize(logo);
  const pages=[];let ops='',y=0;
  const rect=(x,t,w,h,fill=false)=>{ops+=`${fill?'0.85 g ':''} ${x} ${842-t-h} ${w} ${h} re ${fill?'B 0 g':'S'}\n`;};
- const txt=(x,t,v,size=10,bold=false)=>{ops+=`BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${x} ${842-t-size} Tm <${fonts[bold?1:0].encode(v)}> Tj ET\n`;};
+ const txt=(x,t,v,size=10,bold=false,italic=false)=>{const f=italic?2:bold?1:0;ops+=`BT /F${f+1} ${size} Tf 1 0 0 1 ${x} ${842-t-size} Tm <${fonts[f].encode(v)}> Tj ET\n`;};
  const image=(x,t,w,h)=>{ops+=`q ${w} 0 0 ${h} ${x} ${842-t-h} cm /Logo Do Q\n`;};
- const wrap=(v,width,size,bold=false)=>{
-  const measure=s=>fonts[bold?1:0].measure(s,size),out=[];
+ const wrap=(v,width,size,bold=false,italic=false)=>{
+  const measure=s=>fonts[italic?2:bold?1:0].measure(s,size),out=[];
   for(const line of String(v??'').split(/\r?\n/)){
    let cur='';for(let word of line.split(/\s+/)){
     if(cur&&measure(cur+' '+word)>width){out.push(cur);cur='';}
@@ -160,9 +160,9 @@ function create(q){
  if(y>660){pages.push(ops);header();}
  y+=18;txt(57,y,l.notes+':',10,true);y+=17;
  for(const line of q.notes?wrap(q.notes,475,9):[]){if(y>780){pages.push(ops);header();}txt(57,y,line,9);y+=12;}
- const terms=wrap(orderTerms(en?'en':'pl'),475,7.5);
+ const terms=wrap(orderTerms(en?'en':'pl'),475,7.5,false,true);
  if(y+terms.length*10+6>785){pages.push(ops);header();}
- y+=4;for(const line of terms){txt(57,y,line,7.5);y+=10;}
+ y+=4;for(const line of terms){txt(57,y,line,7.5,false,true);y+=10;}
  y+=24;if(y>730){pages.push(ops);header();y+=20;}
  txt(345,y,l.prepared+':',9);txt(345,y+15,q.author||'',10,true);txt(345,y+30,q.authorPhone||'',9);txt(345,y+43,q.authorEmail||'',9);
  pages.push(ops);
@@ -174,12 +174,12 @@ function create(q){
  const objects=[null,null,null];
  const add=v=>{objects.push(Buffer.isBuffer(v)?v:Buffer.from(v,'binary'));return objects.length-1;};
  const stream=(dict,b)=>Buffer.concat([Buffer.from(`<< ${dict} /Length ${b.length} >>\nstream\n`),b,Buffer.from('\nendstream')]);
- const regular=fonts[0].embed(add,stream),bold=fonts[1].embed(add,stream);
+ const regular=fonts[0].embed(add,stream),bold=fonts[1].embed(add,stream),italic=fonts[2].embed(add,stream);
  const img=add(stream(`/Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`,logo));
  const ids=[];
  for(const page of pages){
   const data=add(stream('',Buffer.from(page,'binary')));
-  ids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R >> /XObject << /Logo ${img} 0 R >> >> /Contents ${data} 0 R >>`));
+  ids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R /F3 ${italic} 0 R >> /XObject << /Logo ${img} 0 R >> >> /Contents ${data} 0 R >>`));
  }
  objects[1]=Buffer.from('<< /Type /Catalog /Pages 2 0 R >>');
  objects[2]=Buffer.from(`<< /Type /Pages /Count ${ids.length} /Kids [${ids.map(id=>id+' 0 R').join(' ')}] >>`);

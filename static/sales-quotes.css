@@ -65,7 +65,7 @@
 .quote-preview-paper .quote-paper-price{font-weight:400}
 .quote-dialog .quote-item-fields label{overflow-wrap:normal}
 .quote-paper-notes{margin-top:5%;white-space:pre-wrap}
-.quote-paper-terms{margin:0.6em 0 0;font-size:.78em;line-height:1.3}
+.quote-paper-terms{margin:0.6em 0 0;font-size:.78em;line-height:1.3;font-style:italic}
 .quote-paper-author{margin:7% 0 0 55%}
 @media(max-width:900px){.quote-dialog .quote-body{grid-template-columns:minmax(0,1fr)}.quote-dialog .quote-preview{position:static}.quote-preview-paper{max-width:480px;margin:auto;font-size:10px}}
 .quote-read-preview[open]{width:min(720px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 24px);display:flex;flex-direction:column;padding:0;overflow:hidden}
