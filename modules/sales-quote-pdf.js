@@ -61,12 +61,12 @@ function create(q){
  const header=()=>{
   ops='0.5 w 0 G 0 g\n';image(57,18,245,245*ih/iw);
   const dateLabel=l.date+': '+date;
-  rect(57,89,481,16,true);txt(62,91.5,l.offer+':  '+q.number,11,true);txt(533-fonts[0].measure(dateLabel,8),93,dateLabel,8);
+  rect(57,112,481,16,true);txt(62,114.5,l.offer+':  '+q.number,11,true);txt(533-fonts[0].measure(dateLabel,8),116,dateLabel,8);
   parties.forEach(([x,title],i)=>{
-   rect(x,112,233,16,true);txt(x+7,114,title,10,true);rect(x,128,233,partyHeight);
-   partyLines[i].forEach((line,j)=>txt(x+6,132+j*partyLeading,line,partySize));
+   rect(x,142,233,16,true);txt(x+7,144,title,10,true);rect(x,158,233,partyHeight);
+   partyLines[i].forEach((line,j)=>txt(x+6,162+j*partyLeading,line,partySize));
   });
-  y=128+partyHeight+8;
+  y=158+partyHeight+8;
  };
  const allParams=q.params||[];
  let params=[],headers=[],widths=[];
@@ -103,7 +103,7 @@ function create(q){
  }
  function tableHead(){
   const height=22;let x=57;
-  headers.forEach((h,i)=>{rect(x,y,widths[i],height,true);fitText(x,y,widths[i],height,h,i>=2&&i<headers.length-1?7:8,true,i===1);x+=widths[i];});y+=height;
+  headers.forEach((h,i)=>{rect(x,y,widths[i],height,true);fitText(x,y,widths[i],height,h,i>=2&&i<headers.length-1?7:8,true);x+=widths[i];});y+=height;
  }
  function next(){pages.push(ops);header();tableHead();}
  const rowLayout=useParameterRows(allParams);

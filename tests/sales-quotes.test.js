@@ -52,6 +52,14 @@ test('oferta: cena, waluta i jednostka są w jednej komórce',()=>{
  assert.ok(pdf.includes('<'+regular.encode(' EUR/mb')+'> Tj'));
 });
 
+test('oferta: nagłówek Product jest wyśrodkowany w kolumnie',()=>{
+ const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-28',company:'Test',language:'en',
+  params:[{key:'p0',en:'Yarn'}],rows:[{product:'A',values:{p0:'PA'},price:'1',currency:'EUR',unit:'mb'}]}).toString('latin1');
+ const product=loadFont(true).encode('Product');
+ const match=pdf.match(new RegExp('BT /F2 8 Tf 1 0 0 1 ([\\d.]+) [\\d.]+ Tm <'+product+'> Tj'));
+ assert.ok(match);assert.ok(Number(match[1])>100);
+});
+
 test('oferta: warunki zamówienia są drukowane małą czcionką pod informacjami',()=>{
  assert.equal(PDF.orderTerms('pl'),'Zamówienie produktu oznacza akceptację warunków oferty oraz Regulaminu zamówień.');
  const pdf=PDF.create({number:'1/TEST/2026',date:'2026-12-28',company:'Test',notes:'Uwagi klienta',
