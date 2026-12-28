@@ -12,6 +12,13 @@ if(filters){
    if(!row.hidden)count++;
   }
   filters.querySelector('[data-wj-count]').textContent='Pozycje: '+count;
+  const totals=document.querySelector('[data-wj-totals]');
+  if(totals){
+   const visible=rows.filter(r=>!r.hidden),qty=visible.reduce((n,r)=>n+Number(r.dataset.qty),0);
+   const kg=visible.reduce((n,r)=>n+Number(r.dataset.kg||0),0),unknown=visible.filter(r=>r.dataset.kg==='').length;
+   const strong=document.createElement('strong');strong.textContent=kg.toLocaleString('pl-PL',{maximumFractionDigits:3})+' kg';
+   totals.replaceChildren(strong,document.createTextNode(' · '+qty.toLocaleString('pl-PL')+' szpul'+(unknown?' · bez podanej masy: '+unknown:'')));
+  }
   const empty=document.querySelector('[data-wj-empty]');if(empty)empty.hidden=!!count;
  };
  const changeFamily=()=>{
@@ -92,21 +99,22 @@ if(panel){
  let verified=false,busy=false;
  const encode=f=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({name:f.name,file_base64:String(reader.result).split(',')[1]});reader.onerror=reject;reader.readAsDataURL(f);});
  async function run(commit){
-  if(busy||!file.files.length||commit&&!verified)return;
+  if(busy||commit&&!verified)return;
+  if(!file.files.length){result.textContent='Wybierz najpierw pliki ODS.';return;}
   const selected=[...file.files];
   if(selected.length>30||selected.some(f=>f.size>6*1024*1024)||selected.reduce((a,f)=>a+f.size,0)>17*1024*1024){result.textContent='Za dużo plików lub przekroczony limit rozmiaru.';return;}
   busy=true;file.disabled=preview.disabled=apply.disabled=true;result.textContent='Sprawdzanie…';
   try{
    const files=await Promise.all(selected.map(encode));
    const response=await fetch('/magazyn-przedzy/wyklejki/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({csrf:panel.querySelector('[data-wj-csrf]').value,files,apply:commit?'1':''})});
-   const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'Błąd importu.');
+   const data=await response.json().catch(()=>{throw Error('Serwer nie zwrócił odpowiedzi importu. Odśwież stronę i sprawdź sesję.');});if(!response.ok||!data.ok)throw Error(data.error||'Błąd importu.');
    result.textContent=(commit?'Dodano: ':'Do dodania: ')+data.added+' · Istniejące: '+data.existing+' · Pominięte: '+data.skipped;
    verified=!commit;apply.hidden=commit||!data.added;
    if(commit){const link=document.createElement('a');link.href='/magazyn-przedzy/wyklejki';link.textContent=' Odśwież stan wyklejek';result.append(link);}
   }catch(e){result.textContent=e.message||'Błąd odczytu pliku.';verified=false;apply.hidden=true;}
   finally{busy=false;file.disabled=preview.disabled=apply.disabled=false;}
  }
- file.addEventListener('change',()=>{verified=false;apply.hidden=true;result.textContent='';});
+ file.addEventListener('change',()=>{verified=false;apply.hidden=true;result.textContent=file.files.length?'Wybrano plików: '+file.files.length:'';});
  preview.addEventListener('click',()=>run(false));apply.addEventListener('click',()=>run(true));
 }
 })();

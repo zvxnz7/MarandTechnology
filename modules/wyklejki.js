@@ -149,7 +149,7 @@ function render(db,req,url){
   const values=[dateLabel(r.date),r.yarn,r.lot,r.qty,r.size,r.ends,fmt(r.kg),r.circumference,r.location,issuesView?r.destination:r.note];
   const actions=issuesView?(r.cancelled_at?'Cofnięto':icon('undo','Cofnij wydanie',{id:r.id,yarn:r.yarn,qty:r.qty})):
    icon('issue','Wydaj wyklejkę',r)+icon('edit','Edytuj wyklejkę',r);
-  return '<tr data-wj-row data-family="'+family(r.yarn)+'" data-yarn="'+esc(r.yarn)+'" data-search="'+esc([r.yarn,r.lot,r.location,r.note,r.size,r.circumference].join(' '))+'" data-sort="'+esc(JSON.stringify(keys.map(k=>r[k]??'')))+'"'+(Colors.rowAttr(db,r.yarn)||'')+'>'+
+  return '<tr data-wj-row data-qty="'+r.qty+'" data-kg="'+esc(r.kg??'')+'" data-family="'+family(r.yarn)+'" data-yarn="'+esc(r.yarn)+'" data-search="'+esc([r.yarn,r.lot,r.location,r.note,r.size,r.circumference].join(' '))+'" data-sort="'+esc(JSON.stringify(keys.map(k=>r[k]??'')))+'"'+(Colors.rowAttr(db,r.yarn)||'')+'>'+
    values.map((v,i)=>'<td>'+ (i===2?Colors.lotBadge(v):esc(v))+(i===6&&r.kg==null&&r.sourceMass?' <small title="Zapis z arkusza">'+esc(r.sourceMass)+'</small>':'')+'</td>').join('')+
    '<td><div class="yw-actions">'+actions+'</div></td></tr>';
  }).join('');
@@ -165,7 +165,7 @@ function render(db,req,url){
  '<div class="yw-module">'+nav(db,req.user,'wyklejki')+'<div class="pagehead"><div><span class="eyebrow">MAGAZYN PRZĘDZY</span><h1>Wyklejki</h1></div></div>'+
  '<div class="wj-tabs"><a class="button '+(!issuesView?'selected':'')+'" href="'+base+'">Stan wyklejek</a><a class="button '+(issuesView?'selected':'')+'" href="'+base+'?view=issues">Wydania</a></div>'+
  (!issuesView?'<div class="yw-order-toolbar"><button class="primary" type="button" data-wj-action="save">+ Dodaj wyklejkę</button> <button class="button" type="button" data-wj-action="issue">Wydaj wyklejkę</button></div>':'')+
- importer+filters+table+dialogs(req.session.csrf,all.filter(r=>r.qty>0))+'</div>';
+ importer+filters+(!issuesView?'<p class="wj-totals" data-wj-totals aria-live="polite"></p>':'')+table+dialogs(req.session.csrf,all.filter(r=>r.qty>0))+'</div>';
 }
 function handle(ctx){
  const {db,p,req,res,form,url,send,redirect,fail:deny}=ctx;

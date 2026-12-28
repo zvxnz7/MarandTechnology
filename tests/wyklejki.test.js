@@ -6,6 +6,14 @@ const {crc32}=require('node:zlib');
 const W=require('../modules/wyklejki');
 const Ods=require('../modules/wyklejki-workbook');
 const Yarn=require('../modules/yarn-warehouse');
+test('paczka aktualizacji zawiera style i obsługę przycisków wyklejek',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const builder=fs.readFileSync(path.join(__dirname,'../tools/build-release.js'),'utf8');
+ for(const file of ['static/wyklejki.css','static/wyklejki.js']){
+  assert.ok(builder.includes("'"+file+"'"));
+  assert.ok(fs.existsSync(path.join(__dirname,'..',file)));
+ }
+});
 function zip(name,text){
  const n=Buffer.from(name),b=Buffer.from(text),crc=crc32(b),local=Buffer.alloc(30),central=Buffer.alloc(46),end=Buffer.alloc(22);
  local.writeUInt32LE(0x04034b50);local.writeUInt16LE(20,4);local.writeUInt32LE(crc,14);local.writeUInt32LE(b.length,18);local.writeUInt32LE(b.length,22);local.writeUInt16LE(n.length,26);
