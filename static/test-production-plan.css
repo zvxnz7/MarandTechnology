@@ -3,11 +3,11 @@
 .tp-days-off{margin:.8rem 0}.tp-days-off>summary{cursor:pointer;color:#27485e;font-weight:700}.tp-days-off-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end;gap:.7rem;margin:1rem 0}.tp-days-off-form>label{display:grid;gap:.35rem}.tp-days-off-list{display:grid;gap:.45rem;margin:1rem 0 0;padding:0;list-style:none}.tp-days-off-list li{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.6rem .7rem;border:1px solid #dfe5e9;border-radius:8px;background:#fbfcfd}.tp-days-off-list li small{display:block;margin-top:.2rem;color:#607787}.tp-days-off-warning{margin:.8rem 0;border-left:4px solid #b7842b;background:#fff8e9}.tp-days-off-warning p{margin:.35rem 0}.tp-days-off-warning>a{display:inline-block;margin:.25rem .7rem .15rem 0;font-weight:650}@media(max-width:600px){.tp-days-off-list li{align-items:flex-start;flex-direction:column}}
 
 /* Keep the Gantt grid inside the available page width and leave vertical scrolling to the page. */
-.tp-grid-scroll{overflow:visible;max-height:none;min-height:0}
+.tp-grid-scroll{width:min(100%,980px);overflow:visible;max-height:none;min-height:0}
 .tp-calendar{width:100%;min-width:0;table-layout:fixed}
 .tp-calendar th:first-child{width:132px;min-width:132px}
-.tp-calendar td{height:74px;min-width:0;padding:.28rem}
-.tp-calendar .tp-block{box-sizing:border-box;min-width:0;min-height:56px;padding:.3rem .38rem;gap:.12rem;overflow:hidden}
-.tp-calendar .tp-block strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.82rem;line-height:1.15}
-.tp-calendar .tp-block small{font-size:.67rem;line-height:1.15}
+.tp-calendar td{height:64px;min-width:0;padding:.24rem}
+.tp-calendar .tp-block{box-sizing:border-box;min-width:0;min-height:48px;padding:.25rem .32rem;gap:.1rem;overflow:hidden}
+.tp-calendar .tp-block strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.78rem;line-height:1.12}
+.tp-calendar .tp-block small{font-size:.63rem;line-height:1.1}
 @media(max-width:900px){.tp-grid-scroll{overflow-x:auto;overflow-y:hidden}.tp-calendar{min-width:860px}.tp-calendar td{min-width:0}}
