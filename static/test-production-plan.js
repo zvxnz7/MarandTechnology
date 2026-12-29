@@ -2,6 +2,78 @@
 (() => {
   if (typeof document === 'undefined') return;
   const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl-PL').trim();
+  const isoAddDays = (date, amount) => { const value = new Date(`${date}T00:00:00Z`); value.setUTCDate(value.getUTCDate() + amount); return value.toISOString().slice(0, 10); };
+  const mondayOf = date => isoAddDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const polishDate = date => new Intl.DateTimeFormat('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+  const isSnucieMachine = machine => /^S[1-3]$/.test(String(machine || ''));
+  const syncBlockPicker = form => {
+    const title = form?.elements?.title;
+    const machine = form?.elements?.machine?.value || '';
+    const kind = form?.elements?.kind?.value || 'production';
+    if (!title) return;
+    const useYarn = kind === 'production' && isSnucieMachine(machine);
+    title.setAttribute('list', useYarn ? 'tp-plan-yarn-options' : 'tp-plan-article-options');
+    title.placeholder = useYarn ? 'Wybierz przędzę z katalogu' : 'Wpisz lub wybierz artykuł';
+    form.querySelector('[data-plan-article-label]')?.replaceChildren(useYarn ? 'Przędza' : 'Artykuł');
+  };
+  const syncQueuePicker = form => {
+    const selected = form?.querySelector('[name="queue_type"]:checked')?.value || 'snucie';
+    const title = form?.elements?.title;
+    const useYarn = selected === 'snucie';
+    title?.setAttribute('list', useYarn ? 'tp-queue-yarn-options' : 'tp-queue-article-options');
+    if (title) title.placeholder = useYarn ? 'Wybierz przędzę z katalogu' : 'Wpisz lub wybierz artykuł';
+    form?.querySelector('[data-plan-queue-title-label]')?.replaceChildren(useYarn ? 'Przędza' : 'Artykuł');
+    const help = form?.querySelector('[data-plan-queue-help]');
+    if (help) help.textContent = useYarn ? 'Wybierz wyłącznie przędzę wzorcową z katalogu zamówień przędzy.' : 'Wybierz artykuł dzianiny z listy albo wpisz jego symbol.';
+  };
+  const scrollGridToWeek = (container, weekStart, behavior = 'auto') => {
+    const grid = container?.querySelector('[data-plan-grid]');
+    if (!grid) return null;
+    const headers = [...grid.querySelectorAll('thead th[data-plan-date]')];
+    if (!headers.length) return null;
+    const weekDates = headers.filter(header => header.dataset.planWeek === weekStart);
+    const header = weekDates[0] || headers.find(item => item.dataset.planDate >= weekStart) || headers.at(-1);
+    if (!header) return null;
+    const gridRect = grid.getBoundingClientRect();
+    const firstColumn = grid.querySelector('thead th:first-child');
+    const stickyWidth = firstColumn?.getBoundingClientRect().width || 0;
+    const left = Math.max(0, header.getBoundingClientRect().left - gridRect.left + grid.scrollLeft - stickyWidth);
+    grid.scrollTo({ left, behavior });
+    return { selectedWeek: header.dataset.planWeek, headers };
+  };
+  const setPlanWeek = (state, requested, behavior = 'smooth', updateUrl = true) => {
+    if (!state) return;
+    const min = state.dataset.planWeekMin;
+    const max = state.dataset.planWeekMax;
+    let week = requested;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week || '')) week = min;
+    if (week < min) week = min;
+    if (week > max) week = max;
+    const result = scrollGridToWeek(state.closest('[data-plan-live-region]'), week, behavior);
+    if (result?.selectedWeek) week = result.selectedWeek;
+    state.dataset.planWeekStart = week;
+    const weekEnd = isoAddDays(week, 6);
+    const weekHeaders = result?.headers.filter(header => header.dataset.planDate >= week && header.dataset.planDate <= weekEnd) || [];
+    const end = weekHeaders.at(-1)?.dataset.planDate || isoAddDays(week, 4);
+    const label = state.querySelector('[data-plan-week-label]');
+    if (label) label.textContent = `${polishDate(week)} – ${polishDate(end)}`;
+    result?.headers.forEach(header => header.classList.toggle('tp-week-focus', header.dataset.planWeek === week));
+    const back = state.querySelector('[data-plan-week-direction="-1"]');
+    const forward = state.querySelector('[data-plan-week-direction="1"]');
+    const current = state.querySelector('[data-plan-week-current]');
+    if (back) back.hidden = week <= min;
+    if (forward) forward.hidden = week >= max;
+    if (current) current.hidden = week <= min;
+    state.closest('[data-plan-live-region]')?.querySelectorAll('input[name="return_week"]').forEach(input => { input.value = week; });
+    const queuePanel = state.closest('[data-plan-live-region]')?.querySelector('[data-queue-return-week]');
+    if (queuePanel) queuePanel.dataset.queueReturnWeek = week;
+    state.closest('[data-plan-live-region]')?.querySelectorAll('[data-plan-add-machine]').forEach(button => { button.dataset.planAddStart = week; });
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (week <= min) url.searchParams.delete('od'); else url.searchParams.set('od', week);
+      history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
   const input = document.querySelector('[data-plan-live-search]');
   if (input) {
     const cards = [...document.querySelectorAll('[data-plan-searchable]')];
@@ -21,9 +93,11 @@
     input.addEventListener('input', update);
   }
   const setStatus = message => { const status = document.querySelector('[data-plan-drag-status]'); if (status) status.textContent = message; };
-  const bindPlanForms = () => document.querySelectorAll('[data-plan-block-form], [data-plan-queue-form]').forEach(form => {
+  const bindPlanForms = () => document.querySelectorAll('[data-plan-block-form], [data-plan-queue-form], [data-plan-delete-form]').forEach(form => {
     if (form.dataset.ajaxBound === '1') return;
     form.dataset.ajaxBound = '1';
+    if (form.matches('[data-plan-block-form]')) syncBlockPicker(form);
+    if (form.matches('[data-plan-queue-form]')) syncQueuePicker(form);
     form.addEventListener('submit', async event => {
       if (event.submitter?.hasAttribute('formaction')) return;
       event.preventDefault();
@@ -50,16 +124,16 @@
       const key = card.dataset.blockId ? `block:${card.dataset.blockId}` : `queue:${card.dataset.queueId}`;
       motionRects.set(key, card.getBoundingClientRect());
     });
-    const scrollLeft = current.querySelector('.tp-grid-scroll')?.scrollLeft || 0;
     current.innerHTML = region.innerHTML;
     if (response.url) {
       const destination = new URL(response.url, window.location.href);
       history.replaceState(null, '', `${destination.pathname}${destination.search}${destination.hash}`);
     }
-    const grid = current.querySelector('.tp-grid-scroll');
-    if (grid) grid.scrollLeft = scrollLeft;
     bindPlanInteractions();
     bindPlanForms();
+    const weekState = current.querySelector('[data-plan-week-state]');
+    const initialWeek = current.querySelector('[data-plan-grid]')?.dataset.planInitialWeek || weekState?.dataset.planWeekStart;
+    if (weekState && initialWeek) setPlanWeek(weekState, initialWeek, 'auto', false);
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (!reducedMotion) current.querySelectorAll('[data-plan-block-card], [data-plan-queue-card]').forEach(card => {
       const key = card.dataset.blockId ? `block:${card.dataset.blockId}` : `queue:${card.dataset.queueId}`;
@@ -162,6 +236,16 @@
     }
   };
   document.addEventListener('click', event => {
+    const weekCurrent = event.target.closest('[data-plan-week-current]');
+    const weekDirection = event.target.closest('[data-plan-week-direction]');
+    if (weekCurrent || weekDirection) {
+      const state = event.target.closest('[data-plan-week-state]') || document.querySelector('[data-plan-week-state]');
+      if (!state) return;
+      const currentWeek = state.dataset.planWeekStart || state.dataset.planWeekMin;
+      const target = weekCurrent ? state.dataset.planWeekMin : isoAddDays(currentWeek, Number(weekDirection.dataset.planWeekDirection) * 7);
+      setPlanWeek(state, target, 'smooth');
+      return;
+    }
     const button = event.target.closest('[data-plan-add-machine]');
     if (!button) return;
     const dialog = document.querySelector('[data-plan-block-dialog]');
@@ -169,8 +253,17 @@
     if (!form) return;
     form.elements.machine.value = button.dataset.planAddMachine || '';
     form.elements.forecast_start.value = button.dataset.planAddStart || form.elements.forecast_start.value;
+    syncBlockPicker(form);
     form.elements.title.focus({ preventScroll: true });
   });
+  document.addEventListener('change', event => {
+    const field = event.target;
+    const blockForm = field.closest('[data-plan-block-form]');
+    if (blockForm && (field.name === 'machine' || field.name === 'kind')) syncBlockPicker(blockForm);
+    const queueForm = field.closest('[data-plan-queue-form]');
+    if (queueForm && field.name === 'queue_type') syncQueuePicker(queueForm);
+  });
+  document.querySelectorAll('[data-plan-week-state]').forEach(state => setPlanWeek(state, state.dataset.planWeekStart, 'auto', false));
   bindPlanInteractions();
   bindPlanForms();
 })();

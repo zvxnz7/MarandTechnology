@@ -8,6 +8,8 @@ const { DatabaseSync } = require('node:sqlite');
 const Database = require('../modules/database');
 const Production = require('../modules/production');
 const Warehouse = require('../modules/warehouse');
+const YarnWarehouse = require('../modules/yarn-warehouse');
+const YarnOrders = require('../modules/yarn-order-support');
 const Plan = require('../modules/test-production-plan');
 const Access = require('../modules/access-policy');
 const Navigation = require('../modules/navigation');
@@ -23,6 +25,7 @@ function fixture({ demo = false } = {}) {
   db.prepare("INSERT INTO users(login,name,password,role) VALUES('pilot-admin','Wojtek Mantusz','x','admin')").run();
   Production.initialize(db);
   Warehouse.initialize(db);
+  YarnWarehouse.init(db);
   Plan.initialize(db, { demo });
   Views.setNavigationDb(db);
   const now = () => '2026-12-23T12:00:00Z';
@@ -83,12 +86,13 @@ test('harmonogram zaczyna się od bieżącego tygodnia i nie pokazuje pustych ty
     Plan.handle(previous);
     assert.match(previous.output.body, /Bieżący tydzień/);
     assert.match(previous.output.body, /21\.12\.2026/);
-    assert.doesNotMatch(previous.output.body, /Poprzedni tydzień/);
-    assert.doesNotMatch(previous.output.body, /Następny tydzień/);
+    assert.match(previous.output.body, /data-plan-week-direction="-1"[^>]*hidden/);
+    assert.match(previous.output.body, /data-plan-week-direction="1"[^>]*hidden/);
 
     const emptyFuture = context('GET', ROOT, {}, '?widok=harmonogram&od=2027-01-11');
     Plan.handle(emptyFuture);
     assert.match(emptyFuture.output.body, /21\.12\.2026/);
+    assert.match(emptyFuture.output.body, /data-plan-grid data-plan-initial-week="2026-12-21"/);
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
@@ -131,6 +135,8 @@ test('harmonogram zawsze pokazuje wszystkie maszyny, a artykuły mają stałe ko
 test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykłym trybie programu', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
+    const pesYarn = YarnOrders.addYarn(db, 'PES 22f1').label;
+    const paYarn = YarnOrders.addYarn(db, 'PA 22f1').label;
     const schedule = context('GET', ROOT);
     Plan.handle(schedule);
     assert.match(schedule.output.body, /Dodaj do kolejki/);
@@ -139,11 +145,16 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.ok(schedule.output.body.indexOf('tp-calendar') < schedule.output.body.indexOf('tp-queue-panel'), 'the compact queue should appear beside the schedule table');
     assert.match(schedule.output.body, /<span>S1<\/span>/);
     assert.match(schedule.output.body, /<span>M5 HKS3 210″<\/span>/);
+    assert.match(schedule.output.body, /tp-queue-yarn-options/);
+    assert.match(schedule.output.body, /data-plan-queue-type/);
+    assert.match(schedule.output.body, /data-plan-week-direction="1"/);
+    assert.match(schedule.output.body, /data-plan-week-direction="-1"/);
     assert.doesNotMatch(schedule.output.body, /sob\.,|niedz\.,/);
-    const request = context('POST', `${ROOT}/kolejka`, { title: 'Nowe zlecenie testowe', duration_days: '8', queue_type: 'snucie' });
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'M3550', duration_days: '8', queue_type: 'snucie' })), error => error.status === 400 && /katalogu zamówień przędzy/.test(error.message));
+    const request = context('POST', `${ROOT}/kolejka`, { title: pesYarn, duration_days: '8', queue_type: 'snucie' });
     const result = Plan.handle(request);
     assert.match(result.location, /widok=harmonogram/);
-    const queued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get('Nowe zlecenie testowe');
+    const queued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get(pesYarn);
     assert.ok(queued);
     assert.equal(queued.queue_type, 'snucie');
     assert.equal(queued.duration_days, 8);
@@ -153,9 +164,9 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.match(queuePage.output.body, /8 dni rob\./);
     assert.match(queuePage.output.body, /data-drop-machine="S1" data-drop-type="snucie"/);
 
-    const anotherQueue = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'Drugie zlecenie testowe', duration_days: '4', queue_type: 'snucie' }));
+    const anotherQueue = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: paYarn, duration_days: '4', queue_type: 'snucie' }));
     assert.match(anotherQueue.location, /widok=harmonogram/);
-    const secondQueued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get('Drugie zlecenie testowe');
+    const secondQueued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get(paYarn);
     const reordered = Plan.handle(context('POST', `${ROOT}/kolejka/reorder`, {
       queue_type: 'snucie', ids: JSON.stringify([secondQueued.id, queued.id]), return_week: '2026-12-28',
     }));
@@ -170,7 +181,7 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka/${queued.id}/przypisz`, { machine: 'M6', forecast_start: '2026-12-28' })), { status: 400 });
     const assign = Plan.handle(context('POST', `${ROOT}/kolejka/${queued.id}/przypisz`, { machine: 'S1', forecast_start: '2026-12-28' }));
     assert.match(assign.location, /maszyna=S1/);
-    const saved = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get('Nowe zlecenie testowe');
+    const saved = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get(pesYarn);
     assert.ok(saved);
     assert.equal(saved.machine, 'S1');
     assert.equal(saved.kind, 'production');
@@ -183,7 +194,7 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.doesNotMatch(assign.location, /blok=/);
     const afterAssign = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28');
     Plan.handle(afterAssign);
-    assert.match(afterAssign.output.body, /Nowe zlecenie testowe/);
+    assert.match(afterAssign.output.body, new RegExp(pesYarn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.match(afterAssign.output.body, /tp-production tp-snucie/);
     assert.match(afterAssign.output.body, /tp-production tp-dziewiarska/);
     assert.doesNotMatch(afterAssign.output.body, new RegExp(`data-queue-id="${queued.id}"`));
@@ -193,8 +204,12 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
 test('zaplanowane kafelki można przeciągać na inną maszynę i datę, zachowując czas pracy', () => withNormalMode(() => {
   const { db, context } = fixture({ demo: true });
   try {
-    const block = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
+    let block = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
     const next = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Następne zlecenie · przykład'").get();
+    const article = db.prepare('SELECT symbol FROM articles WHERE id=?').get(block.article_id);
+    YarnOrders.addYarn(db, article.symbol);
+    db.prepare('UPDATE test_plan_blocks SET title=? WHERE id=?').run(article.symbol, block.id);
+    block = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(block.id);
     const duration = Plan.workingDaysInclusive(block.forecast_start, block.forecast_end);
     const start = Plan.addWorkingDays(block.forecast_start, 5);
     const moved = Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/przesun`, {
@@ -235,6 +250,69 @@ test('zaplanowane kafelki można przeciągać na inną maszynę i datę, zachowu
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/przesun`, {
       version: String(collided.version + 1), machine: 'S2', forecast_start: start,
     })), { status: 409 });
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('harmonogram pokazuje oś aż do najdalszej produkcji i pozwala wrócić między tygodniami', () => withNormalMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    db.prepare("UPDATE test_plan_blocks SET forecast_end='2027-01-15' WHERE title='Przykład produkcji'").run();
+    const page = context('GET', ROOT);
+    Plan.handle(page);
+    const html = page.output.body;
+    assert.doesNotMatch(html, /data-plan-date="2026-12-18"/);
+    assert.match(html, /data-plan-date="2026-12-28"/);
+    assert.match(html, /data-plan-date="2027-01-15"/);
+    assert.match(html, /data-plan-week-max="2027-01-11"/);
+    assert.match(html, /Wykres przewija się poziomo aż do ostatniej zaplanowanej produkcji/);
+    const script = fs.readFileSync(path.join(__dirname, '..', 'static', 'test-production-plan.js'), 'utf8');
+    assert.match(script, /scrollGridToWeek/);
+    assert.match(script, /grid\.scrollTo\(\{ left, behavior \}\)/);
+    assert.match(script, /isoAddDays\(currentWeek, Number\(weekDirection\.dataset\.planWeekDirection\) \* 7\)/);
+    assert.match(script, /setPlanWeek\(state, target, 'smooth'\)/);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('usunięcie kafelka wymaga potwierdzenia, zachowuje historię i nie odświeża strony', () => withNormalMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    const block = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
+    const editPage = context('GET', ROOT, {}, `?widok=harmonogram&blok=${block.id}`);
+    Plan.handle(editPage);
+    assert.match(editPage.output.body, /data-open-dialog="tp-delete-block-dialog"/);
+    assert.match(editPage.output.body, /id="tp-delete-block-dialog"/);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/archiwizuj`, {
+      version: String(block.version), confirm_archive: '0',
+    })), error => error.status === 400);
+    const result = Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/archiwizuj`, {
+      version: String(block.version), confirm_archive: '1',
+    }));
+    assert.match(result.message, /historia pozostały w archiwum/);
+    assert.equal(db.prepare('SELECT archived_at FROM test_plan_blocks WHERE id=?').get(block.id).archived_at, '2026-12-23T12:00:00Z');
+    assert.equal(db.prepare("SELECT event_kind FROM test_plan_block_history WHERE block_id=? ORDER BY id DESC LIMIT 1").get(block.id).event_kind, 'Przeniesiono do archiwum');
+    const script = fs.readFileSync(path.join(__dirname, '..', 'static', 'test-production-plan.js'), 'utf8');
+    assert.match(script, /\[data-plan-delete-form\]/);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('kolejka i maszyny snucia odrzucają artykuły dzianin, a kolejka dziewiarska je przyjmuje', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const created = '2026-12-23T12:00:00Z';
+    const knitSymbol = 'PILOT-M3550-STRICT';
+    const articleId = Number(db.prepare(`INSERT INTO articles(symbol,symbol_key,description,created_at,updated_at,created_by,updated_by)
+      VALUES(?,?,'Dzianina testowa',?,?,1,1)`).run(knitSymbol, knitSymbol, created, created).lastInsertRowid);
+    const yarn = YarnOrders.addYarn(db, 'PES 22f1').label;
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka`, { title: knitSymbol, duration_days: '2', queue_type: 'snucie' })), error => error.status === 400);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki`, {
+      machine: 'S1', kind: 'production', title: knitSymbol, forecast_start: '2026-12-28', duration_days: '2',
+    })), error => error.status === 400 && /katalogu zamówień przędzy/.test(error.message));
+    const knit = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: knitSymbol, duration_days: '2', queue_type: 'dziewiarska' }));
+    assert.match(knit.message, /dziewiarska/);
+    assert.equal(db.prepare('SELECT article_id FROM test_plan_queue WHERE title=?').get(knitSymbol).article_id, articleId);
+    const yarnQueue = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'pes22f1 dtex', duration_days: '2', queue_type: 'snucie' }));
+    assert.match(yarnQueue.message, /snucie/);
+    assert.equal(db.prepare('SELECT title FROM test_plan_queue WHERE queue_type=?').get('snucie').title, yarn);
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
@@ -279,7 +357,7 @@ test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie stron
     assert.match(weekOne.output.body, /12 szt\. · 8 dni rob\./);
     assert.match(weekOne.output.body, /Następne zlecenie · przykład/);
     assert.match(weekTwo.output.body, /Przykład produkcji/);
-    assert.doesNotMatch(weekTwo.output.body, /Następny tydzień/);
+    assert.match(weekTwo.output.body, /data-plan-week-direction="1"[^>]*hidden/);
 
     const manualMove = context('POST', `${ROOT}/bloki/${next.id}`, {
       version: String(unchanged.version), machine: unchanged.machine, kind: unchanged.kind, title: unchanged.title,
@@ -307,8 +385,8 @@ test('oś pokazuje tylko dni robocze, a ręczny blok nie może trwać w weekend'
   try {
     const page = context('GET', ROOT);
     Plan.handle(page);
-    assert.match(page.output.body, /pon\., 21\.12/);
-    assert.match(page.output.body, /pt\., 25\.12/);
+    assert.match(page.output.body, /data-plan-date="2026-12-21"/);
+    assert.match(page.output.body, /data-plan-date="2026-12-25"/);
     assert.doesNotMatch(page.output.body, /sob\.,|niedz\.,/);
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki`, {
       machine: 'M6', kind: 'production', title: 'Weekendowa praca', forecast_start: '2026-12-26',
@@ -337,7 +415,7 @@ test('dni wolne wyłączają daty z osi, wydłużają nowy plan i ostrzegają o 
     assert.match(holidayPage.output.body, /Dni wolne i soboty robocze · dni wolne: 2 · soboty: 0/);
     assert.match(holidayPage.output.body, /Plan obejmuje wyłączone dni/);
     const vacationHeader = new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${vacationDay}T12:00:00Z`));
-    assert.doesNotMatch(holidayPage.output.body, new RegExp(`<th scope="col">${vacationHeader.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    assert.doesNotMatch(holidayPage.output.body, new RegExp(`data-plan-date="${vacationDay}"`));
 
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/sobota-robocza`, {
       day: '2027-01-01', label: 'Nieprawidłowy dzień', return_week: '2026-12-28',
@@ -362,18 +440,17 @@ test('dni wolne wyłączają daty z osi, wydłużają nowy plan i ostrzegają o 
 
     const plannedWeek = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28');
     Plan.handle(plannedWeek);
-    assert.doesNotMatch(plannedWeek.output.body, /<th scope="col">czw\., 31\.12/);
-    assert.doesNotMatch(plannedWeek.output.body, /<th scope="col">pt\., 01\.01/);
-    assert.match(plannedWeek.output.body, /<th scope="col">sob\., 02\.01/);
+    assert.doesNotMatch(plannedWeek.output.body, /data-plan-date="2026-12-31"/);
+    assert.doesNotMatch(plannedWeek.output.body, /data-plan-date="2027-01-01"/);
+    assert.match(plannedWeek.output.body, /data-plan-date="2027-01-02"/);
     assert.doesNotMatch(plannedWeek.output.body, /niedz\.,/);
     const plannedCard = [...plannedWeek.output.body.matchAll(/<td colspan="(\d+)"[^>]*><a class="tp-block[^>]*>[\s\S]*?<\/a><\/td>/g)]
       .find(([cell]) => cell.includes('<strong>Artykuł na osiem dni'));
     assert.ok(plannedCard, 'planned queue entry should render as a calendar card');
-    const weekEnd = '2027-01-03';
-    const cardWorkingDays = Plan.workingDaysInclusive(scheduled.forecast_start, weekEnd, activeDaysOff, activeSaturdays);
-    const weekDaysWithoutSaturday = Plan.workingDaysInclusive(scheduled.forecast_start, weekEnd, activeDaysOff);
-    assert.equal(cardWorkingDays, weekDaysWithoutSaturday + 1, 'the enabled Saturday should add a column to the card');
-    assert.equal(Number(plannedCard[1]), cardWorkingDays, 'the calendar card should span each working date, including the enabled Saturday');
+    const cardWorkingDays = Plan.workingDaysInclusive(scheduled.forecast_start, scheduled.forecast_end, activeDaysOff, activeSaturdays);
+    const cardWorkingDaysWithoutSaturday = Plan.workingDaysInclusive(scheduled.forecast_start, scheduled.forecast_end, activeDaysOff);
+    assert.equal(cardWorkingDays, cardWorkingDaysWithoutSaturday + 1, 'the enabled Saturday should add a column to the card');
+    assert.equal(Number(plannedCard[1]), cardWorkingDays, 'the calendar card should span every working date across the full production horizon');
     const activeSaturday = db.prepare("SELECT id FROM test_plan_workday_overrides WHERE day='2027-01-02' AND archived_at IS NULL").get();
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/sobota-robocza/${activeSaturday.id}/usun`, { return_week: '2026-12-28', confirm_delete: '1' })), { status: 409 });
     const vacation = db.prepare("SELECT id FROM test_plan_days_off WHERE label='Urlop zakładu'").get();
