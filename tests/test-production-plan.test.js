@@ -69,7 +69,7 @@ test('menu PLAN PROD - beta i bezpośredni adres planu produkcji są dostępne w
     assert.equal(Access.permits({ role: 'admin', moduleAccess: [] }, required), true);
     assert.throws(() => Plan.handle(context('GET', ROOT, {}, '', 'viewer')), { status: 403 });
     const page = context('GET', ROOT); Plan.handle(page);
-    assert.match(page.output.body, /TEST · TYLKO ADMINISTRATOR/);
+    assert.match(page.output.body, /PLAN PROD - beta · TYLKO ADMINISTRATOR/);
     assert.match(page.output.body, /Harmonogram/);
     const menuItem = Navigation.find(item => item.id === 'test-area');
     assert.equal(menuItem.label, 'PLAN PROD - beta');
