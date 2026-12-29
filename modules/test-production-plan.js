@@ -12,6 +12,7 @@ const MACHINES = [
 const MACHINE_NAMES = new Map(MACHINES);
 const BLOCK_TYPES = new Map([['production', 'Produkcja'], ['trial', 'Próba'], ['stop', 'Postój']]);
 const UNITS = new Map([['szt', 'szt.'], ['kg', 'kg'], ['mb', 'mb']]);
+const QUEUE_TYPES = new Map([['snucie', 'Snucie'], ['dziewiarska', 'Dziewiarska']]);
 const STATUS = new Map([['planned', 'Zaplanowane'], ['draft', 'W przygotowaniu'], ['closed', 'WZ zamknięta']]);
 const esc = V.esc;
 const stamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -115,6 +116,20 @@ function initialize(db, options = {}) {
       CHECK(actual_end IS NULL OR forecast_start <= actual_end)
     );
     CREATE INDEX IF NOT EXISTS test_plan_blocks_calendar ON test_plan_blocks(archived_at,machine,forecast_start,forecast_end);
+    CREATE TABLE IF NOT EXISTS test_plan_queue (
+      id INTEGER PRIMARY KEY,
+      queue_type TEXT NOT NULL CHECK(queue_type IN ('snucie','dziewiarska')),
+      article_id INTEGER REFERENCES articles(id),
+      title TEXT NOT NULL,
+      duration_days INTEGER NOT NULL CHECK(duration_days BETWEEN 1 AND 3650),
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      assigned_block_id INTEGER REFERENCES test_plan_blocks(id),
+      assigned_at TEXT,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS test_plan_queue_pending ON test_plan_queue(archived_at,assigned_block_id,queue_type,created_at,id);
     CREATE TABLE IF NOT EXISTS test_plan_block_history (
       id INTEGER PRIMARY KEY,
       block_id INTEGER NOT NULL REFERENCES test_plan_blocks(id) ON DELETE CASCADE,
@@ -216,6 +231,29 @@ function collisionPairs(blocks) {
   }
   return result;
 }
+function queueTypeForMachine(machine) {
+  return /^S[1-3]$/.test(machine) ? 'snucie' : 'dziewiarska';
+}
+function queueMachines(queueType) {
+  return MACHINES.filter(([machine]) => queueTypeForMachine(machine) === queueType);
+}
+function queuePanel(db, ctx, firstDay, group) {
+  const articles = db.prepare('SELECT symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL ORDER BY symbol_key,id').all();
+  const pending = db.prepare(`SELECT q.*,u.name author_name FROM test_plan_queue q LEFT JOIN users u ON u.id=q.created_by
+    WHERE q.archived_at IS NULL AND q.assigned_block_id IS NULL ORDER BY q.created_at,q.id`).all();
+  const card = item => `<a class="tp-queue-card" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group, przypisz: item.id })}" draggable="true" data-plan-queue-card data-queue-id="${item.id}" data-queue-type="${esc(item.queue_type)}" aria-label="${esc(`${item.title}, ${item.duration_days} ${item.duration_days === 1 ? 'dzień' : 'dni'}. Przeciągnij na maszynę albo otwórz przypisanie.`)}"><strong>${esc(item.title)}</strong><small>${item.duration_days} ${item.duration_days === 1 ? 'dzień' : 'dni'} · przeciągnij na maszynę</small></a>`;
+  const list = (type, title) => {
+    const items = pending.filter(item => item.queue_type === type);
+    return `<section class="tp-queue-lane" data-queue-lane="${type}"><h3>${title}<span>${items.length}</span></h3><div class="tp-queue-items">${items.length ? items.map(card).join('') : '<p class="muted tp-queue-empty">Kolejka jest pusta.</p>'}</div></section>`;
+  };
+  const form = `<section class="panel padded tp-queue-panel"><div class="tp-section-head"><div><span class="eyebrow">SZYBKI WPIS</span><h2>Dodaj do kolejki</h2></div><p class="muted">Wpisz artykuł i czas. Potem przeciągnij kartę na maszynę i dzień.</p></div><form method="post" action="${ROOT}/kolejka" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Artykuł<input name="title" list="tp-article-options" required maxlength="160" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist><label>Czas produkcji [dni]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="1"></label><fieldset><legend>Kolejka</legend><label><input type="radio" name="queue_type" value="snucie" checked> Snucie</label><label><input type="radio" name="queue_type" value="dziewiarska"> Dziewiarska</label></fieldset><button class="primary">Dodaj do kolejki</button></form><p class="tp-live-status" data-plan-drag-status aria-live="polite"></p><div class="tp-queue-board">${list('snucie', 'Snucie · S1–S3')}${list('dziewiarska', 'Dziewiarska · M1–M8, B1–B3')}</div></section>`;
+  return form;
+}
+function queueAssignForm(item, ctx, firstDay, group) {
+  if (!item) return '';
+  const machines = queueMachines(item.queue_type);
+  return `<section class="panel padded tp-editor tp-queue-assign"><div class="tp-section-head"><div><span class="eyebrow">PRZYPISZ DO MASZYNY</span><h2>${esc(item.title)} · ${item.duration_days} dni</h2></div><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group })}">Zamknij</a></div><form method="post" action="${ROOT}/kolejka/${item.id}/przypisz" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Maszyna<select name="machine" required>${machines.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></label><label>Początek<input type="date" name="forecast_start" required value="${esc(firstDay)}"></label><button class="primary">Zaplanuj na osi</button></form></section>`;
+}
 function calendarPage(ctx) {
   const { db, url } = ctx;
   const today = ctx.todayWarsaw();
@@ -229,8 +267,11 @@ function calendarPage(ctx) {
   const conflicts = collisionPairs(blocks).filter(([a, b]) => a.forecast_start <= visibleEnd && activeEnd(a) >= firstDay && b.forecast_start <= visibleEnd && activeEnd(b) >= firstDay);
   const startEdit = Number(url.searchParams.get('blok') || 0);
   const editing = startEdit ? db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(startEdit) : null;
+  const queuePickId = integer(url.searchParams.get('przypisz'));
+  const queuePick = queuePickId ? db.prepare('SELECT * FROM test_plan_queue WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL').get(queuePickId) : null;
   const dates = Array.from({ length: 7 }, (_, index) => plusDays(firstDay, index));
   const machineFilter = `<label>Maszyna<select name="maszyna" data-plan-filter-form>${optionList(['wszystkie', ...MACHINES.map(([id]) => id)], group, value => value === 'wszystkie' ? 'Wszystkie stanowiska' : `${value} · ${MACHINE_NAMES.get(value)}`)}</select></label>`;
+  const dropTarget = (machine, start, days) => ` data-plan-drop data-drop-machine="${esc(machine)}" data-drop-type="${queueTypeForMachine(machine)}" data-drop-start="${esc(start)}" data-drop-days="${days}"`;
   let grid = `<table class="listing tp-calendar"><thead><tr><th scope="col">Maszyna</th>${dates.map(date => `<th scope="col"${date === today ? ' class="tp-today"' : ''}>${esc(new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)))}</th>`).join('')}</tr></thead><tbody>`;
   for (const [machine, machineName] of activeMachines) {
     const machineBlocks = visible.filter(block => block.machine === machine).sort((a, b) => a.forecast_start.localeCompare(b.forecast_start) || a.id - b.id);
@@ -247,33 +288,32 @@ function calendarPage(ctx) {
       for (const block of lane) {
         const from = Math.max(0, dayIndex(block.forecast_start, firstDay));
         const to = Math.min(6, dayIndex(activeEnd(block), firstDay));
-        if (from > column) grid += `<td colspan="${from - column}" class="tp-empty">${from - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
+        if (from > column) grid += `<td colspan="${from - column}" class="tp-empty"${dropTarget(machine, dates[column], from - column)}>${from - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
         const category = block.actual_end ? 'tp-complete' : `tp-${block.kind}`;
         const pastStart = block.forecast_start < firstDay;
         const futureEnd = activeEnd(block) > visibleEnd;
         const conflict = conflicts.some(([a, b]) => a.id === block.id || b.id === block.id);
         const label = `${block.title}${pastStart ? ' ←' : ''}${futureEnd ? ' →' : ''}`;
-        grid += `<td colspan="${Math.max(1, to - from + 1)}"><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block))}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(V.datepl(block.planned_start))}–${esc(V.datepl(block.planned_end))}</small><small>Prognoza ${esc(V.datepl(block.forecast_start))}–${esc(V.datepl(activeEnd(block)))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
+        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates[from], Math.max(1, to - from + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block))}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(V.datepl(block.planned_start))}–${esc(V.datepl(block.planned_end))}</small><small>Prognoza ${esc(V.datepl(block.forecast_start))}–${esc(V.datepl(activeEnd(block)))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
         column = to + 1;
       }
-      if (column < 7) grid += `<td colspan="${7 - column}" class="tp-empty">${7 - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
+      if (column < 7) grid += `<td colspan="${7 - column}" class="tp-empty"${dropTarget(machine, dates[column], 7 - column)}>${7 - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
       grid += '</tr>';
     });
   }
   grid += '</tbody></table>';
   const conflictRows = conflicts.length ? `<section class="panel padded tp-conflict-panel"><h2>Terminy wymagają decyzji kierownika</h2><p class="muted">Zmiana prognozy nie przesuwa kolejnych prac.</p>${conflicts.map(([a, b]) => `<div class="tp-conflict-row"><span><strong>${esc(a.machine)} · ${esc(a.title)} / ${esc(b.title)}</strong><small class="muted">Nakładanie ${esc(V.datepl(a.forecast_start > b.forecast_start ? a.forecast_start : b.forecast_start))}–${esc(V.datepl(activeEnd(a) < activeEnd(b) ? activeEnd(a) : activeEnd(b)))}</small></span><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: b.machine, blok: b.id })}">Otwórz drugi termin</a></div>`).join('')}</section>` : '';
   const editor = editing ? blockEditor(editing, ctx, firstDay) : '';
-  const formUrl = `${ROOT}/bloki`;
-  const addButton = `<a class="button primary" href="${pageUrl('harmonogram', { od: firstDay, nowe: 'blok' })}">+ Wpis do harmonogramu</a>`;
-  const newBlock = url.searchParams.get('nowe') === 'blok' ? blockEditor(null, ctx, firstDay) : '';
+  const queues = queuePanel(db, ctx, firstDay, group);
+  const queueAssignment = queueAssignForm(queuePick, ctx, firstDay, group);
   const historyId = editing?.id || 0;
   const history = historyId ? db.prepare('SELECT h.*,u.name actor_name FROM test_plan_block_history h LEFT JOIN users u ON u.id=h.actor_id WHERE h.block_id=? ORDER BY h.id DESC LIMIT 8').all(historyId) : [];
   const historyHtml = history.length ? `<details class="tp-history"><summary>Historia zmian · ${history.length}</summary>${history.map(item => `<p><strong>${esc(item.event_kind)}</strong> · ${esc(dateTime(item.created_at))} · ${esc(item.actor_name || 'Administrator')}</p>${item.before_json !== '{}' ? `<small class="muted">${esc(item.before_json)} → ${esc(item.after_json)}</small>` : ''}`).join('')}</details>` : '';
-  const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, -7), maszyna: group })}" aria-label="Poprzedni tydzień">← Poprzedni</a><strong>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</strong><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, 7), maszyna: group })}" aria-label="Następny tydzień">Następny →</a><a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a></div>${machineFilter}${addButton}</div>`;
+  const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, -7), maszyna: group })}" aria-label="Poprzedni tydzień">← Poprzedni</a><strong>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</strong><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, 7), maszyna: group })}" aria-label="Następny tydzień">Następny →</a><a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a></div>${machineFilter}</div>`;
   const legend = `<div class="tp-legend"><span class="tp-production">Produkcja</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span></div>`;
   const noteSummary = db.prepare('SELECT id,content,machine,updated_at FROM test_plan_notes WHERE archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 3').all();
   const notesTeaser = `<section class="panel padded"><div class="tp-section-head"><h2>Do omówienia</h2><a href="${pageUrl('notatki')}">Wszystkie notatki</a></div>${noteSummary.length ? noteSummary.map(note => `<p class="tp-note-preview"><strong>${esc(note.machine ? `${note.machine} · ` : '')}${esc(note.content)}</strong><small class="muted">${esc(dateTime(note.updated_at))}</small></p>`).join('') : '<p class="muted">Brak notatek.</p>'}</section>`;
-  const body = `<section class="panel padded tp-guide"><strong>Decyzja należy do kierownika produkcji.</strong> Prognozę można zmieniać wielokrotnie. Kolizja pokazuje prace w nakładającym się czasie. Program nie przesuwa żadnego następnego bloku automatycznie.</section>${controls}${newBlock}${editor}${historyHtml}${legend}<div class="panel tp-grid-scroll">${grid}</div>${conflictRows}${notesTeaser}`;
+  const body = `<section class="panel padded tp-guide"><strong>Decyzja należy do kierownika produkcji.</strong> Prognozę można zmieniać wielokrotnie. Kolizja pokazuje prace w nakładającym się czasie. Program nie przesuwa żadnego następnego bloku automatycznie.</section>${queues}${controls}${queueAssignment}${editor}${historyHtml}${legend}<div class="panel tp-grid-scroll">${grid}</div>${conflictRows}${notesTeaser}`;
   shell(ctx, 'harmonogram', 'Harmonogram', body);
 }
 
@@ -451,6 +491,43 @@ function handle(ctx) {
     else if (view === 'notatki') notesPage(ctx);
     else calendarPage(ctx);
     return true;
+  }
+  if (req.method === 'POST' && p === `${ROOT}/kolejka`) {
+    const title = String(form.title || '').trim();
+    const queueType = String(form.queue_type || '');
+    const durationDays = integer(form.duration_days, 3650);
+    if (!title || title.length > 160 || !QUEUE_TYPES.has(queueType) || !durationDays) fail(400, 'Wpisz artykuł, czas produkcji w dniach i właściwą kolejkę.');
+    const matchingArticle = db.prepare('SELECT id,symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL').all()
+      .find(article => normalizedSymbol(article.symbol) === normalizedSymbol(title));
+    const timestamp = now();
+    const queueId = transaction(() => Number(db.prepare(`INSERT INTO test_plan_queue(queue_type,article_id,title,duration_days,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?)`).run(queueType, matchingArticle?.id || null, title, durationDays, req.user.id, timestamp, timestamp).lastInsertRowid));
+    audit(req.user, 'Dodano pozycję do kolejki planu produkcji', null, JSON.stringify({ queueId, queueType, title, durationDays }));
+    return redirect(req, res, pageUrl('harmonogram'), `Dodano „${title}” do kolejki ${QUEUE_TYPES.get(queueType).toLocaleLowerCase('pl-PL')}.`);
+  }
+  const queueAssignMatch = p.match(/^\/testowe\/plan-produkcji\/kolejka\/(\d+)\/przypisz$/);
+  if (req.method === 'POST' && queueAssignMatch) {
+    const queueId = Number(queueAssignMatch[1]);
+    const item = db.prepare('SELECT * FROM test_plan_queue WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL').get(queueId);
+    if (!item) fail(404, 'Ta pozycja nie jest już w kolejce. Odśwież harmonogram.');
+    const machine = String(form.machine || '');
+    const start = String(form.forecast_start || '');
+    if (!MACHINE_NAMES.has(machine) || queueTypeForMachine(machine) !== item.queue_type) fail(400, 'Wybierz maszynę z właściwej kolejki.');
+    if (!validDate(start)) fail(400, 'Wybierz prawidłowy dzień rozpoczęcia.');
+    const end = plusDays(start, item.duration_days - 1);
+    const timestamp = now();
+    const blockId = transaction(() => {
+      const created = Number(db.prepare(`INSERT INTO test_plan_blocks
+        (machine,kind,article_id,title,quantity,unit,planned_start,planned_end,forecast_start,forecast_end,notes,created_by,updated_by,created_at,updated_at)
+        VALUES(?,'production',?,?,NULL,NULL,?,?,?,?,?,?,?, ?,?)`).run(machine, item.article_id, item.title, start, end, start, end, '', req.user.id, req.user.id, timestamp, timestamp).lastInsertRowid);
+      const changed = db.prepare('UPDATE test_plan_queue SET assigned_block_id=?,assigned_at=?,updated_at=? WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL')
+        .run(created, timestamp, timestamp, queueId);
+      if (!changed.changes) fail(409, 'Pozycja została już przypisana. Odśwież harmonogram.');
+      appendHistory(db, created, 'Dodano z kolejki', {}, { machine, title: item.title, forecast_start: start, forecast_end: end, queue_type: item.queue_type }, req.user.id, timestamp);
+      audit(req.user, 'Przypisano pozycję kolejki do maszyny', null, JSON.stringify({ queueId, blockId: created, machine, start, end }));
+      return created;
+    });
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(start), maszyna: machine }), `Zaplanowano „${item.title}” na ${machine}.`);
   }
   if (req.method === 'POST' && p === `${ROOT}/bloki`) {
     const data = blockFromForm(form);

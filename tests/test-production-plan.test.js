@@ -76,31 +76,45 @@ test('menu TEST i bezpośredni adres planu produkcji są dostępne wyłącznie a
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
-test('administrator zapisuje nowy wpis harmonogramu w zwykłym trybie programu', () => withNormalMode(() => {
+test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykłym trybie programu', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
     const schedule = context('GET', ROOT);
     Plan.handle(schedule);
-    assert.match(schedule.output.body, /nowe=blok/);
-    const editor = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28&maszyna=M6&nowe=blok');
-    Plan.handle(editor);
-    assert.match(editor.output.body, /action="\/testowe\/plan-produkcji\/bloki"/);
-    assert.match(editor.output.body, /Dodaj do planu/);
-
-    const request = context('POST', `${ROOT}/bloki`, {
-      machine: 'M6', kind: 'production', title: 'Nowe zlecenie testowe',
-      forecast_start: '2026-12-28', forecast_end: '2027-01-04',
-      quantity: '12', unit: 'szt', notes: 'Wpis dodany z formularza harmonogramu.',
-    });
+    assert.match(schedule.output.body, /Dodaj do kolejki/);
+    assert.match(schedule.output.body, /Snucie · S1–S3/);
+    assert.match(schedule.output.body, /Dziewiarska · M1–M8, B1–B3/);
+    const request = context('POST', `${ROOT}/kolejka`, { title: 'Nowe zlecenie testowe', duration_days: '8', queue_type: 'snucie' });
     const result = Plan.handle(request);
     assert.match(result.location, /widok=harmonogram/);
+    const queued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get('Nowe zlecenie testowe');
+    assert.ok(queued);
+    assert.equal(queued.queue_type, 'snucie');
+    assert.equal(queued.duration_days, 8);
+    const queuePage = context('GET', ROOT);
+    Plan.handle(queuePage);
+    assert.match(queuePage.output.body, new RegExp(`data-queue-id="${queued.id}"`));
+    assert.match(queuePage.output.body, /data-drop-machine="S1" data-drop-type="snucie"/);
+    const assignPage = context('GET', ROOT, {}, `?widok=harmonogram&przypisz=${queued.id}`);
+    Plan.handle(assignPage);
+    assert.match(assignPage.output.body, new RegExp(`action="${ROOT}\\/kolejka\\/${queued.id}\\/przypisz"`));
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka/${queued.id}/przypisz`, { machine: 'M6', forecast_start: '2026-12-28' })), { status: 400 });
+    const assign = Plan.handle(context('POST', `${ROOT}/kolejka/${queued.id}/przypisz`, { machine: 'S1', forecast_start: '2026-12-28' }));
+    assert.match(assign.location, /maszyna=S1/);
     const saved = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get('Nowe zlecenie testowe');
     assert.ok(saved);
-    assert.equal(saved.machine, 'M6');
+    assert.equal(saved.machine, 'S1');
+    assert.equal(saved.kind, 'production');
     assert.equal(saved.forecast_start, '2026-12-28');
     assert.equal(saved.forecast_end, '2027-01-04');
     assert.equal(saved.planned_start, '2026-12-28');
     assert.equal(saved.planned_end, '2027-01-04');
+    assert.equal(db.prepare('SELECT assigned_block_id FROM test_plan_queue WHERE id=?').get(queued.id).assigned_block_id, saved.id);
+    assert.doesNotMatch(assign.location, /blok=/);
+    const afterAssign = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28');
+    Plan.handle(afterAssign);
+    assert.match(afterAssign.output.body, /Nowe zlecenie testowe/);
+    assert.doesNotMatch(afterAssign.output.body, new RegExp(`data-queue-id="${queued.id}"`));
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
