@@ -84,6 +84,7 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.match(schedule.output.body, /Dodaj do kolejki/);
     assert.match(schedule.output.body, /Snucie · S1–S3/);
     assert.match(schedule.output.body, /Dziewiarska · M1–M8, B1–B3/);
+    assert.doesNotMatch(schedule.output.body, /sob\.,|niedz\.,/);
     const request = context('POST', `${ROOT}/kolejka`, { title: 'Nowe zlecenie testowe', duration_days: '8', queue_type: 'snucie' });
     const result = Plan.handle(request);
     assert.match(result.location, /widok=harmonogram/);
@@ -167,6 +168,21 @@ test('czas produkcji liczy poniedziałek–piątek, a weekendowy początek przec
   assert.equal(Plan.nextWorkingDay('2027-01-02'), '2027-01-04');
   assert.equal(Plan.addWorkingDays('2027-01-02', 1), '2027-01-04');
 });
+
+test('oś pokazuje tylko dni robocze, a ręczny blok nie może trwać w weekend', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const page = context('GET', ROOT);
+    Plan.handle(page);
+    assert.match(page.output.body, /pon\., 21\.12/);
+    assert.match(page.output.body, /pt\., 25\.12/);
+    assert.doesNotMatch(page.output.body, /sob\.,|niedz\.,/);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki`, {
+      machine: 'M6', kind: 'production', title: 'Weekendowa praca', forecast_start: '2026-12-26',
+      forecast_end: '2026-12-28', quantity: '', unit: '', notes: '',
+    })), { status: 400 });
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
 
 test('zamówienie pokryte ze stanu nie wymaga planowania produkcji, a WZ liczy dokładnie przypisane sztuki', () => withTestMode(() => {
   const { db, context } = fixture({ demo: true });

@@ -284,7 +284,8 @@ function calendarPage(ctx) {
   const today = ctx.todayWarsaw();
   const supplied = url.searchParams.get('od');
   const firstDay = monday(validDate(supplied) ? supplied : today);
-  const visibleEnd = plusDays(firstDay, 6);
+  const dates = Array.from({ length: 5 }, (_, index) => plusDays(firstDay, index));
+  const visibleEnd = dates[dates.length - 1];
   const group = MACHINES.some(([key]) => key === url.searchParams.get('maszyna')) ? url.searchParams.get('maszyna') : 'wszystkie';
   const activeMachines = group === 'wszystkie' ? MACHINES : MACHINES.filter(([id]) => id === group);
   const blocks = periodBlocks(db);
@@ -294,7 +295,6 @@ function calendarPage(ctx) {
   const editing = startEdit ? db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(startEdit) : null;
   const queuePickId = integer(url.searchParams.get('przypisz'));
   const queuePick = queuePickId ? db.prepare('SELECT * FROM test_plan_queue WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL').get(queuePickId) : null;
-  const dates = Array.from({ length: 7 }, (_, index) => plusDays(firstDay, index));
   const machineFilter = `<label>Maszyna<select name="maszyna" data-plan-filter-form>${optionList(['wszystkie', ...MACHINES.map(([id]) => id)], group, value => value === 'wszystkie' ? 'Wszystkie stanowiska' : `${value} · ${MACHINE_NAMES.get(value)}`)}</select></label>`;
   const dropTarget = (machine, start, days) => ` data-plan-drop data-drop-machine="${esc(machine)}" data-drop-type="${queueTypeForMachine(machine)}" data-drop-start="${esc(start)}" data-drop-days="${days}"`;
   let grid = `<table class="listing tp-calendar"><thead><tr><th scope="col">Maszyna</th>${dates.map(date => `<th scope="col"${date === today ? ' class="tp-today"' : ''}>${esc(new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)))}</th>`).join('')}</tr></thead><tbody>`;
@@ -312,7 +312,7 @@ function calendarPage(ctx) {
       let column = 0;
       for (const block of lane) {
         const from = Math.max(0, dayIndex(block.forecast_start, firstDay));
-        const to = Math.min(6, dayIndex(activeEnd(block), firstDay));
+      const to = Math.min(dates.length - 1, dayIndex(activeEnd(block), firstDay));
         if (from > column) grid += `<td colspan="${from - column}" class="tp-empty"${dropTarget(machine, dates[column], from - column)}>${from - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
         const category = block.actual_end ? 'tp-complete' : `tp-${block.kind}`;
         const pastStart = block.forecast_start < firstDay;
@@ -322,7 +322,7 @@ function calendarPage(ctx) {
         grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates[from], Math.max(1, to - from + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block))}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(dateSpan(block.planned_start, block.planned_end))}</small><small>Prognoza ${esc(dateSpan(block.forecast_start, activeEnd(block)))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
         column = to + 1;
       }
-      if (column < 7) grid += `<td colspan="${7 - column}" class="tp-empty"${dropTarget(machine, dates[column], 7 - column)}>${7 - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
+      if (column < dates.length) grid += `<td colspan="${dates.length - column}" class="tp-empty"${dropTarget(machine, dates[column], dates.length - column)}>${dates.length - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
       grid += '</tr>';
     });
   }
@@ -352,7 +352,7 @@ function blockEditor(block, ctx, weekStart) {
   const assignment = isNew ? '<input type="hidden" name="order_id" value="">' : '';
   const actual = block?.actual_end ? `<p class="tp-success">Faktycznie zakończono ${esc(V.datepl(block.actual_end))}.</p><input type="hidden" name="actual_end" value="${esc(block.actual_end)}">` : !isNew ? `<div class="tp-actual"><label>Faktyczny koniec, jeśli już znany<input type="date" name="actual_end" value="" min="${esc(block.forecast_start)}"></label><small>Wpisz datę po zakończeniu produkcji. Wtedy kolizje po faktycznym końcu znikną z planu.</small></div>` : '';
   const original = isNew ? '' : `<div class="tp-original"><strong>Pierwotny plan</strong><span>${esc(dateSpan(block.planned_start, block.planned_end))}</span><strong>Aktualna prognoza</strong><span>${esc(dateSpan(block.forecast_start, activeEnd(block)))}</span></div>`;
-  return `<section class="panel padded tp-editor" id="plan-blok"><div class="tp-section-head"><div><span class="eyebrow">${isNew ? 'NOWY TERMIN' : 'RĘCZNA KOREKTA PLANU'}</span><h2>${isNew ? 'Dodaj blok' : esc(block.title)}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: weekStart, maszyna: defaults.machine })}">Zamknij</a></div>${original}<form method="post" action="${action}" class="tp-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('version', version)}${assignment}<div class="tp-form-grid"><label>Maszyna<select name="machine" required>${machineOptions(defaults.machine)}</select></label><label>Rodzaj<select name="kind" required>${optionList([...BLOCK_TYPES].map(([value, label]) => ({ value, label })), defaults.kind, item => item.label)}</select></label><label>Początek prognozy<input type="date" name="forecast_start" required value="${esc(defaults.forecast_start)}"></label><label>Przewidywany koniec<input type="date" name="forecast_end" required value="${esc(defaults.forecast_end)}"></label><label>Wielkość, jeśli znana<input type="number" min="0.1" step="0.1" name="quantity" value="${esc(defaults.quantity ?? '')}"></label><label>Jednostka<select name="unit"><option value="">Brak</option>${units}</select></label></div><label>Artykuł lub opis<input type="text" name="title" required maxlength="160" value="${esc(defaults.title)}"></label><label>Co się zmieniło lub przyczyna, opcjonalnie<input type="text" name="change_reason" maxlength="500" value=""></label><label>Uwagi<textarea name="notes" rows="3" maxlength="3000">${esc(defaults.notes)}</textarea></label>${actual}<div class="tp-actions"><button class="primary">${isNew ? 'Dodaj do planu' : 'Zapisz prognozę'}</button>${!isNew ? `<button formaction="${ROOT}/bloki/${block.id}/archiwizuj" class="danger" formmethod="post" name="confirm_archive" value="1">Archiwizuj wpis</button>` : ''}<span class="muted">Prognoza dotyczy tej pracy. Dalsze terminy zmienia tylko kierownik.</span></div></form></section>`;
+  return `<section class="panel padded tp-editor" id="plan-blok"><div class="tp-section-head"><div><span class="eyebrow">${isNew ? 'NOWY TERMIN' : 'RĘCZNA KOREKTA PLANU'}</span><h2>${isNew ? 'Dodaj blok' : esc(block.title)}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: weekStart, maszyna: defaults.machine })}">Zamknij</a></div>${original}<form method="post" action="${action}" class="tp-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('version', version)}${assignment}<div class="tp-form-grid"><label>Maszyna<select name="machine" required>${machineOptions(defaults.machine)}</select></label><label>Rodzaj<select name="kind" required>${optionList([...BLOCK_TYPES].map(([value, label]) => ({ value, label })), defaults.kind, item => item.label)}</select></label><label>Początek prognozy<input type="date" name="forecast_start" required value="${esc(defaults.forecast_start)}"></label><label>Przewidywany koniec<input type="date" name="forecast_end" required value="${esc(defaults.forecast_end)}"><small>Dni robocze, poniedziałek–piątek. Weekendy nie są pokazywane na osi.</small></label><label>Wielkość, jeśli znana<input type="number" min="0.1" step="0.1" name="quantity" value="${esc(defaults.quantity ?? '')}"></label><label>Jednostka<select name="unit"><option value="">Brak</option>${units}</select></label></div><label>Artykuł lub opis<input type="text" name="title" required maxlength="160" value="${esc(defaults.title)}"></label><label>Co się zmieniło lub przyczyna, opcjonalnie<input type="text" name="change_reason" maxlength="500" value=""></label><label>Uwagi<textarea name="notes" rows="3" maxlength="3000">${esc(defaults.notes)}</textarea></label>${actual}<div class="tp-actions"><button class="primary">${isNew ? 'Dodaj do planu' : 'Zapisz prognozę'}</button>${!isNew ? `<button formaction="${ROOT}/bloki/${block.id}/archiwizuj" class="danger" formmethod="post" name="confirm_archive" value="1">Archiwizuj wpis</button>` : ''}<span class="muted">Prognoza dotyczy tej pracy. Dalsze terminy zmienia tylko kierownik.</span></div></form></section>`;
 }
 
 function normalizedSymbol(value) { return String(value || '').toLocaleUpperCase('pl-PL').replace(/\s+/g, '').trim(); }
@@ -482,6 +482,7 @@ function blockFromForm(form, block = null) {
   const unit = String(form.unit || '');
   if (!MACHINE_NAMES.has(machine) || !BLOCK_TYPES.has(kind)) throw Object.assign(new Error('Wybierz prawidłowe stanowisko i rodzaj bloku.'), { status: 400 });
   if (!title || title.length > 160 || !validDate(forecastStart) || !validDate(forecastEnd) || forecastStart > forecastEnd) throw Object.assign(new Error('Wpisz opis oraz prawidłowe daty początku i końca prognozy.'), { status: 400 });
+  if (!isWorkingDay(forecastStart) || !isWorkingDay(forecastEnd)) throw Object.assign(new Error('Początek i koniec prognozy muszą przypadać od poniedziałku do piątku. Weekendy są wolne.'), { status: 400 });
   if (forecastStart < '2000-01-01' || dayIndex(forecastEnd, forecastStart) > 3660) throw Object.assign(new Error('Zakres prognozy musi być krótszy niż 10 lat.'), { status: 400 });
   if (form.quantity != null && String(form.quantity).trim() !== '' && quantityValue == null) throw Object.assign(new Error('Podaj dodatnią ilość albo zostaw pole puste.'), { status: 400 });
   if (unit && !UNITS.has(unit)) throw Object.assign(new Error('Wybierz prawidłową jednostkę.'), { status: 400 });
