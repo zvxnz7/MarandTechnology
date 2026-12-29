@@ -50,7 +50,14 @@ function withTestMode(callback) {
   finally { if (previous === undefined) delete process.env.MARAND_TEST_MODE; else process.env.MARAND_TEST_MODE = previous; }
 }
 
-test('pilotaż ma tylko wejście administratora, także po bezpośrednim adresie', () => withTestMode(() => {
+function withNormalMode(callback) {
+  const previous = process.env.MARAND_TEST_MODE;
+  delete process.env.MARAND_TEST_MODE;
+  try { return callback(); }
+  finally { if (previous === undefined) delete process.env.MARAND_TEST_MODE; else process.env.MARAND_TEST_MODE = previous; }
+}
+
+test('menu TEST i bezpośredni adres planu produkcji są dostępne wyłącznie administratorowi', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
     const required = Access.required(`${ROOT}/bloki/7`);
@@ -59,11 +66,13 @@ test('pilotaż ma tylko wejście administratora, także po bezpośrednim adresie
     assert.equal(Access.permits({ role: 'admin', moduleAccess: [] }, required), true);
     assert.throws(() => Plan.handle(context('GET', ROOT, {}, '', 'viewer')), { status: 403 });
     const page = context('GET', ROOT); Plan.handle(page);
-    assert.match(page.output.body, /TESTOWE/);
+    assert.match(page.output.body, /TEST · TYLKO ADMINISTRATOR/);
     assert.match(page.output.body, /Harmonogram/);
-    assert.equal(Navigation.visible({ id: 'test-area', testOnly: true, roles: ['admin'] }, { role: 'viewer' }), false);
-    assert.equal(Navigation.visible({ id: 'test-area', testOnly: true, roles: ['admin'] }, { role: 'admin' }), true);
-    assert.equal(Navigation.visible({ href: ROOT, roles: ['admin'], testOnly: true }, { role: 'viewer' }), false);
+    const menuItem = Navigation.find(item => item.id === 'test-area');
+    assert.equal(menuItem.label, 'TEST');
+    assert.equal(menuItem.href, ROOT);
+    assert.equal(Navigation.visible(menuItem, { role: 'viewer', moduleAccess: [] }), false);
+    assert.equal(Navigation.visible(menuItem, { role: 'admin', moduleAccess: [] }), true);
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
@@ -167,19 +176,9 @@ test('ilości niepewne i artykuł WZ inny niż zamówienie wymagają sprawdzenia
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
-test('pakiet aktualizacji zawiera zasoby i narzędzia pilotażu', () => {
+test('pakiet aktualizacji zawiera zasoby modułu TEST', () => {
   const releaseBuilder = fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-release.js'), 'utf8');
-  for (const file of [
-    'static/test-production-plan.css',
-    'static/test-production-plan.js',
-    'tools/init-plan-production-pilot.js',
-    'tools/start-plan-production-pilot.ps1',
-  ]) assert.ok(releaseBuilder.includes(`'${file}'`), `${file} must be included in the release package`);
-  const scriptBytes = fs.readFileSync(path.join(__dirname, '..', 'tools', 'start-plan-production-pilot.ps1'));
-  assert.deepEqual([...scriptBytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
-  const startScript = scriptBytes.toString('utf8');
-  assert.match(startScript, /'--host'\s+\$hostAddress/);
-  assert.doesNotMatch(startScript, /'--host'\s+'127\.0\.0\.1'/);
-  const initializer = fs.readFileSync(path.join(__dirname, '..', 'tools', 'init-plan-production-pilot.js'), 'utf8');
-  assert.match(initializer, /MARAND_PILOT_PUBLIC_URL/);
+  for (const file of ['static/test-production-plan.css', 'static/test-production-plan.js']) {
+    assert.ok(releaseBuilder.includes(`'${file}'`), `${file} must be included in the release package`);
+  }
 });

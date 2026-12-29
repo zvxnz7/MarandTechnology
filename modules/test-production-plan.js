@@ -187,7 +187,7 @@ function seedDemo(db) {
 }
 
 function adminOnly(ctx) {
-  if (ctx.req.user?.role !== 'admin') ctx.fail(403, 'Plan produkcji w strefie TESTOWE jest dostępny wyłącznie dla administratora.');
+  if (ctx.req.user?.role !== 'admin') ctx.fail(403, 'Plan produkcji w module TEST jest dostępny wyłącznie dla administratora.');
 }
 function pageUrl(tab, params = {}) {
   const query = new URLSearchParams({ widok: tab, ...params });
@@ -199,8 +199,8 @@ function tabNav(tab) {
 }
 function shell(ctx, tab, title, body, extra = '') {
   const { req, res, send, getFlashes } = ctx;
-  const content = `<a class="breadcrumb" href="/">Platforma MarandTech</a><div class="pagehead"><div><span class="eyebrow">TESTOWE · TYLKO ADMINISTRATOR</span><h1>Plan produkcji</h1><p class="muted">Osobna przestrzeń pilotażowa · dane przykładowe są oznaczone</p></div><div class="page-actions"><span class="badge submitted">PILOTAŻ</span></div></div>${tabNav(tab)}${extra}${body}`;
-  send(req, res, 200, V.layout({ title: `${title} · Plan produkcji · Testowe · Marand`, user: req.user, csrf: req.session.csrf, flashes: getFlashes(req), body: content, styles: ['/static/test-production-plan.css'], scripts: ['/static/test-production-plan.js'] }));
+  const content = `<a class="breadcrumb" href="/">Platforma MarandTech</a><div class="pagehead"><div><span class="eyebrow">TEST · TYLKO ADMINISTRATOR</span><h1>Plan produkcji</h1><p class="muted">Dane modułu są przechowywane w wydzielonych tabelach testowych.</p></div></div>${tabNav(tab)}${extra}${body}`;
+  send(req, res, 200, V.layout({ title: `${title} · Plan produkcji · TEST · Marand`, user: req.user, csrf: req.session.csrf, flashes: getFlashes(req), body: content, styles: ['/static/test-production-plan.css'], scripts: ['/static/test-production-plan.js'] }));
 }
 function periodBlocks(db) {
   return db.prepare('SELECT * FROM test_plan_blocks WHERE archived_at IS NULL ORDER BY forecast_start,machine,id').all();
@@ -443,7 +443,6 @@ function validateOrder(ctx, form) {
 
 function handle(ctx) {
   if (!ctx.p.startsWith(`${ROOT}/`) && ctx.p !== ROOT) return false;
-  if (process.env.MARAND_TEST_MODE !== '1') return false;
   adminOnly(ctx);
   const { db, req, res, p, url, form, send, redirect, fail, transaction, audit, now } = ctx;
   if (req.method === 'GET' && p === ROOT) {
