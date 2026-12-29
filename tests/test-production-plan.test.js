@@ -185,6 +185,9 @@ test('czas produkcji liczy poniedziałek–piątek, a weekendowy początek przec
   assert.equal(Plan.workingDaysInclusive('2026-12-28', '2027-01-06'), 8);
   assert.equal(Plan.nextWorkingDay('2027-01-02'), '2027-01-04');
   assert.equal(Plan.addWorkingDays('2027-01-02', 1), '2027-01-04');
+  const holiday = [{ start_date: '2026-12-31', end_date: '2027-01-01' }];
+  assert.equal(Plan.addWorkingDays('2026-12-28', 8, holiday), '2027-01-08');
+  assert.equal(Plan.workingDaysInclusive('2026-12-28', '2027-01-08', holiday), 8);
 });
 
 test('oś pokazuje tylko dni robocze, a ręczny blok nie może trwać w weekend', () => withNormalMode(() => {
@@ -199,6 +202,47 @@ test('oś pokazuje tylko dni robocze, a ręczny blok nie może trwać w weekend'
       machine: 'M6', kind: 'production', title: 'Weekendowa praca', forecast_start: '2026-12-26',
       forecast_end: '2026-12-28', quantity: '', unit: '', notes: '',
     })), { status: 400 });
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('dni wolne wyłączają daty z osi, wydłużają nowy plan i ostrzegają o istniejących wpisach', () => withNormalMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    const example = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
+    const vacationDay = Plan.plusDays(example.forecast_start, 1);
+    const addBeforeExisting = Plan.handle(context('POST', `${ROOT}/dni-wolne`, {
+      kind: 'vacation', label: 'Urlop zakładu', start_date: vacationDay, end_date: vacationDay, return_week: example.forecast_start,
+    }));
+    assert.match(addBeforeExisting.message, /Terminy istniejących wpisów pozostały bez zmian/);
+    const unchanged = db.prepare("SELECT forecast_end FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
+    assert.equal(unchanged.forecast_end, example.forecast_end);
+
+    Plan.handle(context('POST', `${ROOT}/dni-wolne`, {
+      kind: 'holiday', label: 'Przerwa świąteczna', start_date: '2026-12-31', end_date: '2027-01-01', return_week: '2026-12-21',
+    }));
+    const holidayPage = context('GET', ROOT, {}, `?widok=harmonogram&od=${example.forecast_start}`);
+    Plan.handle(holidayPage);
+    assert.match(holidayPage.output.body, /Dni wolne, święta i urlopy · 2/);
+    assert.match(holidayPage.output.body, /Plan obejmuje wyłączone dni/);
+    const vacationHeader = new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${vacationDay}T12:00:00Z`));
+    assert.doesNotMatch(holidayPage.output.body, new RegExp(`<th scope="col">${vacationHeader.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+
+    Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'Artykuł na osiem dni', duration_days: '8', queue_type: 'dziewiarska' }));
+    const queued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get('Artykuł na osiem dni');
+    Plan.handle(context('POST', `${ROOT}/kolejka/${queued.id}/przypisz`, { machine: 'M1', forecast_start: '2026-12-28' }));
+    const scheduled = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get('Artykuł na osiem dni');
+    const activeDaysOff = db.prepare('SELECT start_date,end_date FROM test_plan_days_off WHERE archived_at IS NULL').all();
+    assert.equal(scheduled.forecast_end, Plan.addWorkingDays('2026-12-28', 8, activeDaysOff));
+    assert.equal(Plan.workingDaysInclusive(scheduled.forecast_start, scheduled.forecast_end, activeDaysOff), 8);
+
+    const plannedWeek = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28');
+    Plan.handle(plannedWeek);
+    assert.doesNotMatch(plannedWeek.output.body, /<th scope="col">czw\., 31\.12/);
+    assert.doesNotMatch(plannedWeek.output.body, /<th scope="col">pt\., 01\.01/);
+    const vacation = db.prepare("SELECT id FROM test_plan_days_off WHERE label='Urlop zakładu'").get();
+    const removed = Plan.handle(context('POST', `${ROOT}/dni-wolne/${vacation.id}/usun`, { return_week: '2026-12-21', confirm_delete: '1' }));
+    assert.match(removed.message, /Usunięto wpis/);
+    assert.equal(db.prepare("SELECT archived_at FROM test_plan_days_off WHERE id=?").get(vacation.id).archived_at, '2026-12-23T12:00:00Z');
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 

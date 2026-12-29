@@ -60,13 +60,12 @@
         if (queueStatus) queueStatus.textContent = `Wpis z kolejki ${payload.type === 'snucie' ? 'snucia' : 'dziewiarskiej'} można przypisać tylko do właściwych maszyn.`;
         return;
       }
-      const start = target.dataset.dropStart;
-      const days = Math.max(1, Number(target.dataset.dropDays) || 1);
+      let targetDates;
+      try { targetDates = JSON.parse(target.dataset.dropDates || '[]'); } catch { return; }
+      if (!Array.isArray(targetDates) || targetDates.length === 0) return;
       const rect = target.getBoundingClientRect();
-      const dayOffset = Math.min(days - 1, Math.max(0, Math.floor(((event.clientX - rect.left) / Math.max(rect.width, 1)) * days)));
-      const date = new Date(`${start}T00:00:00Z`);
-      date.setUTCDate(date.getUTCDate() + dayOffset);
-      const startDate = date.toISOString().slice(0, 10);
+      const dayOffset = Math.min(targetDates.length - 1, Math.max(0, Math.floor(((event.clientX - rect.left) / Math.max(rect.width, 1)) * targetDates.length)));
+      const startDate = targetDates[dayOffset];
       const csrf = document.querySelector('input[name="csrf"]')?.value || '';
       const form = document.createElement('form');
       form.method = 'post';
