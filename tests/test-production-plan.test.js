@@ -92,6 +92,39 @@ test('harmonogram zaczyna się od bieżącego tygodnia i nie pokazuje pustych ty
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
+test('harmonogram zawsze pokazuje wszystkie maszyny, a artykuły mają stałe kolory', () => withNormalMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    const first = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
+    const second = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Następne zlecenie · przykład'").get();
+    const created = '2026-12-23T12:00:00Z';
+    const articleId = Number(db.prepare(`INSERT INTO articles(symbol,symbol_key,description,created_at,updated_at,created_by,updated_by)
+      VALUES('PILOT · DRUGI ARTYKUŁ','PILOT·DRUGIARTYKUŁ','Test odrębnego koloru',?,?,1,1)`).run(created, created).lastInsertRowid);
+    db.prepare('UPDATE test_plan_blocks SET article_id=?,title=? WHERE id=?').run(articleId, 'Drugi artykuł', second.id);
+    db.prepare(`INSERT INTO test_plan_blocks(machine,kind,article_id,title,planned_start,planned_end,forecast_start,forecast_end,created_by,updated_by,created_at,updated_at)
+      VALUES('M1','production',?,'Ten sam artykuł',?,?,?,?,1,1,?,?)`).run(first.article_id, first.planned_start, first.planned_end, first.forecast_start, first.forecast_end, created, created);
+
+    const page = context('GET', ROOT, {}, `?widok=harmonogram&od=${first.forecast_start}&maszyna=M6`);
+    Plan.handle(page);
+    const html = page.output.body;
+    for (const machine of ['S1', 'S2', 'S3', 'M1', 'M6', 'M8', 'B1', 'B3']) {
+      assert.match(html, new RegExp(`<th scope="row">${machine}(?:<| )`));
+      assert.match(html, new RegExp(`data-drop-machine="${machine}"`), `drag targets for ${machine} should remain visible`);
+    }
+    assert.doesNotMatch(html, /data-plan-filter-form|Wybierz maszynę z filtrowania/);
+    const cards = [...html.matchAll(/<a class="tp-block[^\"]*" style="--tp-article-hue:(\d+)"[^>]*>[\s\S]*?<strong>(.*?)<\/strong>/g)];
+    const hueFor = title => Number(cards.find(match => match[2] === title)?.[1]);
+    assert.ok(cards.length >= 3, 'each production tile should carry a deterministic article hue');
+    assert.equal(hueFor('Przykład produkcji'), hueFor('Ten sam artykuł'), 'the same article should keep one shared color across machines');
+    assert.notEqual(hueFor('Przykład produkcji'), hueFor('Drugi artykuł'), 'another article should use a different color');
+
+    const refreshed = context('GET', ROOT, {}, `?widok=harmonogram&od=${first.forecast_start}`);
+    Plan.handle(refreshed);
+    const refreshedCards = [...refreshed.output.body.matchAll(/<a class="tp-block[^\"]*" style="--tp-article-hue:(\d+)"[^>]*>[\s\S]*?<strong>(.*?)<\/strong>/g)];
+    assert.deepEqual(refreshedCards.map(match => [match[2], match[1]]), cards.map(match => [match[2], match[1]]));
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
 test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykłym trybie programu', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {

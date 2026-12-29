@@ -290,6 +290,12 @@ function collisionPairs(blocks) {
 function queueTypeForMachine(machine) {
   return /^S[1-3]$/.test(machine) ? 'snucie' : 'dziewiarska';
 }
+function articleColorHue(block) {
+  const identity = block.article_id ? `article:${Number(block.article_id)}` : `title:${normalizedSymbol(block.title || '')}`;
+  let hash = 2166136261;
+  for (const character of identity) hash = Math.imul(hash ^ character.codePointAt(0), 16777619) >>> 0;
+  return hash % 360;
+}
 function queueMachines(queueType) {
   return MACHINES.filter(([machine]) => queueTypeForMachine(machine) === queueType);
 }
@@ -335,15 +341,14 @@ function calendarPage(ctx) {
   const weekEnd = plusDays(firstDay, 6);
   const dates = Array.from({ length: 7 }, (_, index) => plusDays(firstDay, index)).filter(date => isWorkingDay(date, daysOff, workingSaturdays));
   const visibleEnd = dates.at(-1) || plusDays(firstDay, 4);
-  const group = MACHINES.some(([key]) => key === url.searchParams.get('maszyna')) ? url.searchParams.get('maszyna') : 'wszystkie';
-  const activeMachines = group === 'wszystkie' ? MACHINES : MACHINES.filter(([id]) => id === group);
-  const visible = blocks.filter(block => activeMachines.some(([id]) => id === block.machine) && block.forecast_start <= weekEnd && activeEnd(block) >= firstDay);
+  const group = 'wszystkie';
+  const activeMachines = MACHINES;
+  const visible = blocks.filter(block => block.forecast_start <= weekEnd && activeEnd(block) >= firstDay);
   const conflicts = collisionPairs(blocks).filter(([a, b]) => a.forecast_start <= weekEnd && activeEnd(a) >= firstDay && b.forecast_start <= weekEnd && activeEnd(b) >= firstDay);
   const startEdit = Number(url.searchParams.get('blok') || 0);
   const editing = startEdit ? db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(startEdit) : null;
   const queuePickId = integer(url.searchParams.get('przypisz'));
   const queuePick = queuePickId ? db.prepare('SELECT * FROM test_plan_queue WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL').get(queuePickId) : null;
-  const machineFilter = `<label>Maszyna<select name="maszyna" data-plan-filter-form>${optionList(['wszystkie', ...MACHINES.map(([id]) => id)], group, value => value === 'wszystkie' ? 'Wszystkie stanowiska' : machineLabel(value))}</select></label>`;
   const dropTarget = (machine, targetDates) => targetDates.length ? ` data-plan-drop data-drop-machine="${esc(machine)}" data-drop-type="${queueTypeForMachine(machine)}" data-drop-dates="${esc(JSON.stringify(targetDates))}"` : '';
   let grid = `<table class="listing tp-calendar"><thead><tr><th scope="col">Maszyna</th>${dates.map(date => `<th scope="col"${date === today ? ' class="tp-today"' : ''}>${esc(new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)))}</th>`).join('')}</tr></thead><tbody>`;
   for (const [machine, machineName] of activeMachines) {
@@ -365,7 +370,7 @@ function calendarPage(ctx) {
         const to = dates.indexOf(blockDates[blockDates.length - 1]);
         if (from > column) grid += `<td colspan="${from - column}" class="tp-empty"${dropTarget(machine, dates.slice(column, from))}>${from - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
         const machineGroup = queueTypeForMachine(machine) === 'snucie' ? 'tp-snucie' : 'tp-dziewiarska';
-        const category = block.actual_end ? 'tp-complete' : block.kind === 'production' ? `tp-production ${machineGroup}` : `tp-${block.kind}`;
+        const category = block.kind === 'production' ? `tp-production ${machineGroup}${block.actual_end ? ' tp-complete' : ''}` : block.actual_end ? 'tp-complete' : `tp-${block.kind}`;
         const pastStart = block.forecast_start < firstDay;
         const futureEnd = activeEnd(block) > weekEnd;
         const conflict = conflicts.some(([a, b]) => a.id === block.id || b.id === block.id);
@@ -378,7 +383,8 @@ function calendarPage(ctx) {
         const stateText = block.actual_end ? ' · zakończono' : conflict ? ' · Kolizja na maszynie' : '';
         const description = `${machine} · ${block.title} · plan ${plan} · prognoza ${forecast}`;
         const draggable = block.actual_end ? 'draggable="false"' : `draggable="true" data-plan-block-card data-block-id="${block.id}" data-block-version="${block.version}"`;
-        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" ${draggable} href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" title="${esc(description)}" aria-label="${esc(description)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${quantityText} · ${durationText}${stateText}</small></a></td>`;
+        const articleHue = block.kind === 'production' ? ` style="--tp-article-hue:${articleColorHue(block)}"` : '';
+        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}"${articleHue} ${draggable} href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" title="${esc(description)}" aria-label="${esc(description)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${quantityText} · ${durationText}${stateText}</small></a></td>`;
         column = to + 1;
       }
       if (column < dates.length) grid += `<td colspan="${dates.length - column}" class="tp-empty"${dropTarget(machine, dates.slice(column))}>${dates.length - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
@@ -397,7 +403,7 @@ function calendarPage(ctx) {
   const futureWeekLink = firstDay < lastScheduledWeek ? `<a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, 7), maszyna: group })}" aria-label="Następny tydzień">Następny →</a>` : '';
   const currentWeekLink = firstDay > currentWeek ? `<a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a>` : '';
   const horizonNote = hasCurrentOrFutureProduction ? `Widok kończy się na ${esc(V.datepl(lastScheduledEnd))}, przy ostatniej zaplanowanej produkcji.` : 'Brak zaplanowanej produkcji poza bieżącym tygodniem.';
-  const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><strong>${firstDay === currentWeek ? 'Bieżący tydzień' : 'Zaplanowany tydzień'}</strong><span>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</span>${currentWeekLink}${futureWeekLink}<small class="muted">${horizonNote}</small></div>${machineFilter}</div>`;
+  const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><strong>${firstDay === currentWeek ? 'Bieżący tydzień' : 'Zaplanowany tydzień'}</strong><span>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</span>${currentWeekLink}${futureWeekLink}<small class="muted">${horizonNote} Wszystkie maszyny są widoczne jednocześnie.</small></div></div>`;
   const legend = `<div class="tp-legend"><span class="tp-production tp-snucie">Snucie</span><span class="tp-production tp-dziewiarska">Dziewiarska</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-complete">Zakończone</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span><span class="tp-drag-help">Przeciągnij aktywny kafelek, aby zmienić maszynę lub termin.</span></div>`;
   const noteSummary = db.prepare('SELECT id,content,machine,updated_at FROM test_plan_notes WHERE archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 3').all();
   const notesTeaser = `<section class="panel padded"><div class="tp-section-head"><h2>Do omówienia</h2><a href="${pageUrl('notatki')}">Wszystkie notatki</a></div>${noteSummary.length ? noteSummary.map(note => `<p class="tp-note-preview"><strong>${esc(note.machine ? `${note.machine} · ` : '')}${esc(note.content)}</strong><small class="muted">${esc(dateTime(note.updated_at))}</small></p>`).join('') : '<p class="muted">Brak notatek.</p>'}</section>`;

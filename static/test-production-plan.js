@@ -20,14 +20,6 @@
     };
     input.addEventListener('input', update);
   }
-  for (const select of document.querySelectorAll('[data-plan-filter-form]')) {
-    select.addEventListener('change', () => {
-      const url = new URL(window.location.href);
-      if (select.value === 'wszystkie') url.searchParams.delete('maszyna');
-      else url.searchParams.set('maszyna', select.value);
-      window.location.assign(url);
-    });
-  }
   const queueStatus = document.querySelector('[data-plan-drag-status]');
   const queueCards = document.querySelectorAll('[data-plan-queue-card]');
   for (const card of queueCards) {
