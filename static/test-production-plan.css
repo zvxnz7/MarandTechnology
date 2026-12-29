@@ -12,5 +12,12 @@
 .tp-calendar .tp-block small{overflow:hidden;font-size:.6rem;line-height:1.04;text-overflow:ellipsis;white-space:nowrap}
 .tp-calendar .tp-block[draggable="true"]{cursor:grab;user-select:none}
 .tp-calendar .tp-block[draggable="true"]:active{cursor:grabbing;opacity:.65}
+.tp-calendar .tp-production.tp-snucie{border-color:#a7cfc2;border-left-color:#357b68;background:#e4f2ec;color:#174b3d}
+.tp-calendar .tp-production.tp-dziewiarska{border-color:#abc1dc;border-left-color:#426b9b;background:#e5edf8;color:#213e64}
+.tp-calendar .tp-production.tp-snucie small{color:#2e6656}
+.tp-calendar .tp-production.tp-dziewiarska small{color:#3f5b7d}
 .tp-drag-help{border:0!important;background:transparent!important;color:#526878}
+.tp-legend .tp-production.tp-snucie{border-left:4px solid #357b68;background:#e4f2ec}
+.tp-legend .tp-production.tp-dziewiarska{border-left:4px solid #426b9b;background:#e5edf8}
+.tp-legend .tp-complete{border-left:4px solid #49754b;background:#eff6ed}
 @media(max-width:900px){.tp-grid-scroll{overflow-x:auto;overflow-y:hidden}.tp-calendar{min-width:860px}.tp-calendar td{min-width:0}}

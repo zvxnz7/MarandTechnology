@@ -136,6 +136,8 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     const afterAssign = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28');
     Plan.handle(afterAssign);
     assert.match(afterAssign.output.body, /Nowe zlecenie testowe/);
+    assert.match(afterAssign.output.body, /tp-production tp-snucie/);
+    assert.match(afterAssign.output.body, /tp-production tp-dziewiarska/);
     assert.doesNotMatch(afterAssign.output.body, new RegExp(`data-queue-id="${queued.id}"`));
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
@@ -210,6 +212,7 @@ test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie stron
 
     const weekOne = context('GET', ROOT, {}, `?widok=harmonogram&od=${start}`); Plan.handle(weekOne);
     const weekTwo = context('GET', ROOT, {}, `?widok=harmonogram&od=${eighthDay}`); Plan.handle(weekTwo);
+    assert.match(weekOne.output.body, /class="tp-block tp-production tp-dziewiarska/);
     assert.match(weekOne.output.body, /Kolizja na maszynie/);
     assert.match(weekOne.output.body, /Następny tydzień/);
     assert.ok(weekOne.output.body.includes(`plan ${require('../views').datepl(first.planned_start)} – ${require('../views').datepl(first.planned_end)} · 3 dni roboczych`), 'the compact card tooltip should retain planned dates');

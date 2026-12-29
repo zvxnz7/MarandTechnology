@@ -364,7 +364,8 @@ function calendarPage(ctx) {
         const from = dates.indexOf(blockDates[0]);
         const to = dates.indexOf(blockDates[blockDates.length - 1]);
         if (from > column) grid += `<td colspan="${from - column}" class="tp-empty"${dropTarget(machine, dates.slice(column, from))}>${from - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
-        const category = block.actual_end ? 'tp-complete' : `tp-${block.kind}`;
+        const machineGroup = queueTypeForMachine(machine) === 'snucie' ? 'tp-snucie' : 'tp-dziewiarska';
+        const category = block.actual_end ? 'tp-complete' : block.kind === 'production' ? `tp-production ${machineGroup}` : `tp-${block.kind}`;
         const pastStart = block.forecast_start < firstDay;
         const futureEnd = activeEnd(block) > weekEnd;
         const conflict = conflicts.some(([a, b]) => a.id === block.id || b.id === block.id);
@@ -397,7 +398,7 @@ function calendarPage(ctx) {
   const currentWeekLink = firstDay > currentWeek ? `<a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a>` : '';
   const horizonNote = hasCurrentOrFutureProduction ? `Widok kończy się na ${esc(V.datepl(lastScheduledEnd))}, przy ostatniej zaplanowanej produkcji.` : 'Brak zaplanowanej produkcji poza bieżącym tygodniem.';
   const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><strong>${firstDay === currentWeek ? 'Bieżący tydzień' : 'Zaplanowany tydzień'}</strong><span>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</span>${currentWeekLink}${futureWeekLink}<small class="muted">${horizonNote}</small></div>${machineFilter}</div>`;
-  const legend = `<div class="tp-legend"><span class="tp-production">Produkcja</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span><span class="tp-drag-help">Przeciągnij aktywny kafelek, aby zmienić maszynę lub termin.</span></div>`;
+  const legend = `<div class="tp-legend"><span class="tp-production tp-snucie">Snucie</span><span class="tp-production tp-dziewiarska">Dziewiarska</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-complete">Zakończone</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span><span class="tp-drag-help">Przeciągnij aktywny kafelek, aby zmienić maszynę lub termin.</span></div>`;
   const noteSummary = db.prepare('SELECT id,content,machine,updated_at FROM test_plan_notes WHERE archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 3').all();
   const notesTeaser = `<section class="panel padded"><div class="tp-section-head"><h2>Do omówienia</h2><a href="${pageUrl('notatki')}">Wszystkie notatki</a></div>${noteSummary.length ? noteSummary.map(note => `<p class="tp-note-preview"><strong>${esc(note.machine ? `${note.machine} · ` : '')}${esc(note.content)}</strong><small class="muted">${esc(dateTime(note.updated_at))}</small></p>`).join('') : '<p class="muted">Brak notatek.</p>'}</section>`;
   const affected = visible.filter(block => daysOff.some(item => item.start_date <= activeEnd(block) && item.end_date >= block.forecast_start && item.start_date <= weekEnd && item.end_date >= firstDay));
