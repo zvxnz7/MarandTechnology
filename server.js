@@ -30,14 +30,40 @@ const Access = require('./modules/access-policy');
 const Accounts = require('./modules/accounts');
 const StartAppearance = require('./modules/start-appearance');
 const ArticleMerge = require('./modules/article-merge');
+const ProductionPlan = require('./modules/test-production-plan');
 
 const ROOT = __dirname;
 const DATA = path.resolve(process.env.MARAND_DATA || path.join(ROOT, 'data'));
 const DB_PATH = path.resolve(process.env.MARAND_DATABASE || path.join(DATA, 'marand.sqlite3'));
+const DOCUMENTS_DIRECTORY = path.resolve(process.env.MARAND_DOCUMENTS_DIRECTORY || path.join(DATA, 'documents'));
 const VERSION_PATH = path.join(ROOT, 'release.json');
 const SECRET_PATH = path.join(DATA, 'secret.key');
 const HOST = process.env.MARAND_HOST || '127.0.0.1';
 const PORT = Number(process.env.MARAND_PORT || 8765);
+const TEST_MODE = process.env.MARAND_TEST_MODE === '1';
+if (TEST_MODE) {
+  if (!process.env.MARAND_DATA) throw new Error('Tryb pilota Planu produkcji wymaga jawnego MARAND_DATA.');
+  const dataPath = path.resolve(DATA);
+  const defaultDataPath = path.resolve(ROOT, 'data');
+  const dbRelative = path.relative(dataPath, DB_PATH);
+  if (dataPath === defaultDataPath || path.isAbsolute(dbRelative) || dbRelative === '..' || dbRelative.startsWith(`..${path.sep}`)) {
+    throw new Error('Tryb pilota wymaga osobnego folderu danych i bazy wewnątrz tego folderu.');
+  }
+  if (!process.env.MARAND_DOCUMENTS_DIRECTORY) throw new Error('Tryb pilota wymaga osobnego MARAND_DOCUMENTS_DIRECTORY.');
+  const documentRelative = path.relative(dataPath, DOCUMENTS_DIRECTORY);
+  if (path.isAbsolute(documentRelative) || documentRelative === '..' || documentRelative.startsWith(`..${path.sep}`)) {
+    throw new Error('Folder dokumentów pilotażu musi znajdować się w jego odseparowanym folderze danych.');
+  }
+  if (process.env.MARAND_UPDATER) throw new Error('Aktualizator pracowniczej instancji nie może działać w pilotażu.');
+  const integrationConfigPath = path.resolve(process.env.MARAND_INTEGRATION_CONFIG || '');
+  if (!process.env.MARAND_INTEGRATION_CONFIG || !fs.existsSync(integrationConfigPath)) throw new Error('Brakuje osobnego pliku konfiguracji integracji pilotażu.');
+  const integrationConfig = JSON.parse(fs.readFileSync(integrationConfigPath, 'utf8'));
+  if (integrationConfig.ai?.enabled !== false || integrationConfig.google_sheets?.enabled !== false || integrationConfig.employee_updater?.enabled !== false) {
+    throw new Error('Integracje zewnętrzne i aktualizator pracowników muszą być jawnie wyłączone w pilotażu.');
+  }
+  fs.mkdirSync(DOCUMENTS_DIRECTORY, { recursive: true });
+  delete process.env.OPENAI_API_KEY;
+}
 const DEFAULT_GITHUB_REPO = 'zvxnz7/MarandTechnology';
 const MAX_BODY = 3 * 1024 * 1024;
 const MAX_IMPORT_BODY = 25 * 1024 * 1024;
@@ -135,6 +161,7 @@ db.function('search_text', { deterministic: true }, normalize);
 const Photos = require('./modules/photos').create({db,DATA,fail,role,transaction,audit,now,send,redirect});
 Production.initialize(db);
 Warehouse.initialize(db);
+if (TEST_MODE) ProductionPlan.initialize(db, { demo: true });
 YarnWarehouse.init(db, DATA);
 Wyklejki.init(db);
 
@@ -1019,6 +1046,7 @@ async function handle(req, res) {
       return send(req,res,200,V.archivePage({user:req.user,csrf:req.session.csrf,flashes:getFlashes(req),records,projects,articles}));
     }
     if (Photos.handle(context) || res.writableEnded) return;
+    if (ProductionPlan.handle(context) || res.writableEnded) return;
     try {
       if (Wyklejki.handle(context) || res.writableEnded) return;
       if (YarnWarehouse.handle(context) || res.writableEnded) return;
@@ -1660,6 +1688,7 @@ async function handle(req, res) {
     }
 
     if (p === '/admin/update' && req.method === 'GET') {
+      if (TEST_MODE) fail(404, 'Aktualizacje pracowniczej instancji są wyłączone w pilotażu.');
       role(req.user, 'admin');
       const repo = process.env.MARAND_GITHUB_REPO || DEFAULT_GITHUB_REPO;
       let latest = null, updateError = '';
@@ -1674,11 +1703,13 @@ async function handle(req, res) {
       return send(req, res, 200, V.updatePage({ user: req.user, csrf: req.session.csrf, flashes: getFlashes(req), current: versionInfo.version, latest, status: updateStatus, repo, canUpdate: Boolean(repo && outside && fs.existsSync(updater) && fs.existsSync(updateConfig)), updateAvailable, updateError }));
     }
     if (p === '/admin/update/status' && req.method === 'GET') {
+      if (TEST_MODE) fail(404, 'Aktualizacje pracowniczej instancji są wyłączone w pilotażu.');
       role(req.user, 'admin');
       const updateStatus = readJsonIfExists(path.join(DATA, 'update_status.json'));
       return send(req, res, 200, JSON.stringify({ version: versionInfo.version, status: updateStatus }), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store' });
     }
     if (p === '/admin/update' && req.method === 'POST') {
+      if (TEST_MODE) fail(404, 'Aktualizacje pracowniczej instancji są wyłączone w pilotażu.');
       role(req.user, 'admin');
       const started = await startGithubUpdate(req);
       return redirect(req, res, '/admin/update', `Aktualizacja do wersji ${started.version} została przekazana do instalatora. Strona może być niedostępna przez chwilę.`);

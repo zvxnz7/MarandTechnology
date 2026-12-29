@@ -25,6 +25,7 @@ for (let current = OUT; current !== ROOT; current = path.dirname(current)) {
 }
 const FILES = [
   'static/yarn-issue-report.js',
+  'static/test-production-plan.css', 'static/test-production-plan.js',
   'static/wyklejki.css', 'static/wyklejki.js',
   'static/yarn-issue-plans.js', 'static/yarn-plan-notify.js',
   'static/yarn-receipt.js', 'static/yarn-stock-actions.js', 'static/yarn-move-actions.js', 'static/yarn-stock-workbook.js', 'static/yarn-nok-notify.js', 'static/yarn-delivery-filters.js',
@@ -33,7 +34,7 @@ const FILES = [
   ...fs.readdirSync(path.join(ROOT, 'modules')).filter(file => file.endsWith('.js')).sort().map(file => path.posix.join('modules', file)),
   'modules/article-merge-pairs.json',
   'static/technical-sheet.css', 'static/technical-sheet.js', 'static/technical-sheet-logo.jpeg', 'static/baltex-owner-logo.png',
-  'INSTALL_SERVER.cmd', 'INSTALL_SERVER.ps1', 'SERVER_QUICKSTART.md', 'tools/build-release.js', 'tools/pack-finishing-import.py', 'tools/FINISHING_IMPORT.md',
+  'INSTALL_SERVER.cmd', 'INSTALL_SERVER.ps1', 'SERVER_QUICKSTART.md', 'tools/build-release.js', 'tools/init-plan-production-pilot.js', 'tools/start-plan-production-pilot.ps1', 'tools/pack-finishing-import.py', 'tools/FINISHING_IMPORT.md',
   'tools/set-openai-api-key.ps1', 'tools/SET_OPENAI_API_KEY.cmd',
   'tools/repair-server-config.ps1', 'tools/REPAIR_SERVER_CONFIG.cmd',
   'administracja/control-server.ps1', 'administracja/run-server.ps1', 'administracja/set-github-token.ps1',

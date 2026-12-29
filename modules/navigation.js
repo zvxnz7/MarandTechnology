@@ -26,6 +26,9 @@ const navigation = [
     { id: 'articles', label: 'Artykuły', href: '/articles' },
     { id: 'projects', label: 'Projekty / próby', href: '/projects' },
   ] },
+  { id: 'test-area', label: 'TESTOWE', roles: ['admin'], testOnly: true, children: [
+    { id: 'test-production-plan', label: 'Plan produkcji', href: '/testowe/plan-produkcji', roles: ['admin'], testOnly: true },
+  ] },
   { id: 'warehouse', label: 'MAGAZYN SUROWEJ', href: '/production', children: [
     { id: 'production', label: 'Stan bieżący', href: '/production' },
     { id: 'catalog', label: 'Wykaz sztuk', href: '/warehouse' },
@@ -74,7 +77,7 @@ navigation.salesTabs = function salesTabs(pathname) {
 };
 navigation.visible = function visible(item,user){
   const access=require('./access-policy');
-  return (!item.roles||item.roles.includes(user?.role))&&access.permits(user,access.required(item.href||''));
+  return (!item.testOnly||process.env.MARAND_TEST_MODE==='1')&&(!item.roles||item.roles.includes(user?.role))&&access.permits(user,access.required(item.href||''));
 };
 navigation.productionTabs = function productionTabs(pathname,user){
   const links=navigation.find(item=>item.id==='production').children;

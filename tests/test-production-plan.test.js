@@ -1,0 +1,180 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const Database = require('../modules/database');
+const Production = require('../modules/production');
+const Warehouse = require('../modules/warehouse');
+const Plan = require('../modules/test-production-plan');
+const Access = require('../modules/access-policy');
+const Navigation = require('../modules/navigation');
+const Views = require('../views');
+
+const ROOT = '/testowe/plan-produkcji';
+const schema = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
+
+function fixture({ demo = false } = {}) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(schema);
+  Database.migrate(db);
+  db.prepare("INSERT INTO users(login,name,password,role) VALUES('pilot-admin','Wojtek Mantusz','x','admin')").run();
+  Production.initialize(db);
+  Warehouse.initialize(db);
+  Plan.initialize(db, { demo });
+  Views.setNavigationDb(db);
+  const now = () => '2026-12-23T12:00:00Z';
+  const context = (method, p, form = {}, query = '', role = 'admin') => {
+    let response = null;
+    return {
+    db,
+    req: { method, user: { id: 1, name: 'Wojtek Mantusz', role, active: 1, moduleAccess: [] }, session: { csrf: 'pilot-csrf' } },
+    res: {}, p, url: new URL(`http://localhost${p}${query}`), form,
+    get output() { return response; },
+    send(_req, _res, status, body) { response = { status, body }; return response; },
+    redirect(_req, _res, location, message) { return { location, message }; },
+    fail(status, message) { throw Object.assign(new Error(message), { status }); },
+    transaction(callback) { db.exec('BEGIN IMMEDIATE'); try { const result = callback(); db.exec('COMMIT'); return result; } catch (error) { db.exec('ROLLBACK'); throw error; } },
+    audit() {}, now, todayWarsaw: () => '2026-12-23', getFlashes: () => [],
+    };
+  };
+  return { db, context };
+}
+
+function withTestMode(callback) {
+  const previous = process.env.MARAND_TEST_MODE;
+  process.env.MARAND_TEST_MODE = '1';
+  try { return callback(); }
+  finally { if (previous === undefined) delete process.env.MARAND_TEST_MODE; else process.env.MARAND_TEST_MODE = previous; }
+}
+
+test('pilotaż ma tylko wejście administratora, także po bezpośrednim adresie', () => withTestMode(() => {
+  const { db, context } = fixture();
+  try {
+    const required = Access.required(`${ROOT}/bloki/7`);
+    assert.deepEqual(required, ['plan_production_test']);
+    assert.equal(Access.permits({ role: 'viewer', moduleAccess: [] }, required), false);
+    assert.equal(Access.permits({ role: 'admin', moduleAccess: [] }, required), true);
+    assert.throws(() => Plan.handle(context('GET', ROOT, {}, '', 'viewer')), { status: 403 });
+    const page = context('GET', ROOT); Plan.handle(page);
+    assert.match(page.output.body, /TESTOWE/);
+    assert.match(page.output.body, /Harmonogram/);
+    assert.equal(Navigation.visible({ id: 'test-area', testOnly: true, roles: ['admin'] }, { role: 'viewer' }), false);
+    assert.equal(Navigation.visible({ id: 'test-area', testOnly: true, roles: ['admin'] }, { role: 'admin' }), true);
+    assert.equal(Navigation.visible({ href: ROOT, roles: ['admin'], testOnly: true }, { role: 'viewer' }), false);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('wydłużenie M6 z 3 do 8 dni zachowuje plan, pokazuje obie strony tygodnia i nie przenosi kolejnego bloku', () => withTestMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    const [first, next] = db.prepare("SELECT * FROM test_plan_blocks WHERE machine='M6' ORDER BY id").all();
+    assert.ok(first && next);
+    const start = first.planned_start;
+    const eighthDay = Plan.plusDays(start, 7);
+    const save = context('POST', `${ROOT}/bloki/${first.id}`, {
+      version: String(first.version), machine: first.machine, kind: first.kind, title: first.title,
+      forecast_start: first.forecast_start, forecast_end: eighthDay, quantity: String(first.quantity), unit: first.unit,
+      change_reason: 'Nieprzewidziana awaria wydłuża pracę', notes: first.notes, actual_end: '',
+    });
+    Plan.handle(save);
+
+    const changed = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(first.id);
+    const unchanged = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(next.id);
+    assert.equal(changed.planned_end, first.planned_end);
+    assert.equal(changed.forecast_end, eighthDay);
+    assert.equal(Plan.dayIndex(changed.forecast_end, changed.forecast_start) + 1, 8);
+    assert.equal(unchanged.forecast_start, next.forecast_start);
+    assert.equal(unchanged.forecast_end, next.forecast_end);
+    assert.equal(Plan.collisionPairs([changed, unchanged]).length, 1);
+
+    const weekOne = context('GET', ROOT, {}, `?widok=harmonogram&od=${start}`); Plan.handle(weekOne);
+    const weekTwo = context('GET', ROOT, {}, `?widok=harmonogram&od=${eighthDay}`); Plan.handle(weekTwo);
+    assert.match(weekOne.output.body, /Kolizja na maszynie/);
+    assert.ok(weekOne.output.body.includes(`Plan ${require('../views').datepl(first.planned_start)}–${require('../views').datepl(first.planned_end)}`));
+    assert.match(weekOne.output.body, /Następne zlecenie · przykład/);
+    assert.match(weekTwo.output.body, /Przykład produkcji/);
+
+    const manualMove = context('POST', `${ROOT}/bloki/${next.id}`, {
+      version: String(unchanged.version), machine: unchanged.machine, kind: unchanged.kind, title: unchanged.title,
+      forecast_start: Plan.plusDays(eighthDay, 1), forecast_end: Plan.plusDays(eighthDay, 2), quantity: String(unchanged.quantity),
+      unit: unchanged.unit, change_reason: 'Ręczne przełożenie po uzgodnieniu', notes: unchanged.notes, actual_end: '',
+    });
+    Plan.handle(manualMove);
+    assert.equal(Plan.collisionPairs(db.prepare('SELECT * FROM test_plan_blocks WHERE archived_at IS NULL').all()).length, 0);
+    assert.equal(db.prepare('SELECT forecast_start FROM test_plan_blocks WHERE id=?').get(next.id).forecast_start, Plan.plusDays(eighthDay, 1));
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('zamówienie pokryte ze stanu nie wymaga planowania produkcji, a WZ liczy dokładnie przypisane sztuki', () => withTestMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    const article = db.prepare("SELECT id,symbol FROM articles WHERE symbol LIKE 'PILOT · SUROWCOWA PA44'").get();
+    const orders = db.prepare('SELECT * FROM test_plan_orders ORDER BY quantity').all();
+    const full = orders.find(order => order.quantity === 12);
+    const shortage = orders.find(order => order.quantity === 42);
+    assert.equal(Plan.orderCoverage(db, full).available, 32);
+    assert.equal(Plan.orderCoverage(db, full).shortfall, 0);
+    assert.equal(Plan.orderCoverage(db, full).status, 'ready');
+    assert.equal(Plan.orderCoverage(db, shortage).shortfall, 10);
+    assert.equal(db.prepare('SELECT count(*) n FROM test_plan_blocks WHERE machine=?').get('M6').n, 2);
+
+    db.prepare("INSERT INTO shipments(shipment_year,sequence,status,shipment_date,created_at,created_by) VALUES(2026,1,'draft','2026-12-23','2026-12-23T12:00:00Z',1)").run();
+    const shipmentId = Number(db.prepare('SELECT id FROM shipments WHERE shipment_year=2026 AND sequence=1').get().id);
+    const itemId = Number(db.prepare('INSERT INTO shipment_articles(shipment_id,article_id,sequence) VALUES(?,?,1)').run(shipmentId, article.id).lastInsertRowid);
+    const bales = db.prepare("SELECT local_id FROM production_bales WHERE article_id=? ORDER BY local_id LIMIT 3").all(article.id);
+    const addBale = db.prepare('INSERT INTO shipment_bales(shipment_article_id,bale_local_id,added_at) VALUES(?,?,?)');
+    for (const bale of bales) addBale.run(itemId, bale.local_id, '2026-12-23T12:00:00Z');
+
+    Plan.handle(context('POST', `${ROOT}/zamowienia/${shortage.id}/wz`, { shipment_article_id: String(itemId) }));
+    let updated = db.prepare('SELECT * FROM test_plan_orders WHERE id=?').get(shortage.id);
+    let coverage = Plan.orderCoverage(db, updated);
+    assert.equal(coverage.inPreparation, 3);
+    assert.equal(coverage.available, 29);
+    assert.equal(coverage.shortfall, 10);
+    assert.equal(coverage.status, 'short');
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/zamowienia/${full.id}/wz`, { shipment_article_id: String(itemId) })), { status: 409 });
+
+    db.prepare("UPDATE shipments SET status='closed',closed_at='2026-12-23T13:00:00Z',closed_by=1 WHERE id=?").run(shipmentId);
+    coverage = Plan.orderCoverage(db, updated);
+    assert.equal(coverage.fulfilled, 3);
+    assert.equal(coverage.inPreparation, 0);
+    assert.equal(coverage.available, 29);
+    assert.equal(coverage.shortfall, 10);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('ilości niepewne i artykuł WZ inny niż zamówienie wymagają sprawdzenia', () => withTestMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    const created = db.prepare("INSERT INTO articles(project_id,symbol,symbol_key,created_at,updated_at) VALUES(NULL,'PILOT · INNY ARTYKUŁ','PILOTINNYARTYKUL','2026-12-23','2026-12-23')").run();
+    const otherId = Number(created.lastInsertRowid);
+    const otherOrderId = Number(db.prepare(`INSERT INTO test_plan_orders(article_id,symbol,quantity,unit,client,priority,requested_at,created_by,updated_by,created_at,updated_at)
+      VALUES(?, 'PILOT · INNY ARTYKUŁ', 1, 'kg', 'Test', 'Średni', '2026-12-23', 1, 1, '2026-12-23T12:00:00Z','2026-12-23T12:00:00Z')`).run(otherId).lastInsertRowid);
+    const unknown = Plan.orderCoverage(db, db.prepare('SELECT * FROM test_plan_orders WHERE id=?').get(otherOrderId));
+    assert.equal(unknown.available, null);
+    assert.equal(unknown.status, 'unknown');
+
+    const shipment = db.prepare("INSERT INTO shipments(shipment_year,sequence,status,shipment_date,created_at,created_by) VALUES(2026,2,'draft','2026-12-23','2026-12-23T12:00:00Z',1)").run();
+    const shipmentId = Number(shipment.lastInsertRowid);
+    const article = db.prepare("SELECT id FROM articles WHERE symbol LIKE 'PILOT · SUROWCOWA PA44'").get();
+    const itemId = Number(db.prepare('INSERT INTO shipment_articles(shipment_id,article_id,sequence) VALUES(?,?,1)').run(shipmentId, article.id).lastInsertRowid);
+    const bale = db.prepare('SELECT local_id FROM production_bales WHERE article_id=? LIMIT 1').get(article.id);
+    db.prepare('INSERT INTO shipment_bales(shipment_article_id,bale_local_id,added_at) VALUES(?,?,?)').run(itemId, bale.local_id, '2026-12-23T12:00:00Z');
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/zamowienia/${otherOrderId}/wz`, { shipment_article_id: String(itemId) })), { status: 409 });
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('pakiet aktualizacji zawiera zasoby i narzędzia pilotażu', () => {
+  const releaseBuilder = fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-release.js'), 'utf8');
+  for (const file of [
+    'static/test-production-plan.css',
+    'static/test-production-plan.js',
+    'tools/init-plan-production-pilot.js',
+    'tools/start-plan-production-pilot.ps1',
+  ]) assert.ok(releaseBuilder.includes(`'${file}'`), `${file} must be included in the release package`);
+  const scriptBytes = fs.readFileSync(path.join(__dirname, '..', 'tools', 'start-plan-production-pilot.ps1'));
+  assert.deepEqual([...scriptBytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+});

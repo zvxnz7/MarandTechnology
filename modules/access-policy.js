@@ -45,6 +45,7 @@ function revoke(db,id){
 function required(path){
  path=String(path||'').split(/[?#]/,1)[0];
   if(path==='/')return null;
+  if(/^\/testowe\/plan-produkcji(\/|$)/.test(path))return ['plan_production_test'];
   if(/^\/production\/(connection|token)(\/|$)/.test(path))return ['local_connection'];
   if(/^\/(articles|sources)(\/|$)/.test(path))return ['articles'];
   if(/^\/projects(\/|$)/.test(path))return ['projects'];

@@ -1,0 +1,602 @@
+'use strict';
+
+const V = require('../views');
+
+const ROOT = '/testowe/plan-produkcji';
+const MACHINES = [
+  ['S1', 'Snucie · HKS2 186″'], ['S2', 'Snucie · HKS2 218″'], ['S3', 'Snucie · HKS2 218″'],
+  ['M1', 'M1 · HKS2 186″'], ['M2', 'M2 · HKS2 218″'], ['M3', 'M3 · HKS2 218″'], ['M4', 'M4 · HKS3 186″'],
+  ['M5', 'M5 · HKS3 210″'], ['M6', 'M6 · HKS3 238″'], ['M7', 'M7 · HKS4 210″'], ['M8', 'M8 · RD6 E22'],
+  ['B1', 'B1 · HKS3/2'], ['B2', 'B2 · RD6 E16'], ['B3', 'B3 · RD6 E12'],
+];
+const MACHINE_NAMES = new Map(MACHINES);
+const BLOCK_TYPES = new Map([['production', 'Produkcja'], ['trial', 'Próba'], ['stop', 'Postój']]);
+const UNITS = new Map([['szt', 'szt.'], ['kg', 'kg'], ['mb', 'mb']]);
+const STATUS = new Map([['planned', 'Zaplanowane'], ['draft', 'W przygotowaniu'], ['closed', 'WZ zamknięta']]);
+const esc = V.esc;
+const stamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+const machineOptions = selected => MACHINES.map(([id, name]) => `<option value="${id}"${id === selected ? ' selected' : ''}>${esc(name)}</option>`).join('');
+const optionList = (items, selected, titleOf) => items.map(item => {
+  const value = typeof item === 'string' ? item : item.value;
+  const title = typeof item === 'string' ? item : titleOf(item);
+  return `<option value="${esc(value)}"${String(value) === String(selected) ? ' selected' : ''}>${esc(title)}</option>`;
+}).join('');
+
+function validDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+function plusDays(date, amount) {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + amount);
+  return value.toISOString().slice(0, 10);
+}
+function monday(date) {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() - ((value.getUTCDay() + 6) % 7));
+  return value.toISOString().slice(0, 10);
+}
+function dayIndex(date, origin) {
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${origin}T00:00:00Z`)) / 86400000);
+}
+function number(value, maximum = 100000000) {
+  const parsed = Number(String(value ?? '').replace(',', '.'));
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= maximum ? parsed : null;
+}
+function integer(value, maximum = 100000000) {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= maximum ? parsed : null;
+}
+function quantity(value, unit) {
+  return `${new Intl.NumberFormat('pl-PL', { maximumFractionDigits: unit === 'szt' ? 0 : 1 }).format(value)} ${UNITS.get(unit) || unit}`;
+}
+function dateSpan(start, end) {
+  return `${V.datepl(start)} – ${V.datepl(end)} · ${dayIndex(end, start) + 1} dni kalendarzowych`;
+}
+function dateTime(value) {
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('pl-PL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Warsaw' }).format(parsed) : '—';
+}
+function appendHistory(db, blockId, kind, before, after, actorId, timestamp) {
+  db.prepare('INSERT INTO test_plan_block_history(block_id,event_kind,before_json,after_json,actor_id,created_at) VALUES(?,?,?,?,?,?)')
+    .run(blockId, kind, JSON.stringify(before || {}), JSON.stringify(after || {}), actorId, timestamp);
+}
+
+function initialize(db, options = {}) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS test_plan_orders (
+      id INTEGER PRIMARY KEY,
+      article_id INTEGER REFERENCES articles(id),
+      symbol TEXT NOT NULL,
+      quantity REAL NOT NULL CHECK(quantity > 0),
+      unit TEXT NOT NULL CHECK(unit IN ('szt','kg','mb')),
+      client TEXT NOT NULL DEFAULT '',
+      priority TEXT NOT NULL DEFAULT 'Średni',
+      requested_at TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id),
+      updated_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS test_plan_orders_recent ON test_plan_orders(archived_at,requested_at DESC,id DESC);
+    CREATE TABLE IF NOT EXISTS test_plan_order_wz (
+      id INTEGER PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES test_plan_orders(id) ON DELETE CASCADE,
+      shipment_article_id INTEGER NOT NULL UNIQUE REFERENCES shipment_articles(id) ON DELETE CASCADE,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS test_plan_order_wz_order ON test_plan_order_wz(order_id,id);
+    CREATE TABLE IF NOT EXISTS test_plan_blocks (
+      id INTEGER PRIMARY KEY,
+      machine TEXT NOT NULL CHECK(machine IN ('S1','S2','S3','M1','M2','M3','M4','M5','M6','M7','M8','B1','B2','B3')),
+      kind TEXT NOT NULL CHECK(kind IN ('production','trial','stop')),
+      article_id INTEGER REFERENCES articles(id),
+      title TEXT NOT NULL,
+      quantity REAL CHECK(quantity IS NULL OR quantity > 0),
+      unit TEXT CHECK(unit IS NULL OR unit IN ('szt','kg','mb')),
+      planned_start TEXT NOT NULL,
+      planned_end TEXT NOT NULL,
+      forecast_start TEXT NOT NULL,
+      forecast_end TEXT NOT NULL,
+      actual_end TEXT,
+      change_reason TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id),
+      updated_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      archived_at TEXT,
+      CHECK(planned_start <= planned_end),
+      CHECK(forecast_start <= forecast_end),
+      CHECK(actual_end IS NULL OR forecast_start <= actual_end)
+    );
+    CREATE INDEX IF NOT EXISTS test_plan_blocks_calendar ON test_plan_blocks(archived_at,machine,forecast_start,forecast_end);
+    CREATE TABLE IF NOT EXISTS test_plan_block_history (
+      id INTEGER PRIMARY KEY,
+      block_id INTEGER NOT NULL REFERENCES test_plan_blocks(id) ON DELETE CASCADE,
+      event_kind TEXT NOT NULL,
+      before_json TEXT NOT NULL DEFAULT '{}',
+      after_json TEXT NOT NULL DEFAULT '{}',
+      actor_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS test_plan_block_history_recent ON test_plan_block_history(block_id,id DESC);
+    CREATE TABLE IF NOT EXISTS test_plan_notes (
+      id INTEGER PRIMARY KEY,
+      content TEXT NOT NULL,
+      machine TEXT CHECK(machine IS NULL OR machine IN ('S1','S2','S3','M1','M2','M3','M4','M5','M6','M7','M8','B1','B2','B3')),
+      article_id INTEGER REFERENCES articles(id),
+      created_by INTEGER REFERENCES users(id),
+      updated_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS test_plan_notes_recent ON test_plan_notes(archived_at,updated_at DESC,id DESC);
+    CREATE TABLE IF NOT EXISTS test_plan_demo_state (
+      state_key TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
+  `);
+  if (options.demo) {
+    db.exec('BEGIN IMMEDIATE');
+    try { seedDemo(db); db.exec('COMMIT'); }
+    catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+}
+
+function seedDemo(db) {
+  if (db.prepare("SELECT 1 FROM test_plan_demo_state WHERE state_key='initial-scenario-v1'").get()) return;
+  const admin = db.prepare("SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1").get();
+  if (!admin) throw Object.assign(new Error('Pilotaż wymaga aktywnego konta administratora.'), { status: 503 });
+  const timestamp = stamp();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const week = monday(today);
+  const symbol = 'PILOT · SUROWCOWA PA44';
+  const key = symbol.toLocaleUpperCase('pl-PL').replace(/\s/g, '');
+  db.prepare('INSERT OR IGNORE INTO articles(symbol,symbol_key,description,created_at,updated_at,created_by,updated_by) VALUES(?,?,?,?,?,?,?)')
+    .run(symbol, key, 'Dane demonstracyjne pilotażu Planu produkcji. Nie są zamówieniem klienta.', timestamp, timestamp, admin.id, admin.id);
+  const article = db.prepare('SELECT id FROM articles WHERE symbol_key=? ORDER BY id LIMIT 1').get(key);
+  const insertBale = db.prepare(`INSERT OR IGNORE INTO production_bales
+    (local_id,article_id,article_symbol,machine,bale_number,production_date,weight_kg,meters,errors,stops,needs_check,lot,notes,trial_symbol,workers_json,local_created_at,uploaded_at)
+    VALUES(?,?,?,?,?,?,26.5,215,0,0,0,'PILOT','Dane demonstracyjne pilotażu.','','[]',?,?)`);
+  for (let piece = 1; piece <= 32; piece++) {
+    const baleId = `test-plan-demo-${String(piece).padStart(3, '0')}`;
+    insertBale.run(baleId, article.id, symbol, 'TEST · PILOTAŻ', `PILOT-${String(piece).padStart(3, '0')}`, plusDays(week, -21), timestamp, timestamp);
+  }
+  const insertOrder = db.prepare(`INSERT INTO test_plan_orders
+    (article_id,symbol,quantity,unit,client,priority,requested_at,notes,created_by,updated_by,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+  insertOrder.run(article.id, symbol, 42, 'szt', 'Na półkę', 'Wysoki', today, 'Przykład niedoboru. 32 sztuki pilotażowe w magazynie, zapotrzebowanie 42 sztuki.', admin.id, admin.id, timestamp, timestamp);
+  insertOrder.run(article.id, symbol, 12, 'szt', 'Klient · przykład', 'Średni', today, 'Przykład zamówienia, które może być w całości pokryte ze stanu pilotażowego.', admin.id, admin.id, timestamp, timestamp);
+  const block = db.prepare(`INSERT INTO test_plan_blocks
+    (machine,kind,article_id,title,quantity,unit,planned_start,planned_end,forecast_start,forecast_end,notes,created_by,updated_by,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const start = week;
+  block.run('M6', 'production', article.id, 'Przykład produkcji', 12, 'szt', start, plusDays(start, 2), start, plusDays(start, 2), 'Pierwotnie 3 dni. Wydłuż prognozę do 8 dni i sam zdecyduj, jak przełożyć kolizję.', admin.id, admin.id, timestamp, timestamp);
+  block.run('M6', 'production', article.id, 'Następne zlecenie · przykład', 10, 'szt', plusDays(start, 3), plusDays(start, 4), plusDays(start, 3), plusDays(start, 4), 'Celowo w sąsiednim terminie. Ta praca nie zmieni się automatycznie.', admin.id, admin.id, timestamp, timestamp);
+  block.run('M7', 'trial', null, 'Próba technologiczna · przykład', null, null, start, plusDays(start, 1), start, plusDays(start, 1), 'Tylko dane demonstracyjne.', admin.id, admin.id, timestamp, timestamp);
+  db.prepare("INSERT INTO test_plan_notes(content,machine,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?)")
+    .run('Przykład: sprawdzić próbę i ustalić kolejne kroki z kierownikiem. Wpis można ręcznie zaplanować w harmonogramie.', 'M7', admin.id, admin.id, timestamp, timestamp);
+  db.prepare("INSERT INTO test_plan_demo_state(state_key,applied_at) VALUES('initial-scenario-v1',?)").run(timestamp);
+}
+
+function adminOnly(ctx) {
+  if (ctx.req.user?.role !== 'admin') ctx.fail(403, 'Plan produkcji w strefie TESTOWE jest dostępny wyłącznie dla administratora.');
+}
+function pageUrl(tab, params = {}) {
+  const query = new URLSearchParams({ widok: tab, ...params });
+  return `${ROOT}?${query}`;
+}
+function tabNav(tab) {
+  const tabs = [['harmonogram', 'Harmonogram'], ['zamowienia', 'Zamówienia do wysyłki'], ['notatki', 'Notatki']];
+  return `<nav class="tp-tabs" aria-label="Plan produkcji">${tabs.map(([value, label]) => `<a href="${pageUrl(value)}"${tab === value ? ' class="selected" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+}
+function shell(ctx, tab, title, body, extra = '') {
+  const { req, res, send, getFlashes } = ctx;
+  const content = `<a class="breadcrumb" href="/">Platforma MarandTech</a><div class="pagehead"><div><span class="eyebrow">TESTOWE · TYLKO ADMINISTRATOR</span><h1>Plan produkcji</h1><p class="muted">Osobna przestrzeń pilotażowa · dane przykładowe są oznaczone</p></div><div class="page-actions"><span class="badge submitted">PILOTAŻ</span></div></div>${tabNav(tab)}${extra}${body}`;
+  send(req, res, 200, V.layout({ title: `${title} · Plan produkcji · Testowe · Marand`, user: req.user, csrf: req.session.csrf, flashes: getFlashes(req), body: content, styles: ['/static/test-production-plan.css'], scripts: ['/static/test-production-plan.js'] }));
+}
+function periodBlocks(db) {
+  return db.prepare('SELECT * FROM test_plan_blocks WHERE archived_at IS NULL ORDER BY forecast_start,machine,id').all();
+}
+function activeEnd(block) {
+  return block.actual_end || block.forecast_end;
+}
+function collisionPairs(blocks) {
+  const result = [];
+  for (let left = 0; left < blocks.length; left++) for (let right = left + 1; right < blocks.length; right++) {
+    const a = blocks[left], b = blocks[right];
+    if (a.machine === b.machine && a.forecast_start <= activeEnd(b) && b.forecast_start <= activeEnd(a)) result.push([a, b]);
+  }
+  return result;
+}
+function calendarPage(ctx) {
+  const { db, url } = ctx;
+  const today = ctx.todayWarsaw();
+  const supplied = url.searchParams.get('od');
+  const firstDay = monday(validDate(supplied) ? supplied : today);
+  const visibleEnd = plusDays(firstDay, 6);
+  const group = MACHINES.some(([key]) => key === url.searchParams.get('maszyna')) ? url.searchParams.get('maszyna') : 'wszystkie';
+  const activeMachines = group === 'wszystkie' ? MACHINES : MACHINES.filter(([id]) => id === group);
+  const blocks = periodBlocks(db);
+  const visible = blocks.filter(block => activeMachines.some(([id]) => id === block.machine) && block.forecast_start <= visibleEnd && activeEnd(block) >= firstDay);
+  const conflicts = collisionPairs(blocks).filter(([a, b]) => a.forecast_start <= visibleEnd && activeEnd(a) >= firstDay && b.forecast_start <= visibleEnd && activeEnd(b) >= firstDay);
+  const startEdit = Number(url.searchParams.get('blok') || 0);
+  const editing = startEdit ? db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(startEdit) : null;
+  const dates = Array.from({ length: 7 }, (_, index) => plusDays(firstDay, index));
+  const machineFilter = `<label>Maszyna<select name="maszyna" data-plan-filter-form>${optionList(['wszystkie', ...MACHINES.map(([id]) => id)], group, value => value === 'wszystkie' ? 'Wszystkie stanowiska' : `${value} · ${MACHINE_NAMES.get(value)}`)}</select></label>`;
+  let grid = `<table class="listing tp-calendar"><thead><tr><th scope="col">Maszyna</th>${dates.map(date => `<th scope="col"${date === today ? ' class="tp-today"' : ''}>${esc(new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)))}</th>`).join('')}</tr></thead><tbody>`;
+  for (const [machine, machineName] of activeMachines) {
+    const machineBlocks = visible.filter(block => block.machine === machine).sort((a, b) => a.forecast_start.localeCompare(b.forecast_start) || a.id - b.id);
+    const lanes = [];
+    for (const block of machineBlocks) {
+      let lane = lanes.find(items => items.every(other => block.forecast_start > activeEnd(other) || activeEnd(block) < other.forecast_start));
+      if (!lane) { lane = []; lanes.push(lane); }
+      lane.push(block);
+    }
+    if (!lanes.length) lanes.push([]);
+    lanes.forEach((lane, index) => {
+      grid += `<tr><th scope="row">${machine}${index ? `<small>Linia ${index + 1}</small>` : `<small>${esc(machineName)}</small>`}</th>`;
+      let column = 0;
+      for (const block of lane) {
+        const from = Math.max(0, dayIndex(block.forecast_start, firstDay));
+        const to = Math.min(6, dayIndex(activeEnd(block), firstDay));
+        if (from > column) grid += `<td colspan="${from - column}" class="tp-empty">${from - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
+        const category = block.actual_end ? 'tp-complete' : `tp-${block.kind}`;
+        const pastStart = block.forecast_start < firstDay;
+        const futureEnd = activeEnd(block) > visibleEnd;
+        const conflict = conflicts.some(([a, b]) => a.id === block.id || b.id === block.id);
+        const label = `${block.title}${pastStart ? ' ←' : ''}${futureEnd ? ' →' : ''}`;
+        grid += `<td colspan="${Math.max(1, to - from + 1)}"><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block))}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(V.datepl(block.planned_start))}–${esc(V.datepl(block.planned_end))}</small><small>Prognoza ${esc(V.datepl(block.forecast_start))}–${esc(V.datepl(activeEnd(block)))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
+        column = to + 1;
+      }
+      if (column < 7) grid += `<td colspan="${7 - column}" class="tp-empty">${7 - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
+      grid += '</tr>';
+    });
+  }
+  grid += '</tbody></table>';
+  const conflictRows = conflicts.length ? `<section class="panel padded tp-conflict-panel"><h2>Terminy wymagają decyzji kierownika</h2><p class="muted">Zmiana prognozy nie przesuwa kolejnych prac.</p>${conflicts.map(([a, b]) => `<div class="tp-conflict-row"><span><strong>${esc(a.machine)} · ${esc(a.title)} / ${esc(b.title)}</strong><small class="muted">Nakładanie ${esc(V.datepl(a.forecast_start > b.forecast_start ? a.forecast_start : b.forecast_start))}–${esc(V.datepl(activeEnd(a) < activeEnd(b) ? activeEnd(a) : activeEnd(b)))}</small></span><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: b.machine, blok: b.id })}">Otwórz drugi termin</a></div>`).join('')}</section>` : '';
+  const editor = editing ? blockEditor(editing, ctx, firstDay) : '';
+  const formUrl = `${ROOT}/bloki`;
+  const addButton = `<a class="button primary" href="${pageUrl('harmonogram', { od: firstDay, nowe: 'blok' })}">+ Wpis do harmonogramu</a>`;
+  const newBlock = url.searchParams.get('nowe') === 'blok' ? blockEditor(null, ctx, firstDay) : '';
+  const historyId = editing?.id || 0;
+  const history = historyId ? db.prepare('SELECT h.*,u.name actor_name FROM test_plan_block_history h LEFT JOIN users u ON u.id=h.actor_id WHERE h.block_id=? ORDER BY h.id DESC LIMIT 8').all(historyId) : [];
+  const historyHtml = history.length ? `<details class="tp-history"><summary>Historia zmian · ${history.length}</summary>${history.map(item => `<p><strong>${esc(item.event_kind)}</strong> · ${esc(dateTime(item.created_at))} · ${esc(item.actor_name || 'Administrator')}</p>${item.before_json !== '{}' ? `<small class="muted">${esc(item.before_json)} → ${esc(item.after_json)}</small>` : ''}`).join('')}</details>` : '';
+  const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, -7), maszyna: group })}" aria-label="Poprzedni tydzień">← Poprzedni</a><strong>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</strong><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, 7), maszyna: group })}" aria-label="Następny tydzień">Następny →</a><a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a></div>${machineFilter}${addButton}</div>`;
+  const legend = `<div class="tp-legend"><span class="tp-production">Produkcja</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span></div>`;
+  const noteSummary = db.prepare('SELECT id,content,machine,updated_at FROM test_plan_notes WHERE archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 3').all();
+  const notesTeaser = `<section class="panel padded"><div class="tp-section-head"><h2>Do omówienia</h2><a href="${pageUrl('notatki')}">Wszystkie notatki</a></div>${noteSummary.length ? noteSummary.map(note => `<p class="tp-note-preview"><strong>${esc(note.machine ? `${note.machine} · ` : '')}${esc(note.content)}</strong><small class="muted">${esc(dateTime(note.updated_at))}</small></p>`).join('') : '<p class="muted">Brak notatek.</p>'}</section>`;
+  const body = `<section class="panel padded tp-guide"><strong>Decyzja należy do kierownika produkcji.</strong> Prognozę można zmieniać wielokrotnie. Kolizja pokazuje prace w nakładającym się czasie. Program nie przesuwa żadnego następnego bloku automatycznie.</section>${controls}${newBlock}${editor}${historyHtml}${legend}<div class="panel tp-grid-scroll">${grid}</div>${conflictRows}${notesTeaser}`;
+  shell(ctx, 'harmonogram', 'Harmonogram', body);
+}
+
+function blockEditor(block, ctx, weekStart) {
+  const isNew = !block;
+  const today = ctx.todayWarsaw();
+  const defaults = block || { machine: 'M6', kind: 'production', title: '', planned_start: weekStart, planned_end: plusDays(weekStart, 2), forecast_start: weekStart, forecast_end: plusDays(weekStart, 2), quantity: null, unit: '', notes: '', change_reason: '', version: 1 };
+  const version = Number(defaults.version || 1);
+  const action = isNew ? `${ROOT}/bloki` : `${ROOT}/bloki/${block.id}`;
+  const units = optionList([...UNITS].map(([value, label]) => ({ value, label })), defaults.unit, item => item.label);
+  const assignment = isNew ? '<input type="hidden" name="order_id" value="">' : '';
+  const actual = block?.actual_end ? `<p class="tp-success">Faktycznie zakończono ${esc(V.datepl(block.actual_end))}.</p><input type="hidden" name="actual_end" value="${esc(block.actual_end)}">` : !isNew ? `<div class="tp-actual"><label>Faktyczny koniec, jeśli już znany<input type="date" name="actual_end" value="" min="${esc(block.forecast_start)}"></label><small>Wpisz datę po zakończeniu produkcji. Wtedy kolizje po faktycznym końcu znikną z planu.</small></div>` : '';
+  const original = isNew ? '' : `<div class="tp-original"><strong>Pierwotny plan</strong><span>${esc(dateSpan(block.planned_start, block.planned_end))}</span><strong>Aktualna prognoza</strong><span>${esc(dateSpan(block.forecast_start, activeEnd(block)))}</span></div>`;
+  return `<section class="panel padded tp-editor" id="plan-blok"><div class="tp-section-head"><div><span class="eyebrow">${isNew ? 'NOWY TERMIN' : 'RĘCZNA KOREKTA PLANU'}</span><h2>${isNew ? 'Dodaj blok' : esc(block.title)}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: weekStart, maszyna: defaults.machine })}">Zamknij</a></div>${original}<form method="post" action="${action}" class="tp-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('version', version)}${assignment}<div class="tp-form-grid"><label>Maszyna<select name="machine" required>${machineOptions(defaults.machine)}</select></label><label>Rodzaj<select name="kind" required>${optionList([...BLOCK_TYPES].map(([value, label]) => ({ value, label })), defaults.kind, item => item.label)}</select></label><label>Początek prognozy<input type="date" name="forecast_start" required value="${esc(defaults.forecast_start)}"></label><label>Przewidywany koniec<input type="date" name="forecast_end" required value="${esc(defaults.forecast_end)}"></label><label>Wielkość, jeśli znana<input type="number" min="0.1" step="0.1" name="quantity" value="${esc(defaults.quantity ?? '')}"></label><label>Jednostka<select name="unit"><option value="">Brak</option>${units}</select></label></div><label>Artykuł lub opis<input type="text" name="title" required maxlength="160" value="${esc(defaults.title)}"></label><label>Co się zmieniło lub przyczyna, opcjonalnie<input type="text" name="change_reason" maxlength="500" value=""></label><label>Uwagi<textarea name="notes" rows="3" maxlength="3000">${esc(defaults.notes)}</textarea></label>${actual}<div class="tp-actions"><button class="primary">${isNew ? 'Dodaj do planu' : 'Zapisz prognozę'}</button>${!isNew ? `<button formaction="${ROOT}/bloki/${block.id}/archiwizuj" class="danger" formmethod="post" name="confirm_archive" value="1">Archiwizuj wpis</button>` : ''}<span class="muted">Prognoza dotyczy tej pracy. Dalsze terminy zmienia tylko kierownik.</span></div></form></section>`;
+}
+
+function normalizedSymbol(value) { return String(value || '').toLocaleUpperCase('pl-PL').replace(/\s+/g, '').trim(); }
+function measureForBales(bales, unit) {
+  if (unit === 'szt') return bales.length;
+  const key = unit === 'kg' ? 'weight_kg' : 'meters';
+  if (!bales.length || bales.some(bale => bale[key] == null || !Number.isFinite(Number(bale[key])))) return null;
+  return bales.reduce((sum, bale) => sum + Number(bale[key]), 0);
+}
+function freeBales(db, articleId) {
+  return db.prepare(`SELECT b.local_id,b.weight_kg,b.meters FROM production_bales b
+    LEFT JOIN warehouse_bale_flags f ON f.bale_local_id=b.local_id
+    JOIN articles a ON a.id=b.article_id
+    WHERE b.article_id=? AND a.archived_at IS NULL AND a.purged_at IS NULL
+      AND trim(coalesce(b.trial_symbol,''))=''
+      AND coalesce(f.status,'available')='available'
+      AND NOT EXISTS (SELECT 1 FROM shipment_bales sb
+        WHERE sb.bale_local_id=b.local_id AND sb.removed_at IS NULL)
+    ORDER BY b.production_date,b.local_created_at,b.bale_number COLLATE NOCASE`).all(articleId);
+}
+function orderWzRows(db, orderId) {
+  return db.prepare(`SELECT m.id mapping_id,m.shipment_article_id,sh.id shipment_id,sh.shipment_year,sh.sequence,
+      sh.status shipment_status,sh.shipment_date,sa.sequence item_sequence,
+      count(sb.id) pieces,round(sum(b.weight_kg),1) weight_kg,round(sum(b.meters),1) meters
+    FROM test_plan_order_wz m JOIN shipment_articles sa ON sa.id=m.shipment_article_id
+    JOIN shipments sh ON sh.id=sa.shipment_id
+    LEFT JOIN shipment_bales sb ON sb.shipment_article_id=sa.id AND sb.removed_at IS NULL
+    LEFT JOIN production_bales b ON b.local_id=sb.bale_local_id
+    WHERE m.order_id=? AND sh.status IN ('draft','closed')
+    GROUP BY m.id,sa.id,sh.id ORDER BY sh.shipment_date DESC,sh.id DESC,sa.sequence DESC`).all(orderId);
+}
+function orderCoverage(db, order) {
+  const linked = orderWzRows(db, order.id);
+  const closed = linked.filter(row => row.shipment_status === 'closed');
+  const draft = linked.filter(row => row.shipment_status === 'draft');
+  const sumLinked = rows => {
+    if (order.unit === 'szt') return rows.reduce((sum, row) => sum + Number(row.pieces || 0), 0);
+    const field = order.unit === 'kg' ? 'weight_kg' : 'meters';
+    if (rows.some(row => row[field] == null)) return null;
+    return rows.reduce((sum, row) => sum + Number(row[field] || 0), 0);
+  };
+  const fulfilled = sumLinked(closed);
+  const inPreparation = sumLinked(draft);
+  const stock = order.article_id ? freeBales(db, order.article_id) : [];
+  const available = order.article_id ? measureForBales(stock, order.unit) : null;
+  const remaining = fulfilled == null ? null : Math.max(0, Number(order.quantity) - fulfilled);
+  const notYetPrepared = remaining == null || inPreparation == null ? null : Math.max(0, remaining - inPreparation);
+  const shortfall = notYetPrepared == null || available == null ? null : Math.max(0, notYetPrepared - available);
+  const competing = order.article_id ? Number(db.prepare('SELECT count(*) n FROM test_plan_orders WHERE article_id=? AND archived_at IS NULL').get(order.article_id)?.n || 0) : 0;
+  const completed = fulfilled != null && fulfilled >= Number(order.quantity);
+  const status = completed ? 'closed' : shortfall == null ? 'unknown' : shortfall > 0 ? 'short' : draft.some(row => row.shipment_status === 'draft') ? 'draft' : 'ready';
+  return { linked, fulfilled, inPreparation, available, remaining, shortfall, competing, completed, status };
+}
+function inventoryForOrder(db, order) {
+  const rows = freeBales(db, order.article_id);
+  const unknown = order.unit === 'szt' ? false : rows.some(row => row[order.unit === 'kg' ? 'weight_kg' : 'meters'] == null);
+  return { rows, available: unknown ? null : measureForBales(rows, order.unit), unknown };
+}
+function orderList(db, ctx) {
+  const rows = db.prepare(`SELECT o.*,a.symbol catalogue_symbol,u.name author_name
+    FROM test_plan_orders o LEFT JOIN articles a ON a.id=o.article_id
+    LEFT JOIN users u ON u.id=o.created_by WHERE o.archived_at IS NULL
+    ORDER BY o.requested_at DESC,o.id DESC`).all();
+  const activeArticles = db.prepare(`SELECT a.id,a.symbol FROM articles a WHERE a.archived_at IS NULL AND a.purged_at IS NULL
+    ORDER BY a.symbol_key,a.id`).all();
+  const selectArticles = `<option value="">Wpisz symbol ręcznie</option>${activeArticles.map(article => `<option value="${article.id}">${esc(article.symbol)}</option>`).join('')}`;
+  const create = ctx.url.searchParams.get('nowe') === 'zamowienie';
+  const editingId = Number(ctx.url.searchParams.get('edytuj') || 0);
+  const editing = editingId ? rows.find(row => Number(row.id) === editingId) : null;
+  const editingForm = editing ? `<section class="panel padded tp-editor"><div class="tp-section-head"><h2>Edytuj zamówienie do wysyłki</h2><a class="button" href="${pageUrl('zamowienia')}">Zamknij</a></div>${orderForm(editing, ctx)}</section>` : '';
+  const newForm = create ? `<section class="panel padded tp-editor"><div class="tp-section-head"><h2>Dodaj pozycję z Łodzi</h2><a class="button" href="${pageUrl('zamowienia')}">Zamknij</a></div><p class="muted">W pilotażu administrator wprowadza przykładową potrzebę. Wpis nie zmienia fizycznego stanu.</p>${orderForm(null, ctx)}</section>` : '';
+  const search = `<label class="tp-search">Szukaj zamówienia<input type="search" data-plan-live-search minlength="2" placeholder="Artykuł, klient, numer, uwagi"></label>`;
+  const bodyRows = rows.map(order => {
+    const coverage = orderCoverage(db, order);
+    const statusName = coverage.status === 'ready' ? 'Stan może pokryć potrzebę' : coverage.status === 'short' ? `Do produkcji ${quantity(coverage.shortfall, order.unit)}` : coverage.status === 'draft' ? 'W przygotowaniu' : coverage.status === 'closed' ? 'Rozliczone · WZ zamknięta' : 'Do sprawdzenia';
+    const statusClass = coverage.status === 'ready' || coverage.status === 'closed' ? 'approved' : coverage.status === 'short' ? 'warning' : 'submitted';
+    const source = [order.symbol, order.client, order.notes, order.requested_at, order.priority, order.author_name].join(' ').toLocaleLowerCase('pl-PL');
+    const availableText = coverage.available == null ? 'Do sprawdzenia' : quantity(coverage.available, order.unit);
+    const fulfillText = coverage.fulfilled == null ? 'Do sprawdzenia' : quantity(coverage.fulfilled, order.unit);
+    const prepText = coverage.inPreparation == null ? 'Do sprawdzenia' : quantity(coverage.inPreparation, order.unit);
+    const canLink = order.article_id && !coverage.completed;
+    const matchingWz = canLink ? db.prepare(`SELECT sa.id,sa.sequence,sh.id shipment_id,sh.shipment_year,sh.sequence shipment_sequence,sh.status,
+        count(sb.id) pieces,a.symbol
+      FROM shipment_articles sa JOIN shipments sh ON sh.id=sa.shipment_id JOIN articles a ON a.id=sa.article_id
+      LEFT JOIN shipment_bales sb ON sb.shipment_article_id=sa.id AND sb.removed_at IS NULL
+      WHERE sa.article_id=? AND sh.status IN ('draft','closed')
+        AND NOT EXISTS(SELECT 1 FROM test_plan_order_wz x WHERE x.shipment_article_id=sa.id)
+      GROUP BY sa.id,sh.id ORDER BY sh.shipment_date DESC,sh.id DESC,sa.sequence`).all(order.article_id) : [];
+    const wzLinks = orderWzRows(db, order.id).map(wz => `<div class="tp-wz-item"><span><strong>${esc(wz.shipment_year ? `${String(wz.sequence).padStart(2, '0')}/${wz.shipment_year}` : `WZ #${wz.shipment_id}`)} · PM ${String(wz.item_sequence).padStart(2, '0')}</strong><small>${esc(STATUS.get(wz.shipment_status))} · ${wz.shipment_status === 'closed' ? quantity(wz.pieces, 'szt') : 'Robocza WZ'} · ${esc(V.datepl(wz.shipment_date))}</small></span>${wz.shipment_status === 'draft' ? `<form method="post" action="${ROOT}/zamowienia/${order.id}/wz/${wz.shipment_article_id}/odlacz">${V.hidden('csrf', ctx.req.session.csrf)}<button class="button" aria-label="Odłącz roboczą pozycję WZ">Odłącz</button></form>` : ''}</div>`).join('');
+    const addWz = matchingWz.length ? `<form method="post" class="tp-link-wz" action="${ROOT}/zamowienia/${order.id}/wz">${V.hidden('csrf', ctx.req.session.csrf)}<label>Przypisz konkretną pozycję z WZ<select name="shipment_article_id" required>${optionList(matchingWz.map(wz => ({ value: wz.id, label: `${String(wz.shipment_sequence).padStart(2, '0')}/${wz.shipment_year} · PM ${String(wz.sequence).padStart(2, '0')} · ${wz.pieces} szt.` })), '', item => item.label)}</select></label><button class="button">Powiąż WZ</button></form>` : `<p class="muted small">${canLink ? 'Pozycję WZ wybierzesz tu po przygotowaniu jej w module Wysyłka.' : 'Pozycje WZ przypisz do istniejącego artykułu.'}</p>`;
+    const articleHref = order.article_id ? `<a href="/articles/${order.article_id}">Kartoteka artykułu</a>` : '';
+    return `<article class="tp-order panel padded" data-plan-searchable data-search="${esc(source)}"><div class="tp-order-head"><div><span class="eyebrow">WPIS ŁODZI · ${esc(V.datepl(order.requested_at))}</span><h2>${esc(order.symbol)}</h2><p class="muted">${esc(order.client || 'Bez wskazanego klienta')} · Priorytet ${esc(order.priority)} · Wpisał(a) ${esc(order.author_name || 'Administrator')}</p></div><span class="badge ${statusClass}">${esc(statusName)}</span></div><div class="tp-order-metrics"><div><small>Zamówiono</small><strong>${esc(quantity(order.quantity, order.unit))}</strong></div><div><small>WZ zamknięte</small><strong>${esc(fulfillText)}</strong></div><div><small>Przypisane do roboczej WZ</small><strong>${esc(prepText)}</strong></div><div><small>Wolna pula artykułu</small><strong>${esc(availableText)}</strong></div></div>${coverage.competing > 1 ? `<p class="tp-shared-warning"><strong>Wspólna pula.</strong> Ten artykuł ma ${coverage.competing} aktywne zamówienia. Wolne sztuki mogą pokryć więcej niż jedno. Zostaną wyłączone po przypisaniu ich do konkretnej pozycji WZ.</p>` : ''}${coverage.status === 'unknown' ? '<p class="notice warning">Danych o sztukach, kg lub metrach jest za mało, by bezpiecznie wyliczyć dostępność.</p>' : ''}<details class="tp-order-wz"><summary>Decyzja o wysyłce i pozycje WZ (${coverage.linked.length})</summary><p class="muted small">Łódź wpisuje potrzebę. Magazyn i logistyka decydują o wywozie. Potwierdzeniem realizacji w tej wersji jest zamknięcie WZ.</p>${wzLinks}${addWz}<div class="tp-actions"><a class="button" href="/shipments">Otwórz moduł wysyłek</a>${articleHref ? `<span class="muted"> · ${articleHref}</span>` : ''}</div></details><div class="tp-actions"><a class="button" href="${pageUrl('zamowienia', { edytuj: order.id })}">Edytuj potrzebę</a><form method="post" action="${ROOT}/zamowienia/${order.id}/archiwizuj" onsubmit="return confirm('Przenieść pozycję do archiwum pilotażu?')">${V.hidden('csrf', ctx.req.session.csrf)}<button class="button danger">Archiwizuj</button></form></div>${order.notes ? `<p class="tp-order-note">${esc(order.notes)}</p>` : ''}</article>`;
+  }).join('');
+  const body = `<section class="panel padded tp-guide"><strong>Wysyłka jest decyzją magazynu i logistyki.</strong> Stan i braki pomagają kierownikowi produkcji zdecydować, co ręcznie zaplanować. Zamówienie nie rezerwuje samo sztuk. Rezerwację pokazujemy po przypisaniu konkretnej pozycji istniejącej WZ.</section><div class="tp-toolbar"><a class="button primary" href="${pageUrl('zamowienia', { nowe: 'zamowienie' })}">+ Dodaj pozycję</a>${search}</div>${newForm}${editingForm}<div data-plan-search-results>${bodyRows || '<div class="panel padded"><p>Brak aktywnych pozycji.</p></div>'}</div><p class="tp-live-status" aria-live="polite"></p>`;
+  shell(ctx, 'zamowienia', 'Zamówienia do wysyłki', body);
+}
+
+function orderForm(order, ctx) {
+  const articles = ctx.db.prepare(`SELECT id,symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL ORDER BY symbol_key,id`).all();
+  const chosenArticle = order?.article_id || '';
+  const date = order?.requested_at || ctx.todayWarsaw();
+  const action = order ? `${ROOT}/zamowienia/${order.id}` : `${ROOT}/zamowienia`;
+  const articlePicker = `<label>Artykuł z kartoteki<select name="article_id"><option value="">Wpiszę symbol</option>${articles.map(item => `<option value="${item.id}"${Number(item.id) === Number(chosenArticle) ? ' selected' : ''}>${esc(item.symbol)}</option>`).join('')}</select><small class="muted">Wybrany artykuł pozwala porównać wolne sztuki i dane z wysyłek.</small></label>`;
+  return `<form method="post" action="${action}" class="tp-form">${V.hidden('csrf', ctx.req.session.csrf)}${order ? V.hidden('version', order.version) : ''}<div class="tp-form-grid"><label>Symbol zamówionej surówki<input name="symbol" required maxlength="160" value="${esc(order?.symbol || '')}"></label>${articlePicker}<label>Ilość<input type="number" min="0.1" step="0.1" name="quantity" required value="${esc(order?.quantity ?? '')}"></label><label>Jednostka<select name="unit" required>${optionList([...UNITS].map(([value, label]) => ({ value, label: `${value} · ${label}` })), order?.unit || 'szt', item => item.label)}</select></label><label>Klient albo cel<input name="client" maxlength="200" value="${esc(order?.client || '')}" placeholder="np. klient lub na półkę"></label><label>Priorytet<select name="priority">${optionList(['Niski', 'Średni', 'Wysoki', 'Pilne'], order?.priority || 'Średni')}</select></label><label>Data potrzeby<input type="date" name="requested_at" required value="${esc(date)}"></label></div><label>Uwagi<textarea name="notes" maxlength="3000" rows="3">${esc(order?.notes || '')}</textarea></label><div class="tp-actions"><button class="primary">${order ? 'Zapisz pozycję' : 'Dodaj do kolejki'}</button><span class="muted">Zapis testowy. Zamówienie nie zmienia stanu magazynowego.</span></div></form>`;
+}
+
+function notesPage(ctx) {
+  const { db, req, url } = ctx;
+  const entries = db.prepare(`SELECT n.*,a.symbol article_symbol,u.name author_name FROM test_plan_notes n
+    LEFT JOIN articles a ON a.id=n.article_id LEFT JOIN users u ON u.id=n.updated_by
+    WHERE n.archived_at IS NULL ORDER BY n.updated_at DESC,n.id DESC`).all();
+  const editingId = Number(url.searchParams.get('edytuj') || 0);
+  const editing = entries.find(note => Number(note.id) === editingId);
+  const form = editing ? `<section class="panel padded tp-editor"><h2>Edytuj notatkę</h2><form method="post" action="${ROOT}/notatki/${editing.id}" class="tp-form">${V.hidden('csrf', req.session.csrf)}${V.hidden('version', editing.version)}<label>Notatka<textarea name="content" rows="4" maxlength="5000" required>${esc(editing.content)}</textarea></label><label>Maszyna, opcjonalnie<select name="machine"><option value="">Nie przypisano</option>${machineOptions(editing.machine || '')}</select></label><div class="tp-actions"><button class="primary">Zapisz</button><a class="button" href="${pageUrl('notatki')}">Anuluj</a></div></form></section>` : '';
+  const rows = entries.map(note => `<article class="panel padded tp-note-card"><div><span class="eyebrow">${esc(dateTime(note.updated_at))} · ${esc(note.author_name || 'Administrator')}${note.machine ? ` · ${esc(note.machine)}` : ''}</span><p>${esc(note.content).replace(/\n/g, '<br>')}</p>${note.article_symbol ? `<a href="/articles/${note.article_id}">${esc(note.article_symbol)}</a>` : ''}</div><div class="tp-actions"><a class="button" href="${pageUrl('notatki', { edytuj: note.id })}">Edytuj</a><form method="post" action="${ROOT}/notatki/${note.id}/archiwizuj" onsubmit="return confirm('Przenieść notatkę do archiwum pilotażu?')">${V.hidden('csrf', req.session.csrf)}<button class="button danger">Archiwizuj</button></form></div></article>`).join('');
+  const add = `<section class="panel padded tp-editor"><h2>Nowa notatka</h2><form method="post" action="${ROOT}/notatki" class="tp-form">${V.hidden('csrf', req.session.csrf)}<label>Luźny temat albo ustalenie<textarea name="content" rows="3" maxlength="5000" required placeholder="np. co planujemy dalej, uwagi z hali, kolejna próba"></textarea></label><label>Maszyna, opcjonalnie<select name="machine"><option value="">Nie przypisano</option>${machineOptions('')}</select></label><div class="tp-actions"><button class="primary">Zapisz notatkę</button><span class="muted">Bez terminu i wymaganego statusu.</span></div></form></section>`;
+  shell(ctx, 'notatki', 'Notatki', `${add}${form}${rows || '<div class="panel padded"><p>Brak notatek pilotażowych.</p></div>'}`);
+}
+
+function blockFromForm(form, block = null) {
+  const machine = String(form.machine || '');
+  const kind = String(form.kind || '');
+  const title = String(form.title || '').trim();
+  const forecastStart = String(form.forecast_start || '');
+  const forecastEnd = String(form.forecast_end || '');
+  const quantityValue = form.quantity == null || String(form.quantity).trim() === '' ? null : number(form.quantity);
+  const unit = String(form.unit || '');
+  if (!MACHINE_NAMES.has(machine) || !BLOCK_TYPES.has(kind)) throw Object.assign(new Error('Wybierz prawidłowe stanowisko i rodzaj bloku.'), { status: 400 });
+  if (!title || title.length > 160 || !validDate(forecastStart) || !validDate(forecastEnd) || forecastStart > forecastEnd) throw Object.assign(new Error('Wpisz opis oraz prawidłowe daty początku i końca prognozy.'), { status: 400 });
+  if (forecastStart < '2000-01-01' || dayIndex(forecastEnd, forecastStart) > 3660) throw Object.assign(new Error('Zakres prognozy musi być krótszy niż 10 lat.'), { status: 400 });
+  if (form.quantity != null && String(form.quantity).trim() !== '' && quantityValue == null) throw Object.assign(new Error('Podaj dodatnią ilość albo zostaw pole puste.'), { status: 400 });
+  if (unit && !UNITS.has(unit)) throw Object.assign(new Error('Wybierz prawidłową jednostkę.'), { status: 400 });
+  if (Boolean(quantityValue) !== Boolean(unit)) throw Object.assign(new Error('Przy ilości wybierz jednostkę.'), { status: 400 });
+  return { machine, kind, title, forecast_start: forecastStart, forecast_end: forecastEnd, quantity: quantityValue, unit: unit || null, article_id: block?.article_id ?? null, notes: String(form.notes || '').trim().slice(0, 3000), change_reason: String(form.change_reason || '').trim().slice(0, 500) };
+}
+
+function validateOrder(ctx, form) {
+  const symbol = String(form.symbol || '').trim();
+  const amount = number(form.quantity);
+  const unit = String(form.unit || '');
+  const requested = String(form.requested_at || '');
+  const articleId = form.article_id ? Number(form.article_id) : null;
+  const priority = String(form.priority || 'Średni');
+  if (!symbol || symbol.length > 160 || amount == null || !UNITS.has(unit) || !validDate(requested) || !['Niski', 'Średni', 'Wysoki', 'Pilne'].includes(priority)) throw Object.assign(new Error('Sprawdź symbol, ilość, jednostkę, datę i priorytet.'), { status: 400 });
+  if (unit === 'szt' && !Number.isSafeInteger(amount)) throw Object.assign(new Error('Ilość sztuk musi być liczbą całkowitą.'), { status: 400 });
+  if (articleId != null && (!Number.isSafeInteger(articleId) || !ctx.db.prepare('SELECT id FROM articles WHERE id=? AND archived_at IS NULL AND purged_at IS NULL').get(articleId))) throw Object.assign(new Error('Wybrany artykuł nie jest dostępny.'), { status: 400 });
+  if (articleId && normalizedSymbol(symbol) !== normalizedSymbol(ctx.db.prepare('SELECT symbol FROM articles WHERE id=?').get(articleId)?.symbol)) throw Object.assign(new Error('Symbol wpisu musi odpowiadać wybranemu artykułowi.'), { status: 400 });
+  const client = String(form.client || '').trim();
+  const notes = String(form.notes || '').trim();
+  if (client.length > 200 || notes.length > 3000) throw Object.assign(new Error('Klient lub uwagi są za długie.'), { status: 400 });
+  return { symbol, quantity: amount, unit, client, requested_at: requested, priority, notes, article_id: articleId };
+}
+
+function handle(ctx) {
+  if (!ctx.p.startsWith(`${ROOT}/`) && ctx.p !== ROOT) return false;
+  if (process.env.MARAND_TEST_MODE !== '1') return false;
+  adminOnly(ctx);
+  const { db, req, res, p, url, form, send, redirect, fail, transaction, audit, now } = ctx;
+  if (req.method === 'GET' && p === ROOT) {
+    const view = ['harmonogram', 'zamowienia', 'notatki'].includes(url.searchParams.get('widok')) ? url.searchParams.get('widok') : 'harmonogram';
+    if (view === 'zamowienia') orderList(db, ctx);
+    else if (view === 'notatki') notesPage(ctx);
+    else calendarPage(ctx);
+    return true;
+  }
+  if (req.method === 'POST' && p === `${ROOT}/bloki`) {
+    const data = blockFromForm(form);
+    const created = transaction(() => {
+      const timestamp = now();
+      const id = Number(db.prepare(`INSERT INTO test_plan_blocks
+        (machine,kind,article_id,title,quantity,unit,planned_start,planned_end,forecast_start,forecast_end,notes,created_by,updated_by,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(data.machine, data.kind, data.article_id, data.title, data.quantity, data.unit,
+        data.forecast_start, data.forecast_end, data.forecast_start, data.forecast_end, data.notes, req.user.id, req.user.id, timestamp, timestamp).lastInsertRowid);
+      appendHistory(db, id, 'Dodano do planu', {}, data, req.user.id, timestamp);
+      audit(req.user, 'Dodano blok testowego planu produkcji', null, JSON.stringify({ blockId: id, machine: data.machine, title: data.title, planned: [data.forecast_start, data.forecast_end] }));
+      return id;
+    });
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(data.forecast_start), maszyna: data.machine, blok: created }), 'Dodano wpis do planu testowego.');
+  }
+  const blockMatch = p.match(/^\/testowe\/plan-produkcji\/bloki\/(\d+)(?:\/(archiwizuj|zakoncz))?$/);
+  if (blockMatch && req.method === 'POST') {
+    const id = Number(blockMatch[1]);
+    const before = db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(id);
+    if (!before) fail(404, 'Nie znaleziono aktywnego bloku pilotażowego.');
+    if (blockMatch[2] === 'archiwizuj') {
+      if (form.confirm_archive !== '1') fail(400, 'Potwierdź przeniesienie wpisu do archiwum pilotażu.');
+      const result = transaction(() => {
+        const timestamp = now();
+        const changed = db.prepare('UPDATE test_plan_blocks SET archived_at=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND version=?').run(timestamp, req.user.id, timestamp, id, Number(form.version));
+        if (!changed.changes) fail(409, 'Wpis został zmieniony w innej karcie. Odśwież harmonogram.');
+        appendHistory(db, id, 'Przeniesiono do archiwum', before, { archived_at: timestamp }, req.user.id, timestamp);
+        audit(req.user, 'Zarchiwizowano blok testowego planu produkcji', null, JSON.stringify({ blockId: id, title: before.title }));
+        return before;
+      });
+      return redirect(req, res, pageUrl('harmonogram', { od: monday(result.forecast_start), maszyna: result.machine }), 'Przeniesiono wpis do archiwum pilotażu.');
+    }
+    if (blockMatch[2] === 'zakoncz') {
+      const actualEnd = String(form.actual_end || '');
+      if (!validDate(actualEnd) || actualEnd < before.forecast_start) fail(400, 'Wpisz prawidłową datę faktycznego zakończenia.');
+      transaction(() => {
+        const timestamp = now();
+        const changed = db.prepare('UPDATE test_plan_blocks SET actual_end=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND version=?').run(actualEnd, req.user.id, timestamp, id, Number(form.version));
+        if (!changed.changes) fail(409, 'Wpis został zmieniony w innej karcie. Odśwież harmonogram.');
+        appendHistory(db, id, 'Potwierdzono koniec', before, { actual_end: actualEnd }, req.user.id, timestamp);
+        audit(req.user, 'Potwierdzono faktyczny koniec bloku pilotażowego', null, JSON.stringify({ blockId: id, actualEnd }));
+      });
+      return redirect(req, res, pageUrl('harmonogram', { od: monday(actualEnd), maszyna: before.machine }), 'Zapisano faktyczną datę zakończenia.');
+    }
+    const data = blockFromForm(form, before);
+    const actualEnd = String(form.actual_end || '');
+    if (actualEnd && (!validDate(actualEnd) || actualEnd < data.forecast_start)) fail(400, 'Faktyczny koniec musi mieścić się po początku aktualnej prognozy.');
+    const after = { ...before, ...data, actual_end: actualEnd || null };
+    transaction(() => {
+      const timestamp = now();
+      const changed = db.prepare(`UPDATE test_plan_blocks SET machine=?,kind=?,article_id=?,title=?,quantity=?,unit=?,forecast_start=?,forecast_end=?,actual_end=?,change_reason=?,notes=?,version=version+1,updated_by=?,updated_at=?
+        WHERE id=? AND version=? AND archived_at IS NULL`).run(data.machine, data.kind, data.article_id, data.title, data.quantity, data.unit, data.forecast_start, data.forecast_end, actualEnd || null,
+        data.change_reason, data.notes, req.user.id, timestamp, id, Number(form.version));
+      if (!changed.changes) fail(409, 'Wpis został zmieniony w innej karcie. Odśwież harmonogram przed zapisaniem.');
+      appendHistory(db, id, data.change_reason ? `Zmieniono prognozę · ${data.change_reason}` : 'Zmieniono prognozę', before,
+        { machine: data.machine, kind: data.kind, title: data.title, forecast_start: data.forecast_start, forecast_end: data.forecast_end, actual_end: actualEnd || null }, req.user.id, timestamp);
+      audit(req.user, 'Ręcznie zmieniono prognozę bloku pilotażowego', null, JSON.stringify({ blockId: id, before: [before.forecast_start, before.forecast_end], after: [data.forecast_start, data.forecast_end], actualEnd: actualEnd || null }));
+    });
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(data.forecast_start), maszyna: data.machine, blok: id }), 'Zapisano prognozę. Kolejne bloki pozostały na swoich terminach. Sprawdź wskazane kolizje.');
+  }
+  if (req.method === 'POST' && p === `${ROOT}/zamowienia`) {
+    const data = validateOrder(ctx, form);
+    const id = transaction(() => {
+      const timestamp = now();
+      const created = Number(db.prepare(`INSERT INTO test_plan_orders(article_id,symbol,quantity,unit,client,priority,requested_at,notes,created_by,updated_by,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(data.article_id, data.symbol, data.quantity, data.unit, data.client, data.priority, data.requested_at, data.notes, req.user.id, req.user.id, timestamp, timestamp).lastInsertRowid);
+      audit(req.user, 'Dodano testową pozycję zamówienia do wysyłki', null, JSON.stringify({ orderId: created, symbol: data.symbol, quantity: data.quantity, unit: data.unit }));
+      return created;
+    });
+    return redirect(req, res, pageUrl('zamowienia'), 'Dodano testową pozycję do kolejki.');
+  }
+  const orderMatch = p.match(/^\/testowe\/plan-produkcji\/zamowienia\/(\d+)(?:\/(wz(?:\/(\d+)\/odlacz)?|archiwizuj))?$/);
+  if (orderMatch && req.method === 'POST') {
+    const id = Number(orderMatch[1]);
+    const order = db.prepare('SELECT * FROM test_plan_orders WHERE id=? AND archived_at IS NULL').get(id);
+    if (!order) fail(404, 'Nie znaleziono aktywnej pozycji testowej.');
+    if (orderMatch[2] === 'archiwizuj') {
+      if (db.prepare('SELECT 1 FROM test_plan_order_wz m JOIN shipments sh ON sh.id=(SELECT shipment_id FROM shipment_articles WHERE id=m.shipment_article_id) WHERE m.order_id=? AND sh.status IN (\'draft\',\'closed\') LIMIT 1').get(id)) fail(409, 'Najpierw rozlicz lub odłącz przypisane pozycje WZ. Zamkniętych WZ nie można odłączyć z poziomu planu.');
+      const changed = db.prepare('UPDATE test_plan_orders SET archived_at=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND version=?').run(now(), req.user.id, now(), id, Number(form.version));
+      if (!changed.changes) fail(409, 'Pozycja została zmieniona. Odśwież listę.');
+      audit(req.user, 'Zarchiwizowano testowe zamówienie do wysyłki', null, JSON.stringify({ orderId: id, symbol: order.symbol }));
+      return redirect(req, res, pageUrl('zamowienia'), 'Przeniesiono pozycję do archiwum pilotażu.');
+    }
+    if (orderMatch[2] === 'wz') {
+      if (orderMatch[3] != null) {
+        const shipmentArticleId = Number(orderMatch[3]);
+        const link = db.prepare(`SELECT m.id,sh.status FROM test_plan_order_wz m JOIN shipment_articles sa ON sa.id=m.shipment_article_id
+          JOIN shipments sh ON sh.id=sa.shipment_id WHERE m.order_id=? AND m.shipment_article_id=?`).get(id, shipmentArticleId);
+        if (!link || link.status !== 'draft') fail(409, 'Można odłączyć tylko pozycję z roboczej WZ. Zamknięta WZ wymaga korekty w module Wysyłka.');
+        db.prepare('DELETE FROM test_plan_order_wz WHERE id=?').run(link.id);
+        audit(req.user, 'Odłączono roboczą pozycję WZ od testowego zamówienia', null, JSON.stringify({ orderId: id, shipmentArticleId }));
+        return redirect(req, res, pageUrl('zamowienia'), 'Odłączono roboczą pozycję WZ. Sztuki zostają w tej wysyłce.');
+      }
+      const shipmentArticleId = Number(form.shipment_article_id);
+      if (!Number.isSafeInteger(shipmentArticleId) || shipmentArticleId < 1) fail(400, 'Wybierz istniejącą pozycję WZ.');
+      const shipment = db.prepare(`SELECT sa.id,sa.article_id,sh.id shipment_id,sh.status,a.symbol
+        FROM shipment_articles sa JOIN shipments sh ON sh.id=sa.shipment_id JOIN articles a ON a.id=sa.article_id
+        WHERE sa.id=? AND sh.status IN ('draft','closed')`).get(shipmentArticleId);
+      if (!shipment) fail(404, 'Nie znaleziono roboczej lub zamkniętej pozycji WZ.');
+      if (!order.article_id || Number(shipment.article_id) !== Number(order.article_id) || normalizedSymbol(shipment.symbol) !== normalizedSymbol(order.symbol)) fail(409, 'Pozycja WZ musi dotyczyć dokładnie tego artykułu.');
+      if (!db.prepare('SELECT 1 FROM shipment_bales WHERE shipment_article_id=? AND removed_at IS NULL').get(shipmentArticleId)) fail(409, 'Pozycja WZ nie ma przypisanych sztuk.');
+      try {
+        db.prepare('INSERT INTO test_plan_order_wz(order_id,shipment_article_id,created_by,created_at) VALUES(?,?,?,?)').run(id, shipmentArticleId, req.user.id, now());
+      } catch (error) {
+        if (String(error.message).includes('UNIQUE constraint failed')) fail(409, 'Ta pozycja WZ jest już przypisana do zamówienia. Odśwież listę.');
+        throw error;
+      }
+      audit(req.user, 'Powiązano pozycję WZ z testowym zamówieniem do wysyłki', null, JSON.stringify({ orderId: id, shipmentArticleId, shipmentId: shipment.shipment_id }));
+      return redirect(req, res, pageUrl('zamowienia'), shipment.status === 'closed' ? 'WZ zamknięta. Zaktualizowano ilość rozliczoną.' : 'Przypisano pozycję roboczej WZ. Wolne sztuki uwzględniają przygotowaną wysyłkę.');
+    }
+    if (Number(form.version) !== Number(order.version)) fail(409, 'Pozycja została zmieniona w innej karcie. Odśwież formularz.');
+    const data = validateOrder(ctx, form);
+    if (db.prepare('SELECT 1 FROM test_plan_order_wz WHERE order_id=? LIMIT 1').get(id) && Number(data.article_id || 0) !== Number(order.article_id || 0)) fail(409, 'Najpierw obsłuż przypisane WZ, aby zmienić artykuł pozycji.');
+    const result = db.prepare(`UPDATE test_plan_orders SET article_id=?,symbol=?,quantity=?,unit=?,client=?,priority=?,requested_at=?,notes=?,version=version+1,updated_by=?,updated_at=?
+      WHERE id=? AND version=? AND archived_at IS NULL`).run(data.article_id, data.symbol, data.quantity, data.unit, data.client, data.priority, data.requested_at, data.notes, req.user.id, now(), id, Number(form.version));
+    if (!result.changes) fail(409, 'Pozycja została zmieniona w innej karcie. Odśwież listę.');
+    audit(req.user, 'Zmieniono testową pozycję zamówienia do wysyłki', null, JSON.stringify({ orderId: id, symbol: data.symbol }));
+    return redirect(req, res, pageUrl('zamowienia'), 'Zapisano pozycję pilotażową.');
+  }
+  if (req.method === 'POST' && p === `${ROOT}/notatki`) {
+    const content = String(form.content || '').trim();
+    const machine = String(form.machine || '');
+    if (!content || content.length > 5000 || machine && !MACHINE_NAMES.has(machine)) fail(400, 'Wpisz notatkę i sprawdź opcjonalną maszynę.');
+    const id = Number(db.prepare('INSERT INTO test_plan_notes(content,machine,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(content, machine || null, req.user.id, req.user.id, now(), now()).lastInsertRowid);
+    audit(req.user, 'Dodano notatkę testowego planu produkcji', null, JSON.stringify({ noteId: id, machine: machine || '' }));
+    return redirect(req, res, pageUrl('notatki'), 'Dodano notatkę pilotażową.');
+  }
+  const noteMatch = p.match(/^\/testowe\/plan-produkcji\/notatki\/(\d+)(?:\/archiwizuj)?$/);
+  if (noteMatch && req.method === 'POST') {
+    const id = Number(noteMatch[1]);
+    const note = db.prepare('SELECT * FROM test_plan_notes WHERE id=? AND archived_at IS NULL').get(id);
+    if (!note) fail(404, 'Nie znaleziono aktywnej notatki pilotażowej.');
+    if (p.endsWith('/archiwizuj')) {
+      const result = db.prepare('UPDATE test_plan_notes SET archived_at=?,updated_by=?,updated_at=?,version=version+1 WHERE id=? AND version=?').run(now(), req.user.id, now(), id, Number(form.version || note.version));
+      if (!result.changes) fail(409, 'Notatka została zmieniona w innej karcie. Odśwież listę.');
+      return redirect(req, res, pageUrl('notatki'), 'Przeniesiono notatkę do archiwum pilotażu.');
+    }
+    const content = String(form.content || '').trim();
+    const machine = String(form.machine || '');
+    if (!content || content.length > 5000 || machine && !MACHINE_NAMES.has(machine)) fail(400, 'Sprawdź treść notatki i maszynę.');
+    const result = db.prepare('UPDATE test_plan_notes SET content=?,machine=?,updated_by=?,updated_at=?,version=version+1 WHERE id=? AND version=?').run(content, machine || null, req.user.id, now(), id, Number(form.version));
+    if (!result.changes) fail(409, 'Notatka została zmieniona w innej karcie. Odśwież formularz.');
+    return redirect(req, res, pageUrl('notatki'), 'Zapisano notatkę.');
+  }
+  fail(404, 'Nie znaleziono strony testowego planu produkcji.');
+}
+
+module.exports = { initialize, handle, freeBales, orderCoverage, collisionPairs, monday, plusDays, dayIndex, validDate };
