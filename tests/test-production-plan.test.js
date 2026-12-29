@@ -177,4 +177,9 @@ test('pakiet aktualizacji zawiera zasoby i narzędzia pilotażu', () => {
   ]) assert.ok(releaseBuilder.includes(`'${file}'`), `${file} must be included in the release package`);
   const scriptBytes = fs.readFileSync(path.join(__dirname, '..', 'tools', 'start-plan-production-pilot.ps1'));
   assert.deepEqual([...scriptBytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  const startScript = scriptBytes.toString('utf8');
+  assert.match(startScript, /'--host'\s+\$hostAddress/);
+  assert.doesNotMatch(startScript, /'--host'\s+'127\.0\.0\.1'/);
+  const initializer = fs.readFileSync(path.join(__dirname, '..', 'tools', 'init-plan-production-pilot.js'), 'utf8');
+  assert.match(initializer, /MARAND_PILOT_PUBLIC_URL/);
 });

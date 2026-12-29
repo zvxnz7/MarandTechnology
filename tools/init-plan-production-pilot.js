@@ -15,6 +15,7 @@ const credentialsDir = process.env.MARAND_PILOT_CREDENTIALS_DIRECTORY || path.jo
 const credentials = path.join(credentialsDir, 'ADMIN-ACCESS.txt');
 const integrations = path.join(pilotRoot, 'integrations');
 const integrationConfig = path.join(integrations, 'config.json');
+const pilotUrl = process.env.MARAND_PILOT_PUBLIC_URL || 'http://127.0.0.1:8766/testowe/plan-produkcji';
 
 if (fs.existsSync(database) || fs.existsSync(credentials)) throw new Error(`Pilotaż już istnieje. Niczego nie nadpisuję w ${pilotRoot}.`);
 fs.mkdirSync(path.join(data, 'documents'), { recursive: true });
@@ -44,7 +45,7 @@ try {
     .run(`scrypt:32768:8:1$${salt}$${hash}`);
   if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('Nowa baza pilotażu nie przeszła kontroli integralności.');
 } finally { db.close(); }
-fs.writeFileSync(credentials, `Dostęp administratora do pilotażu Planu produkcji\n\nAdres: http://127.0.0.1:8766/testowe/plan-produkcji\nLogin: pilot-admin\nHasło: ${password}\n\nInstancja testowa. Dane są odseparowane od programu pracowników.\n`, { flag: 'wx', mode: 0o600 });
+fs.writeFileSync(credentials, `Dostęp administratora do pilotażu Planu produkcji\n\nAdres: ${pilotUrl}\nLogin: pilot-admin\nHasło: ${password}\n\nInstancja testowa. Dane są odseparowane od programu pracowników.\n`, { flag: 'wx', mode: 0o600 });
 console.log(`Gotowa baza pilotażu: ${database}`);
 console.log(`Osobny folder dokumentów: ${path.join(data, 'documents')}`);
 console.log(`Osobna konfiguracja integracji: ${integrationConfig}`);

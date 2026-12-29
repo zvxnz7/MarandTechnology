@@ -8,7 +8,7 @@ $database = Join-Path $data 'marand-pilot.sqlite3'
 $documents = Join-Path $data 'documents'
 $integrationConfig = Join-Path $pilot 'integrations\config.json'
 $port = 8766
-$hostAddress = if ($env:MARAND_PILOT_HOST) { $env:MARAND_PILOT_HOST } else { '0.0.0.0' }
+$hostAddress = if ($env:MARAND_PILOT_HOST) { $env:MARAND_PILOT_HOST } else { '127.0.0.1' }
 
 if (-not (Test-Path -LiteralPath $database)) { throw "Brak bazy pilotażu. Uruchom najpierw node tools/init-plan-production-pilot.js z katalogu repozytorium." }
 if (-not (Test-Path -LiteralPath $integrationConfig)) { throw "Brak osobnej konfiguracji integracji pilotażu: $integrationConfig" }
@@ -42,8 +42,9 @@ try {
   Write-Host "Integracje wyłączone przez: $integrationConfig"
   Write-Host 'Aktualizator i połączenia zewnętrzne: wyłączone'
   Write-Host "Nasłuch: $hostAddress`:$port"
+  if (-not $env:MARAND_PILOT_HOST) { Write-Host 'Dostęp z VPN wymaga jawnego ustawienia MARAND_PILOT_HOST na adres serwera.' }
   Write-Host 'Otwórz adres pilota w przeglądarce. Naciśnij Ctrl+C w tym oknie, aby go zatrzymać.'
-  & $node 'manage.js' 'run' '--host' '127.0.0.1' '--port' ([string]$port)
+  & $node 'manage.js' 'run' '--host' $hostAddress '--port' ([string]$port)
 } finally {
   foreach ($name in $names) {
     if ($null -eq $prior[$name]) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
