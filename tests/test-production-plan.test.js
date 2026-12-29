@@ -101,6 +101,8 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.match(schedule.output.body, /Snucie · S1–S3/);
     assert.match(schedule.output.body, /Dziewiarska · M1–M8, B1–B3/);
     assert.ok(schedule.output.body.indexOf('tp-calendar') < schedule.output.body.indexOf('tp-queue-panel'), 'the add-to-queue panel should appear beneath the schedule table');
+    assert.match(schedule.output.body, /<th scope="row">S1<\/th>/);
+    assert.match(schedule.output.body, /<th scope="row">M5 HKS3 210″<\/th>/);
     assert.doesNotMatch(schedule.output.body, /sob\.,|niedz\.,/);
     const request = context('POST', `${ROOT}/kolejka`, { title: 'Nowe zlecenie testowe', duration_days: '8', queue_type: 'snucie' });
     const result = Plan.handle(request);
@@ -138,6 +140,51 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
+test('zaplanowane kafelki można przeciągać na inną maszynę i datę, zachowując czas pracy', () => withNormalMode(() => {
+  const { db, context } = fixture({ demo: true });
+  try {
+    const block = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
+    const next = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Następne zlecenie · przykład'").get();
+    const duration = Plan.workingDaysInclusive(block.forecast_start, block.forecast_end);
+    const start = Plan.addWorkingDays(block.forecast_start, 5);
+    const moved = Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/przesun`, {
+      version: String(block.version), machine: 'S1', forecast_start: start,
+    }));
+    assert.match(moved.message, /Przeniesiono/);
+    const saved = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(block.id);
+    assert.equal(saved.machine, 'S1');
+    assert.equal(saved.forecast_start, start);
+    assert.equal(saved.forecast_end, Plan.addWorkingDays(start, duration));
+    assert.equal(saved.planned_start, block.planned_start);
+    assert.equal(saved.planned_end, block.planned_end);
+    assert.equal(db.prepare('SELECT forecast_start,forecast_end FROM test_plan_blocks WHERE id=?').get(next.id).forecast_start, next.forecast_start);
+    assert.equal(db.prepare("SELECT event_kind FROM test_plan_block_history WHERE block_id=? ORDER BY id DESC LIMIT 1").get(block.id).event_kind, 'Przesunięto kafelek');
+
+    const page = context('GET', ROOT, {}, `?widok=harmonogram&od=${start}&maszyna=S1`);
+    Plan.handle(page);
+    assert.match(page.output.body, new RegExp(`draggable="true" data-plan-block-card data-block-id="${block.id}" data-block-version="${saved.version}"`));
+    assert.match(page.output.body, /Przeciągnij aktywny kafelek, aby zmienić maszynę lub termin/);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/przesun`, {
+      version: String(block.version), machine: 'S2', forecast_start: start,
+    })), { status: 409 });
+    Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/przesun`, {
+      version: String(saved.version), machine: 'M6', forecast_start: next.forecast_start,
+    }));
+    const collided = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(block.id);
+    assert.equal(collided.machine, 'M6');
+    assert.equal(collided.forecast_start, next.forecast_start);
+    assert.equal(db.prepare('SELECT forecast_start,forecast_end FROM test_plan_blocks WHERE id=?').get(next.id).forecast_start, next.forecast_start);
+    assert.equal(Plan.collisionPairs([collided, next]).length, 1);
+    const collisionPage = context('GET', ROOT, {}, `?widok=harmonogram&od=${next.forecast_start}&maszyna=M6`);
+    Plan.handle(collisionPage);
+    assert.match(collisionPage.output.body, /tp-conflict/);
+    db.prepare('UPDATE test_plan_blocks SET actual_end=?,version=version+1 WHERE id=?').run(collided.forecast_end, block.id);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/przesun`, {
+      version: String(collided.version + 1), machine: 'S2', forecast_start: start,
+    })), { status: 409 });
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
 test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie strony tygodnia i nie przenosi kolejnego bloku', () => withTestMode(() => {
   const { db, context } = fixture({ demo: true });
   try {
@@ -166,7 +213,7 @@ test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie stron
     assert.match(weekOne.output.body, /Kolizja na maszynie/);
     assert.match(weekOne.output.body, /Następny tydzień/);
     assert.ok(weekOne.output.body.includes(`plan ${require('../views').datepl(first.planned_start)} – ${require('../views').datepl(first.planned_end)} · 3 dni roboczych`), 'the compact card tooltip should retain planned dates');
-    assert.match(weekOne.output.body, /<small>8 dni rob\.<\/small>/);
+    assert.match(weekOne.output.body, /12 szt\. · 8 dni rob\./);
     assert.match(weekOne.output.body, /Następne zlecenie · przykład/);
     assert.match(weekTwo.output.body, /Przykład produkcji/);
     assert.doesNotMatch(weekTwo.output.body, /Następny tydzień/);
@@ -334,7 +381,10 @@ test('ilości niepewne i artykuł WZ inny niż zamówienie wymagają sprawdzenia
 
 test('pakiet aktualizacji zawiera zasoby modułu TEST', () => {
   const releaseBuilder = fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-release.js'), 'utf8');
+  const clientScript = fs.readFileSync(path.join(__dirname, '..', 'static', 'test-production-plan.js'), 'utf8');
   for (const file of ['static/test-production-plan.css', 'static/test-production-plan.js']) {
     assert.ok(releaseBuilder.includes(`'${file}'`), `${file} must be included in the release package`);
   }
+  assert.match(clientScript, /source: 'block'/);
+  assert.match(clientScript, /bloki\/\$\{encodeURIComponent\(payload\.id\)\}\/przesun/);
 });

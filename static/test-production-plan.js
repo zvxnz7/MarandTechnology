@@ -33,8 +33,16 @@
   for (const card of queueCards) {
     card.addEventListener('dragstart', event => {
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', JSON.stringify({ id: card.dataset.queueId, type: card.dataset.queueType }));
+      event.dataTransfer.setData('text/plain', JSON.stringify({ source: 'queue', id: card.dataset.queueId, type: card.dataset.queueType }));
       if (queueStatus) queueStatus.textContent = `Przeciągnij „${card.querySelector('strong')?.textContent || 'wpis'}” na maszynę z kolejki ${card.dataset.queueType === 'snucie' ? 'snucia' : 'dziewiarskiej'}.`;
+    });
+    card.addEventListener('dragend', () => document.querySelectorAll('[data-plan-drop].tp-drop-over').forEach(target => target.classList.remove('tp-drop-over')));
+  }
+  for (const card of document.querySelectorAll('[data-plan-block-card]')) {
+    card.addEventListener('dragstart', event => {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', JSON.stringify({ source: 'block', id: card.dataset.blockId, version: card.dataset.blockVersion }));
+      if (queueStatus) queueStatus.textContent = `Przeciągnij „${card.querySelector('strong')?.textContent || 'wpis'}” na docelową maszynę i dzień.`;
     });
     card.addEventListener('dragend', () => document.querySelectorAll('[data-plan-drop].tp-drop-over').forEach(target => target.classList.remove('tp-drop-over')));
   }
@@ -55,11 +63,13 @@
       target.classList.remove('tp-drop-over');
       let payload;
       try { payload = JSON.parse(event.dataTransfer.getData('text/plain')); } catch { return; }
-      if (!payload?.id || !['snucie', 'dziewiarska'].includes(payload.type)) return;
-      if (payload.type !== target.dataset.dropType) {
+      if (!payload?.id || !['queue', 'block'].includes(payload.source)) return;
+      if (payload.source === 'queue' && !['snucie', 'dziewiarska'].includes(payload.type)) return;
+      if (payload.source === 'queue' && payload.type !== target.dataset.dropType) {
         if (queueStatus) queueStatus.textContent = `Wpis z kolejki ${payload.type === 'snucie' ? 'snucia' : 'dziewiarskiej'} można przypisać tylko do właściwych maszyn.`;
         return;
       }
+      if (payload.source === 'block' && !/^\d+$/.test(String(payload.version || ''))) return;
       let targetDates;
       try { targetDates = JSON.parse(target.dataset.dropDates || '[]'); } catch { return; }
       if (!Array.isArray(targetDates) || targetDates.length === 0) return;
@@ -69,8 +79,12 @@
       const csrf = document.querySelector('input[name="csrf"]')?.value || '';
       const form = document.createElement('form');
       form.method = 'post';
-      form.action = `/testowe/plan-produkcji/kolejka/${encodeURIComponent(payload.id)}/przypisz`;
-      for (const [name, value] of [['csrf', csrf], ['machine', target.dataset.dropMachine], ['forecast_start', startDate]]) {
+      form.action = payload.source === 'queue'
+        ? `/testowe/plan-produkcji/kolejka/${encodeURIComponent(payload.id)}/przypisz`
+        : `/testowe/plan-produkcji/bloki/${encodeURIComponent(payload.id)}/przesun`;
+      const fields = [['csrf', csrf], ['machine', target.dataset.dropMachine], ['forecast_start', startDate]];
+      if (payload.source === 'block') fields.push(['version', payload.version]);
+      for (const [name, value] of fields) {
         const input = document.createElement('input');
         input.type = 'hidden'; input.name = name; input.value = value;
         form.append(input);

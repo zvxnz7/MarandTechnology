@@ -17,7 +17,8 @@ const DAY_OFF_TYPES = new Map([['holiday', 'Święto'], ['vacation', 'Urlop'], [
 const STATUS = new Map([['planned', 'Zaplanowane'], ['draft', 'W przygotowaniu'], ['closed', 'WZ zamknięta']]);
 const esc = V.esc;
 const stamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-const machineOptions = selected => MACHINES.map(([id, name]) => `<option value="${id}"${id === selected ? ' selected' : ''}>${esc(name)}</option>`).join('');
+const machineLabel = (id, name = MACHINE_NAMES.get(id) || id) => /^S\d+$/.test(id) ? id : `${id} ${String(name).replace(new RegExp(`^${id}\\s*[·-]?\\s*`), '').trim()}`.trim();
+const machineOptions = selected => MACHINES.map(([id, name]) => `<option value="${id}"${id === selected ? ' selected' : ''}>${esc(machineLabel(id, name))}</option>`).join('');
 const optionList = (items, selected, titleOf) => items.map(item => {
   const value = typeof item === 'string' ? item : item.value;
   const title = typeof item === 'string' ? item : titleOf(item);
@@ -307,7 +308,7 @@ function queuePanel(db, ctx, firstDay, group) {
 function queueAssignForm(item, ctx, firstDay, group) {
   if (!item) return '';
   const machines = queueMachines(item.queue_type);
-  return `<section class="panel padded tp-editor tp-queue-assign"><div class="tp-section-head"><div><span class="eyebrow">PRZYPISZ DO MASZYNY</span><h2>${esc(item.title)} · ${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group })}">Zamknij</a></div><form method="post" action="${ROOT}/kolejka/${item.id}/przypisz" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Maszyna<select name="machine" required>${machines.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></label><label>Początek<input type="date" name="forecast_start" required value="${esc(firstDay)}"></label><button class="primary">Zaplanuj na osi</button></form></section>`;
+  return `<section class="panel padded tp-editor tp-queue-assign"><div class="tp-section-head"><div><span class="eyebrow">PRZYPISZ DO MASZYNY</span><h2>${esc(item.title)} · ${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group })}">Zamknij</a></div><form method="post" action="${ROOT}/kolejka/${item.id}/przypisz" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Maszyna<select name="machine" required>${machines.map(([id, name]) => `<option value="${id}">${esc(machineLabel(id, name))}</option>`).join('')}</select></label><label>Początek<input type="date" name="forecast_start" required value="${esc(firstDay)}"></label><button class="primary">Zaplanuj na osi</button></form></section>`;
 }
 function daysOffPanel(ctx, firstDay, daysOff, workingSaturdays) {
   const rows = daysOff.slice(0, 40).map(item => `<li><div><strong>${esc(item.label)}</strong><small>${esc(DAY_OFF_TYPES.get(item.kind) || 'Inne')} · ${esc(V.datepl(item.start_date))}${item.end_date !== item.start_date ? ` – ${esc(V.datepl(item.end_date))}` : ''}</small></div><form method="post" action="${ROOT}/dni-wolne/${item.id}/usun" onsubmit="return confirm('Usunąć ten wpis z dni wolnych?')">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('return_week', firstDay)}${V.hidden('confirm_delete', '1')}<button class="button danger">Usuń</button></form></li>`).join('');
@@ -342,7 +343,7 @@ function calendarPage(ctx) {
   const editing = startEdit ? db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(startEdit) : null;
   const queuePickId = integer(url.searchParams.get('przypisz'));
   const queuePick = queuePickId ? db.prepare('SELECT * FROM test_plan_queue WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL').get(queuePickId) : null;
-  const machineFilter = `<label>Maszyna<select name="maszyna" data-plan-filter-form>${optionList(['wszystkie', ...MACHINES.map(([id]) => id)], group, value => value === 'wszystkie' ? 'Wszystkie stanowiska' : `${value} · ${MACHINE_NAMES.get(value)}`)}</select></label>`;
+  const machineFilter = `<label>Maszyna<select name="maszyna" data-plan-filter-form>${optionList(['wszystkie', ...MACHINES.map(([id]) => id)], group, value => value === 'wszystkie' ? 'Wszystkie stanowiska' : machineLabel(value))}</select></label>`;
   const dropTarget = (machine, targetDates) => targetDates.length ? ` data-plan-drop data-drop-machine="${esc(machine)}" data-drop-type="${queueTypeForMachine(machine)}" data-drop-dates="${esc(JSON.stringify(targetDates))}"` : '';
   let grid = `<table class="listing tp-calendar"><thead><tr><th scope="col">Maszyna</th>${dates.map(date => `<th scope="col"${date === today ? ' class="tp-today"' : ''}>${esc(new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)))}</th>`).join('')}</tr></thead><tbody>`;
   for (const [machine, machineName] of activeMachines) {
@@ -355,7 +356,7 @@ function calendarPage(ctx) {
     }
     if (!lanes.length) lanes.push([]);
     lanes.forEach((lane, index) => {
-      grid += `<tr><th scope="row">${machine}${index ? `<small>Linia ${index + 1}</small>` : `<small>${esc(machineName)}</small>`}</th>`;
+      grid += `<tr><th scope="row">${esc(machineLabel(machine, machineName))}${index ? `<small>Linia ${index + 1}</small>` : ''}</th>`;
       let column = 0;
       for (const block of lane) {
         const blockDates = dates.filter(date => block.forecast_start <= date && activeEnd(block) >= date);
@@ -371,8 +372,12 @@ function calendarPage(ctx) {
         const plan = dateSpan(block.planned_start, block.planned_end, daysOff, workingSaturdays);
         const forecast = dateSpan(block.forecast_start, activeEnd(block), daysOff, workingSaturdays);
         const duration = workingDaysInclusive(block.forecast_start, activeEnd(block), daysOff, workingSaturdays);
+        const quantityText = block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : '';
+        const durationText = `${duration} ${duration === 1 ? 'dzień' : 'dni'} rob.`;
+        const stateText = block.actual_end ? ' · zakończono' : conflict ? ' · Kolizja na maszynie' : '';
         const description = `${machine} · ${block.title} · plan ${plan} · prognoza ${forecast}`;
-        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" title="${esc(description)}" aria-label="${esc(description)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>${duration} ${duration === 1 ? 'dzień' : 'dni'} rob.</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
+        const draggable = block.actual_end ? 'draggable="false"' : `draggable="true" data-plan-block-card data-block-id="${block.id}" data-block-version="${block.version}"`;
+        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" ${draggable} href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" title="${esc(description)}" aria-label="${esc(description)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${quantityText} · ${durationText}${stateText}</small></a></td>`;
         column = to + 1;
       }
       if (column < dates.length) grid += `<td colspan="${dates.length - column}" class="tp-empty"${dropTarget(machine, dates.slice(column))}>${dates.length - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
@@ -392,7 +397,7 @@ function calendarPage(ctx) {
   const currentWeekLink = firstDay > currentWeek ? `<a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a>` : '';
   const horizonNote = hasCurrentOrFutureProduction ? `Widok kończy się na ${esc(V.datepl(lastScheduledEnd))}, przy ostatniej zaplanowanej produkcji.` : 'Brak zaplanowanej produkcji poza bieżącym tygodniem.';
   const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><strong>${firstDay === currentWeek ? 'Bieżący tydzień' : 'Zaplanowany tydzień'}</strong><span>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</span>${currentWeekLink}${futureWeekLink}<small class="muted">${horizonNote}</small></div>${machineFilter}</div>`;
-  const legend = `<div class="tp-legend"><span class="tp-production">Produkcja</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span></div>`;
+  const legend = `<div class="tp-legend"><span class="tp-production">Produkcja</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span><span class="tp-drag-help">Przeciągnij aktywny kafelek, aby zmienić maszynę lub termin.</span></div>`;
   const noteSummary = db.prepare('SELECT id,content,machine,updated_at FROM test_plan_notes WHERE archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 3').all();
   const notesTeaser = `<section class="panel padded"><div class="tp-section-head"><h2>Do omówienia</h2><a href="${pageUrl('notatki')}">Wszystkie notatki</a></div>${noteSummary.length ? noteSummary.map(note => `<p class="tp-note-preview"><strong>${esc(note.machine ? `${note.machine} · ` : '')}${esc(note.content)}</strong><small class="muted">${esc(dateTime(note.updated_at))}</small></p>`).join('') : '<p class="muted">Brak notatek.</p>'}</section>`;
   const affected = visible.filter(block => daysOff.some(item => item.start_date <= activeEnd(block) && item.end_date >= block.forecast_start && item.start_date <= weekEnd && item.end_date >= firstDay));
@@ -688,6 +693,33 @@ function handle(ctx) {
       return id;
     });
     return redirect(req, res, pageUrl('harmonogram', { od: monday(data.forecast_start), maszyna: data.machine, blok: created }), 'Dodano wpis do planu testowego.');
+  }
+  const blockMoveMatch = p.match(/^\/testowe\/plan-produkcji\/bloki\/(\d+)\/przesun$/);
+  if (req.method === 'POST' && blockMoveMatch) {
+    const id = Number(blockMoveMatch[1]);
+    const before = db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(id);
+    if (!before) fail(404, 'Nie znaleziono aktywnego bloku pilotażowego.');
+    if (before.actual_end) fail(409, 'Zakończonego wpisu nie można przesuwać.');
+    if (Number(form.version) !== Number(before.version)) fail(409, 'Wpis został zmieniony w innej karcie. Odśwież harmonogram.');
+    const machine = String(form.machine || '');
+    const start = String(form.forecast_start || '');
+    const daysOff = listDaysOff(db);
+    const workingSaturdays = listWorkingSaturdays(db);
+    if (!MACHINE_NAMES.has(machine) || !validDate(start) || !isWorkingDay(start, daysOff, workingSaturdays)) fail(400, 'Wybierz maszynę i aktywny dzień roboczy.');
+    if (start < '2000-01-01') fail(400, 'Wybierz prawidłowy dzień planu.');
+    const duration = workingDaysInclusive(before.forecast_start, activeEnd(before), daysOff, workingSaturdays);
+    if (duration < 1) fail(409, 'Nie można ustalić czasu pracy tego wpisu. Otwórz edycję i popraw prognozę.');
+    const end = addWorkingDays(start, duration, daysOff, workingSaturdays);
+    const after = { ...before, machine, forecast_start: start, forecast_end: end };
+    transaction(() => {
+      const timestamp = now();
+      const changed = db.prepare('UPDATE test_plan_blocks SET machine=?,forecast_start=?,forecast_end=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND version=? AND archived_at IS NULL')
+        .run(machine, start, end, req.user.id, timestamp, id, Number(form.version));
+      if (!changed.changes) fail(409, 'Wpis został zmieniony w innej karcie. Odśwież harmonogram.');
+      appendHistory(db, id, 'Przesunięto kafelek', before, { machine, forecast_start: start, forecast_end: end, duration_working_days: duration }, req.user.id, timestamp);
+      audit(req.user, 'Przesunięto kafelek testowego planu produkcji', null, JSON.stringify({ blockId: id, before: { machine: before.machine, start: before.forecast_start, end: activeEnd(before) }, after: { machine, start, end }, durationWorkingDays: duration }));
+    });
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(start), maszyna: machine }), `Przeniesiono „${before.title}” na ${machine}, od ${V.datepl(start)} do ${V.datepl(end)}. Sprawdź ewentualne kolizje.`);
   }
   const blockMatch = p.match(/^\/testowe\/plan-produkcji\/bloki\/(\d+)(?:\/(archiwizuj|zakoncz))?$/);
   if (blockMatch && req.method === 'POST') {

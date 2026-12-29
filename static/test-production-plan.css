@@ -6,8 +6,11 @@
 .tp-grid-scroll{width:min(100%,980px);overflow:visible;max-height:none;min-height:0}
 .tp-calendar{width:100%;min-width:0;table-layout:fixed}
 .tp-calendar th:first-child{width:132px;min-width:132px}
-.tp-calendar td{height:64px;min-width:0;padding:.24rem}
-.tp-calendar .tp-block{box-sizing:border-box;min-width:0;min-height:48px;padding:.25rem .32rem;gap:.1rem;overflow:hidden}
-.tp-calendar .tp-block strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.78rem;line-height:1.12}
-.tp-calendar .tp-block small{font-size:.63rem;line-height:1.1}
+.tp-calendar td{height:42px;min-width:0;padding:.16rem}
+.tp-calendar .tp-block{box-sizing:border-box;min-width:0;min-height:32px;padding:.15rem .26rem;gap:.06rem;overflow:hidden}
+.tp-calendar .tp-block strong{display:block;overflow:hidden;font-size:.74rem;line-height:1.08;text-overflow:ellipsis;white-space:nowrap}
+.tp-calendar .tp-block small{overflow:hidden;font-size:.6rem;line-height:1.04;text-overflow:ellipsis;white-space:nowrap}
+.tp-calendar .tp-block[draggable="true"]{cursor:grab;user-select:none}
+.tp-calendar .tp-block[draggable="true"]:active{cursor:grabbing;opacity:.65}
+.tp-drag-help{border:0!important;background:transparent!important;color:#526878}
 @media(max-width:900px){.tp-grid-scroll{overflow-x:auto;overflow-y:hidden}.tp-calendar{min-width:860px}.tp-calendar td{min-width:0}}
