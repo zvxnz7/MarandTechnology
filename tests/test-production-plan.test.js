@@ -165,7 +165,8 @@ test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie stron
     const weekTwo = context('GET', ROOT, {}, `?widok=harmonogram&od=${eighthDay}`); Plan.handle(weekTwo);
     assert.match(weekOne.output.body, /Kolizja na maszynie/);
     assert.match(weekOne.output.body, /Następny tydzień/);
-    assert.ok(weekOne.output.body.includes(`Plan ${require('../views').datepl(first.planned_start)} – ${require('../views').datepl(first.planned_end)} · 3 dni roboczych`));
+    assert.ok(weekOne.output.body.includes(`plan ${require('../views').datepl(first.planned_start)} – ${require('../views').datepl(first.planned_end)} · 3 dni roboczych`), 'the compact card tooltip should retain planned dates');
+    assert.match(weekOne.output.body, /<small>8 dni rob\.<\/small>/);
     assert.match(weekOne.output.body, /Następne zlecenie · przykład/);
     assert.match(weekTwo.output.body, /Przykład produkcji/);
     assert.doesNotMatch(weekTwo.output.body, /Następny tydzień/);
