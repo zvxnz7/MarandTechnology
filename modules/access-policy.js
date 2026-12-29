@@ -10,6 +10,7 @@ function init(db){
     user_id INTEGER PRIMARY KEY REFERENCES users(id), denied TEXT NOT NULL DEFAULT '[]',
     auth_version INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE IF NOT EXISTS yarn_nok_approvers(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
+  CREATE TABLE IF NOT EXISTS plan_production_test_users(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
   `);
   if(firstNokSetup){
     const normalize=s=>String(s||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pl');
@@ -19,6 +20,13 @@ function init(db){
 }
 function canApproveYarnNok(db,id){
   return Boolean(db.prepare('SELECT 1 FROM yarn_nok_approvers WHERE user_id=?').get(id));
+}
+function canUseTestProductionPlan(db,id){
+  return Boolean(db.prepare('SELECT 1 FROM plan_production_test_users WHERE user_id=?').get(id));
+}
+function setTestProductionPlanAccess(db,id,allowed){
+  if(allowed)db.prepare('INSERT OR IGNORE INTO plan_production_test_users(user_id) VALUES(?)').run(id);
+  else db.prepare('DELETE FROM plan_production_test_users WHERE user_id=?').run(id);
 }
 function setNokApprover(db,id,allowed){
   if(allowed)db.prepare('INSERT OR IGNORE INTO yarn_nok_approvers(user_id) VALUES(?)').run(id);
@@ -33,6 +41,7 @@ function decorate(db,user){
   if(!user)return null;
   const s=state(db,user.id),admin=user.role==='admin';
   return {...user,storedRole:user.role,role:admin?'admin':'approver',canApproveYarnNok:canApproveYarnNok(db,user.id),
+    canUseTestProductionPlan:admin||canUseTestProductionPlan(db,user.id),
     moduleAccess:MODULES.filter(([key])=>admin||!s.denied.includes(key)).map(([key])=>key),authVersion:s.version};
 }
 function save(db,id,denied){
@@ -60,7 +69,7 @@ function required(path){
   if(/^\/(settings\/libraries|archive)(\/|$)/.test(path))return ['settings'];
   return null;
 }
-function permits(user,keys){return !keys||user?.role==='admin'||keys.some(k=>k==='yarn_nok'?user?.canApproveYarnNok:user?.moduleAccess?.includes(k));}
+function permits(user,keys){return !keys||user?.role==='admin'||keys.some(k=>k==='yarn_nok'?user?.canApproveYarnNok:k==='plan_production_test'?user?.canUseTestProductionPlan:user?.moduleAccess?.includes(k));}
 function recordKeys(db,id){
   const r=db.prepare('SELECT article_id,project_id FROM records WHERE id=?').get(id);
   if(!r)return ['articles','projects'];
@@ -73,4 +82,4 @@ function home(user){
   return '/';
 }
 function navKey(href){return required(href||'')?.[0]||null;}
-module.exports={MODULES,init,state,decorate,save,revoke,required,permits,home,navKey,recordKeys,canApproveYarnNok,setNokApprover};
+module.exports={MODULES,init,state,decorate,save,revoke,required,permits,home,navKey,recordKeys,canApproveYarnNok,setNokApprover,canUseTestProductionPlan,setTestProductionPlanAccess};

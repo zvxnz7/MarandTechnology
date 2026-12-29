@@ -14,6 +14,7 @@ const Plan = require('../modules/test-production-plan');
 const Access = require('../modules/access-policy');
 const Navigation = require('../modules/navigation');
 const Views = require('../views');
+const Accounts = require('../modules/accounts');
 
 const ROOT = '/testowe/plan-produkcji';
 const schema = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
@@ -23,6 +24,9 @@ function fixture({ demo = false } = {}) {
   db.exec(schema);
   Database.migrate(db);
   db.prepare("INSERT INTO users(login,name,password,role) VALUES('pilot-admin','Wojtek Mantusz','x','admin')").run();
+  db.prepare("INSERT INTO users(login,name,password,role) VALUES('pilot-staff','Pracownik pilotażu','x','approver')").run();
+  Access.init(db);
+  Accounts.init(db);
   Production.initialize(db);
   Warehouse.initialize(db);
   YarnWarehouse.init(db);
@@ -60,7 +64,7 @@ function withNormalMode(callback) {
   finally { if (previous === undefined) delete process.env.MARAND_TEST_MODE; else process.env.MARAND_TEST_MODE = previous; }
 }
 
-test('menu PLAN PROD - beta i bezpośredni adres planu produkcji są dostępne wyłącznie administratorowi', () => withNormalMode(() => {
+test('menu PLAN PROD - beta i bezpośredni adres wymagają osobnego nadania dostępu', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
     const required = Access.required(`${ROOT}/bloki/7`);
@@ -69,14 +73,109 @@ test('menu PLAN PROD - beta i bezpośredni adres planu produkcji są dostępne w
     assert.equal(Access.permits({ role: 'admin', moduleAccess: [] }, required), true);
     assert.throws(() => Plan.handle(context('GET', ROOT, {}, '', 'viewer')), { status: 403 });
     const page = context('GET', ROOT); Plan.handle(page);
-    assert.match(page.output.body, /PLAN PROD - beta · TYLKO ADMINISTRATOR/);
+    assert.match(page.output.body, /PLAN PROD - beta/);
+    assert.doesNotMatch(page.output.body, /TYLKO ADMINISTRATOR/);
     assert.match(page.output.body, /Harmonogram/);
     const menuItem = Navigation.find(item => item.id === 'test-area');
     assert.equal(menuItem.label, 'PLAN PROD - beta');
     assert.equal(menuItem.href, ROOT);
+    const admin = Access.decorate(db, db.prepare('SELECT id,login,name,role,active FROM users WHERE id=1').get());
+    const layout = Views.layout({ user: admin, csrf: 'pilot-csrf', body: '' });
+    assert.match(layout, new RegExp(`<a class="nav-link nav-section-label" href="${ROOT}">PLAN PROD - beta</a>`));
+    assert.match(layout, /class="nav-group-main-link"[^>]*>MAGAZYN PRZĘDZY/);
     assert.equal(Navigation.visible(menuItem, { role: 'viewer', moduleAccess: [] }), false);
     assert.equal(Navigation.visible(menuItem, { role: 'admin', moduleAccess: [] }), true);
+    const worker = Access.decorate(db, db.prepare('SELECT id,login,name,role,active FROM users WHERE id=2').get());
+    assert.equal(worker.canUseTestProductionPlan, false);
+    assert.equal(Navigation.visible(menuItem, worker), false);
+    const blocked = context('GET', ROOT, {}, '', 'approver'); blocked.req.user = worker;
+    assert.throws(() => Plan.handle(blocked), { status: 403 });
+    Access.setTestProductionPlanAccess(db, worker.id, true);
+    const granted = Access.decorate(db, db.prepare('SELECT id,login,name,role,active FROM users WHERE id=2').get());
+    assert.equal(granted.canUseTestProductionPlan, true);
+    assert.equal(Navigation.visible(menuItem, granted), true);
+    const allowed = context('GET', ROOT, {}, '', 'approver'); allowed.req.user = granted;
+    Plan.handle(allowed);
+    assert.equal(allowed.output.status, 200);
+    Access.setTestProductionPlanAccess(db, worker.id, false);
+    assert.equal(Access.permits(Access.decorate(db, db.prepare('SELECT id,login,name,role,active FROM users WHERE id=2').get()), required), false);
   } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('administrator może nadać PLAN PROD - beta użytkownikowi w formularzu dostępu', () => withNormalMode(() => {
+  const { db } = fixture();
+  const requests = [];
+  const run = (method, form = {}, p = '/admin/users') => {
+    let response = null;
+    const ctx = {
+      p, req: { method, user: Access.decorate(db, db.prepare('SELECT id,login,name,role,active FROM users WHERE id=1').get()), session: { csrf: 'pilot-csrf' } }, res: {}, db, form,
+      fail(status, message) { throw Object.assign(new Error(message), { status }); },
+      role(user, expected) { if (user.role !== expected) throw Object.assign(new Error('Brak dostępu'), { status: 403 }); },
+      transaction(callback) { db.exec('BEGIN IMMEDIATE'); try { const value = callback(); db.exec('COMMIT'); return value; } catch (error) { db.exec('ROLLBACK'); throw error; } },
+      now: () => '2026-12-23T12:00:00Z', audit() {}, getFlashes: () => [], verifyPassword() { return true; },
+      send(_req, _res, status, body) { response = { status, body }; return response; },
+      redirect(_req, _res, location, message) { const result = { location, message }; requests.push(result); return result; },
+    };
+    const handled = Accounts.handle(ctx);
+    return { handled, response };
+  };
+  try {
+    const page = run('GET');
+    assert.equal(page.handled, true);
+    assert.match(page.response.body, /name="allow_plan_production_test"/);
+    assert.match(page.response.body, /PLAN PROD - beta/);
+    const fields = Object.fromEntries(Access.MODULES.map(([key]) => [`allow_${key}`, '1']));
+    run('POST', { ...fields, allow_plan_production_test: '1' }, '/admin/users/2/access');
+    assert.equal(Access.canUseTestProductionPlan(db, 2), true);
+    run('POST', fields, '/admin/users/2/access');
+    assert.equal(Access.canUseTestProductionPlan(db, 2), false);
+  } finally { db.close(); }
+}));
+
+test('stała liczba dni produkcji zachowuje się po dodaniu i usunięciu urlopu', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    Plan.handle(context('POST', `${ROOT}/bloki`, {
+      machine: 'M6', kind: 'production', title: 'Artykuł urlopowy', forecast_start: '2026-12-28', duration_days: '5',
+    }));
+    let block = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Artykuł urlopowy'").get();
+    assert.equal(block.duration_days, 5);
+    assert.equal(block.forecast_end, '2027-01-01');
+
+    Plan.handle(context('POST', `${ROOT}/dni-wolne`, {
+      kind: 'vacation', label: 'Urlop w trakcie', start_date: '2026-12-30', end_date: '2026-12-30', return_week: '2026-12-28',
+    }));
+    block = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Artykuł urlopowy'").get();
+    assert.equal(block.duration_days, 5, 'planned workdays should remain fixed');
+    assert.equal(block.forecast_end, '2027-01-04', 'the forecast should span the vacation and retain all five workdays');
+
+    const leave = db.prepare("SELECT * FROM test_plan_days_off WHERE label='Urlop w trakcie'").get();
+    Plan.handle(context('POST', `${ROOT}/dni-wolne/${leave.id}/usun`, { confirm_delete: '1', return_week: '2026-12-28' }));
+    block = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Artykuł urlopowy'").get();
+    assert.equal(block.duration_days, 5);
+    assert.equal(block.forecast_end, '2027-01-01');
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('migracja starszego harmonogramu zapisuje dotychczasową długość planu', () => withNormalMode(() => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(schema);
+    db.prepare("INSERT INTO users(login,name,password,role) VALUES('legacy-admin','Administrator','x','admin')").run();
+    db.exec(`CREATE TABLE test_plan_blocks (
+      id INTEGER PRIMARY KEY,machine TEXT NOT NULL,kind TEXT NOT NULL,article_id INTEGER REFERENCES articles(id),title TEXT NOT NULL,
+      quantity REAL,unit TEXT,planned_start TEXT NOT NULL,planned_end TEXT NOT NULL,forecast_start TEXT NOT NULL,forecast_end TEXT NOT NULL,
+      actual_end TEXT,change_reason TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',version INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id),updated_by INTEGER REFERENCES users(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL,archived_at TEXT,
+      CHECK(planned_start<=planned_end),CHECK(forecast_start<=forecast_end));`);
+    db.prepare(`INSERT INTO test_plan_blocks(machine,kind,title,planned_start,planned_end,forecast_start,forecast_end,created_by,updated_by,created_at,updated_at)
+      VALUES('M6','production','Stary wpis','2026-12-28','2027-01-01','2026-12-28','2027-01-01',1,1,'2026-12-23','2026-12-23')`).run();
+    Plan.initialize(db);
+    const migrated = db.prepare('SELECT planned_duration_days,duration_days FROM test_plan_blocks WHERE id=1').get();
+    assert.deepEqual({ ...migrated }, { planned_duration_days: 5, duration_days: 5 });
+    Plan.initialize(db);
+    assert.deepEqual({ ...db.prepare('SELECT planned_duration_days,duration_days FROM test_plan_blocks WHERE id=1').get() }, { ...migrated });
+  } finally { db.close(); }
 }));
 
 test('harmonogram zaczyna się od bieżącego tygodnia i nie pokazuje pustych tygodni po planie', () => withNormalMode(() => {
@@ -142,6 +241,9 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.match(schedule.output.body, /Dodaj do kolejki/);
     assert.match(schedule.output.body, /data-queue-lane="snucie"/);
     assert.match(schedule.output.body, /data-queue-lane="dziewiarska"/);
+    assert.match(schedule.output.body, /data-queue-return-drop="snucie"/);
+    assert.match(schedule.output.body, /data-queue-return-drop="dziewiarska"/);
+    assert.match(schedule.output.body, /data-queue-trash="dziewiarska"/);
     assert.ok(schedule.output.body.indexOf('tp-calendar') < schedule.output.body.indexOf('tp-queue-panel'), 'the compact queue should appear beside the schedule table');
     assert.match(schedule.output.body, /<span>S1<\/span>/);
     assert.match(schedule.output.body, /<span>M5 HKS3 210″<\/span>/);
@@ -198,6 +300,28 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.match(afterAssign.output.body, /tp-production tp-snucie/);
     assert.match(afterAssign.output.body, /tp-production tp-dziewiarska/);
     assert.doesNotMatch(afterAssign.output.body, new RegExp(`data-queue-id="${queued.id}"`));
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('kafelek z kolejki dziewiarskiej można usunąć do kosza lub przyciskiem', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const queued = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'PA 44/10', duration_days: '6', queue_type: 'dziewiarska' }));
+    assert.match(queued.message, /kolejki dziewiarskiej/);
+    const item = db.prepare("SELECT * FROM test_plan_queue WHERE title='PA 44/10'").get();
+    const page = context('GET', ROOT);
+    Plan.handle(page);
+    assert.match(page.output.body, new RegExp(`data-plan-queue-delete[^>]*data-queue-id="${item.id}"`));
+    assert.match(page.output.body, new RegExp(`data-queue-trash="dziewiarska"`));
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka/${item.id}/usun`, { confirm_delete: '0' })), { status: 400 });
+    const result = Plan.handle(context('POST', `${ROOT}/kolejka/${item.id}/usun`, { confirm_delete: '1', return_week: '2026-12-28' }));
+    assert.match(result.message, /Usunięto „PA 44\/10” z kolejki/);
+    assert.ok(db.prepare('SELECT archived_at FROM test_plan_queue WHERE id=?').get(item.id).archived_at);
+    assert.equal(db.prepare('SELECT count(*) n FROM test_plan_queue WHERE id=? AND archived_at IS NULL').get(item.id).n, 0);
+    const script = fs.readFileSync(path.join(__dirname, '..', 'static', 'test-production-plan.js'), 'utf8');
+    assert.match(script, /data-queue-trash="dziewiarska"/);
+    assert.match(script, /plan-produkcji\/kolejka\/\$\{encodeURIComponent\(payload.id\)\}\/usun/);
+    assert.match(script, /syncPlanDialogScrollLock/);
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
@@ -295,6 +419,81 @@ test('usunięcie kafelka wymaga potwierdzenia, zachowuje historię i nie odświe
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
+test('kafelek można cofnąć do jego kolejki z zachowaniem wpisu, nazwy i czasu produkcji', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const yarn = YarnOrders.addYarn(db, 'PES 22f1').label;
+    const queuedResult = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: yarn, duration_days: '5', queue_type: 'snucie' }));
+    assert.match(queuedResult.message, /kolejki snucia/);
+    const queueItem = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get(yarn);
+    Plan.handle(context('POST', `${ROOT}/kolejka/${queueItem.id}/przypisz`, { machine: 'S1', forecast_start: '2026-12-28' }));
+    const block = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get(yarn);
+    const edit = context('GET', ROOT, {}, `?widok=harmonogram&blok=${block.id}`);
+    Plan.handle(edit);
+    assert.match(edit.output.body, /data-open-dialog="tp-return-block-dialog"/);
+    assert.match(edit.output.body, /data-plan-return-form/);
+
+    const returned = Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/do-kolejki`, {
+      version: String(block.version), return_week: '2026-12-28',
+    }));
+    assert.match(returned.message, /Zachowano 5 dni roboczych/);
+    const restored = db.prepare('SELECT * FROM test_plan_queue WHERE id=?').get(queueItem.id);
+    assert.equal(restored.assigned_block_id, null);
+    assert.equal(restored.assigned_at, null);
+    assert.equal(restored.title, yarn);
+    assert.equal(restored.queue_type, 'snucie');
+    assert.equal(restored.duration_days, 5);
+    assert.ok(db.prepare('SELECT archived_at FROM test_plan_blocks WHERE id=?').get(block.id).archived_at);
+    assert.equal(db.prepare("SELECT event_kind FROM test_plan_block_history WHERE block_id=? ORDER BY id DESC LIMIT 1").get(block.id).event_kind, 'Cofnięto do kolejki');
+    const queuePage = context('GET', ROOT);
+    Plan.handle(queuePage);
+    assert.match(queuePage.output.body, new RegExp(`data-queue-id="${queueItem.id}"`));
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('cofnięcie kafelka dodanego bezpośrednio tworzy pozycję kolejki, a zakończonych wpisów nie cofa', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const created = '2026-12-23T12:00:00Z';
+    const symbol = 'PILOT-KOLEJKA-POWROT';
+    db.prepare(`INSERT INTO articles(symbol,symbol_key,description,created_at,updated_at,created_by,updated_by)
+      VALUES(?,?, 'Artykuł testowy',?,?,1,1)`).run(symbol, symbol, created, created);
+    Plan.handle(context('POST', `${ROOT}/bloki`, { machine: 'M1', kind: 'production', title: symbol, forecast_start: '2026-12-28', duration_days: '3' }));
+    const block = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get(symbol);
+    Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/do-kolejki`, { version: String(block.version), return_week: '2026-12-28' }));
+    const queued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get(symbol);
+    assert.equal(queued.queue_type, 'dziewiarska');
+    assert.equal(queued.article_id, block.article_id);
+    assert.equal(queued.duration_days, 3);
+
+    Plan.handle(context('POST', `${ROOT}/kolejka/${queued.id}/przypisz`, { machine: 'M1', forecast_start: '2026-12-28' }));
+    const activeBlock = db.prepare('SELECT * FROM test_plan_blocks WHERE title=? AND archived_at IS NULL').get(symbol);
+    db.prepare('UPDATE test_plan_blocks SET actual_end=?,version=version+1 WHERE id=?').run('2026-12-30', activeBlock.id);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki/${activeBlock.id}/do-kolejki`, { version: String(activeBlock.version + 1) })), error => error.status === 409 && /Zakończonego kafelka/.test(error.message));
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('nie można wstawić nowego kafelka w termin nachodzący na już zaplanowany blok', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const created = '2026-12-23T12:00:00Z';
+    const symbol = 'PILOT-BEZ-KOLIZJI';
+    db.prepare(`INSERT INTO articles(symbol,symbol_key,description,created_at,updated_at,created_by,updated_by)
+      VALUES(?,?, 'Artykuł testowy',?,?,1,1)`).run(symbol, symbol, created, created);
+    Plan.handle(context('POST', `${ROOT}/bloki`, { machine: 'M1', kind: 'production', title: symbol, forecast_start: '2026-12-29', duration_days: '1' }));
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki`, {
+      machine: 'M1', kind: 'production', title: symbol, forecast_start: '2026-12-28', duration_days: '2',
+    })), error => error.status === 409 && /Na M1 jest już/.test(error.message));
+    const queued = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: symbol, duration_days: '2', queue_type: 'dziewiarska' }));
+    assert.match(queued.message, /kolejki dziewiarskiej/);
+    const queueItem = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get(symbol);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka/${queueItem.id}/przypisz`, {
+      machine: 'M1', forecast_start: '2026-12-28',
+    })), error => error.status === 409 && /Na M1 jest już/.test(error.message));
+    assert.equal(db.prepare('SELECT assigned_block_id FROM test_plan_queue WHERE id=?').get(queueItem.id).assigned_block_id, null);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
 test('kolejka i maszyny snucia odrzucają artykuły dzianin, a kolejka dziewiarska je przyjmuje', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
@@ -308,10 +507,10 @@ test('kolejka i maszyny snucia odrzucają artykuły dzianin, a kolejka dziewiars
       machine: 'S1', kind: 'production', title: knitSymbol, forecast_start: '2026-12-28', duration_days: '2',
     })), error => error.status === 400 && /katalogu zamówień przędzy/.test(error.message));
     const knit = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: knitSymbol, duration_days: '2', queue_type: 'dziewiarska' }));
-    assert.match(knit.message, /dziewiarska/);
+    assert.match(knit.message, /dziewiarskiej/);
     assert.equal(db.prepare('SELECT article_id FROM test_plan_queue WHERE title=?').get(knitSymbol).article_id, articleId);
     const yarnQueue = Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'pes22f1 dtex', duration_days: '2', queue_type: 'snucie' }));
-    assert.match(yarnQueue.message, /snucie/);
+    assert.match(yarnQueue.message, /snucia/);
     assert.equal(db.prepare('SELECT title FROM test_plan_queue WHERE queue_type=?').get('snucie').title, yarn);
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
@@ -322,6 +521,9 @@ test('przesuwanie zapisuje zmianę przez fetch, podmienia tylko harmonogram i an
   assert.match(script, /current\.innerHTML = region\.innerHTML/);
   assert.match(script, /history\.replaceState/);
   assert.match(script, /card\.animate\(\[/);
+  assert.match(script, /data-queue-return-drop/);
+  assert.match(script, /\/do-kolejki/);
+  assert.match(script, /data-plan-return-form/);
   assert.doesNotMatch(script, /location\.(?:reload|assign)\(/);
 });
 
@@ -395,7 +597,7 @@ test('oś pokazuje tylko dni robocze, a ręczny blok nie może trwać w weekend'
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
-test('dni wolne wyłączają daty z osi, wydłużają nowy plan i ostrzegają o istniejących wpisach', () => withNormalMode(() => {
+test('dni wolne wyłączają daty z osi, zachowują czas produkcji i pokazują kolizje', () => withNormalMode(() => {
   const { db, context } = fixture({ demo: true });
   try {
     const example = db.prepare("SELECT * FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
@@ -403,9 +605,13 @@ test('dni wolne wyłączają daty z osi, wydłużają nowy plan i ostrzegają o 
     const addBeforeExisting = Plan.handle(context('POST', `${ROOT}/dni-wolne`, {
       kind: 'vacation', label: 'Urlop zakładu', start_date: vacationDay, end_date: vacationDay, return_week: example.forecast_start,
     }));
-    assert.match(addBeforeExisting.message, /Terminy istniejących wpisów pozostały bez zmian/);
-    const unchanged = db.prepare("SELECT forecast_end FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
-    assert.equal(unchanged.forecast_end, example.forecast_end);
+    assert.match(addBeforeExisting.message, /Czas produkcji kafelków pozostał bez zmian/);
+    const updated = db.prepare("SELECT forecast_end,duration_days FROM test_plan_blocks WHERE title='Przykład produkcji'").get();
+    assert.equal(updated.duration_days, 3);
+    assert.notEqual(updated.forecast_end, example.forecast_end);
+    assert.equal(updated.forecast_end, Plan.addWorkingDays(example.forecast_start, example.duration_days, [
+      { start_date: vacationDay, end_date: vacationDay },
+    ]));
 
     Plan.handle(context('POST', `${ROOT}/dni-wolne`, {
       kind: 'holiday', label: 'Przerwa świąteczna', start_date: '2026-12-31', end_date: '2027-01-01', return_week: '2026-12-21',

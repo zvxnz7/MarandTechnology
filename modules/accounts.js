@@ -58,8 +58,9 @@ function handle(ctx){
     const entries=users.map(u=>{
       const access=P.state(db,u.id).denied;
       const checks=P.MODULES.map(([key,label])=>'<label class="account-check"><input type="checkbox" name="allow_'+key+'" value="1"'+(access.includes(key)&&u.role!=='admin'?'':' checked')+(u.role==='admin'?' disabled':'')+'> '+e(label)+'</label>').join('');
+      const testPlanAccess='<label class="account-check"><input type="checkbox" name="allow_plan_production_test" value="1"'+(P.canUseTestProductionPlan(db,u.id)?' checked':'')+'> PLAN PROD - beta</label>';
       return '<details class="panel padded account-entry"><summary><strong>'+e(u.name)+'</strong> · '+e(u.login)+(u.role==='admin'?' · Administrator':'')+'</summary>'+
-        (u.role==='admin'?'<p>Administrator ma pełny dostęp.</p>':'<form method="post" action="/admin/users/'+u.id+'/access">'+csrf+'<h3>Dostęp do modułów</h3><div class="account-checks">'+checks+'</div><button class="primary">Zapisz dostęp</button></form>')+
+        (u.role==='admin'?'<p>Administrator ma pełny dostęp.</p>':'<form method="post" action="/admin/users/'+u.id+'/access">'+csrf+'<h3>Dostęp do modułów</h3><div class="account-checks">'+checks+testPlanAccess+'</div><button class="primary">Zapisz dostęp</button></form>')+
         '<form method="post" action="/admin/users/'+u.id+'/yarn-nok">'+csrf+'<label class="account-check"><input type="checkbox" name="approve_yarn_nok" value="1"'+(P.canApproveYarnNok(db,u.id)?' checked':'')+'> Zatwierdzanie NOK przędzy</label><button class="primary">Zapisz uprawnienie NOK</button></form>'+
         '<details><summary>Edytuj pracownika</summary><form method="post" action="/admin/users/'+u.id+'/edit">'+csrf+'<label>Imię i nazwisko<input name="name" maxlength="120" required value="'+e(u.name)+'"></label><label>Login<input name="login" maxlength="120" required value="'+e(u.login)+'"></label>'+contactFields(u)+'<button class="primary">Zapisz dane</button></form></details>'+
         '<details><summary>Resetuj hasło</summary><form method="post" action="/admin/users/'+u.id+'/reset">'+csrf+passwordFields(minimum(u.role))+'<button class="primary">Ustaw nowe hasło</button></form></details></details>';
@@ -97,7 +98,8 @@ function handle(ctx){
     }else if(match[2]==='access'){
       if(user.role==='admin')fail(400,'Administrator ma pełny dostęp.');
       const denied=P.MODULES.filter(([key])=>form['allow_'+key]!=='1').map(([key])=>key);
-      transaction(()=>{P.save(db,id,denied);audit(req.user,'Zmieniono dostęp użytkownika',null,JSON.stringify({id,denied}));});
+      const planProductionTest=form.allow_plan_production_test==='1';
+      transaction(()=>{P.save(db,id,denied);P.setTestProductionPlanAccess(db,id,planProductionTest);audit(req.user,'Zmieniono dostęp użytkownika',null,JSON.stringify({id,denied,planProductionTest}));});
     }else{
       const password=hash(newPassword(minimum(user.role)));
       transaction(()=>{db.prepare('UPDATE users SET password=? WHERE id=?').run(password,id);P.revoke(db,id);audit(req.user,'Zresetowano hasło użytkownika',null,JSON.stringify({id}));});

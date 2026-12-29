@@ -1,6 +1,33 @@
 'use strict';
 (() => {
   if (typeof document === 'undefined') return;
+  let lockedScrollY = null;
+  const syncPlanDialogScrollLock = () => {
+    const body = document.body;
+    if (!body) return;
+    const open = [...document.querySelectorAll('dialog[id^="tp-"]')].some(dialog => dialog.open);
+    if (open && lockedScrollY === null) {
+      lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      body.classList.add('tp-dialog-open');
+      body.style.position = 'fixed';
+      body.style.top = `-${lockedScrollY}px`;
+      body.style.left = '0';
+      body.style.right = '0';
+      body.style.width = '100%';
+    } else if (!open && lockedScrollY !== null) {
+      const restoreY = lockedScrollY;
+      lockedScrollY = null;
+      body.classList.remove('tp-dialog-open');
+      body.style.removeProperty('position');
+      body.style.removeProperty('top');
+      body.style.removeProperty('left');
+      body.style.removeProperty('right');
+      body.style.removeProperty('width');
+      window.scrollTo(0, restoreY);
+    }
+  };
+  if (typeof MutationObserver !== 'undefined') new MutationObserver(syncPlanDialogScrollLock).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+  syncPlanDialogScrollLock();
   const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl-PL').trim();
   const isoAddDays = (date, amount) => { const value = new Date(`${date}T00:00:00Z`); value.setUTCDate(value.getUTCDate() + amount); return value.toISOString().slice(0, 10); };
   const mondayOf = date => isoAddDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
@@ -93,7 +120,7 @@
     input.addEventListener('input', update);
   }
   const setStatus = message => { const status = document.querySelector('[data-plan-drag-status]'); if (status) status.textContent = message; };
-  const bindPlanForms = () => document.querySelectorAll('[data-plan-block-form], [data-plan-queue-form], [data-plan-delete-form]').forEach(form => {
+  const bindPlanForms = () => document.querySelectorAll('[data-plan-block-form], [data-plan-queue-form], [data-plan-delete-form], [data-plan-return-form]').forEach(form => {
     if (form.dataset.ajaxBound === '1') return;
     form.dataset.ajaxBound = '1';
     if (form.matches('[data-plan-block-form]')) syncBlockPicker(form);
@@ -170,11 +197,11 @@
           event.dataTransfer.setData('text/plain', JSON.stringify({ source: 'queue', id: card.dataset.queueId, type: card.dataset.queueType }));
           setStatus(`Przeciągnij „${card.querySelector('strong')?.textContent || 'wpis'}” na maszynę i dzień albo zmień kolejność w kolejce.`);
         } else {
-          event.dataTransfer.setData('text/plain', JSON.stringify({ source: 'block', id: card.dataset.blockId, version: card.dataset.blockVersion }));
+          event.dataTransfer.setData('text/plain', JSON.stringify({ source: 'block', id: card.dataset.blockId, version: card.dataset.blockVersion, machine: card.dataset.blockMachine, kind: card.dataset.blockKind }));
           setStatus(`Przeciągnij „${card.querySelector('strong')?.textContent || 'wpis'}” na wybraną maszynę i dzień. Kolejne kafelki zostaną przesunięte automatycznie.`);
         }
       });
-      card.addEventListener('dragend', () => document.querySelectorAll('.tp-drop-over,.tp-queue-drop-over').forEach(target => target.classList.remove('tp-drop-over', 'tp-queue-drop-over')));
+      card.addEventListener('dragend', () => document.querySelectorAll('.tp-drop-over,.tp-queue-drop-over,.tp-trash-over').forEach(target => target.classList.remove('tp-drop-over', 'tp-queue-drop-over', 'tp-trash-over')));
     }
     for (const target of document.querySelectorAll('[data-plan-drop]')) {
       if (target.dataset.dropBound === '1') continue;
@@ -201,6 +228,51 @@
         setStatus('Przesuwam kafelek i aktualizuję kolejność…');
         try { await postPlanChange(url, values, payload.source === 'block' ? payload.id : ''); }
         catch (error) { setStatus(error.message || 'Nie udało się przesunąć kafelka.'); }
+      });
+    }
+    for (const target of document.querySelectorAll('[data-queue-return-drop]')) {
+      if (target.dataset.returnDropBound === '1') continue;
+      target.dataset.returnDropBound = '1';
+      target.addEventListener('dragover', event => {
+        if (!event.dataTransfer || ![...event.dataTransfer.types].includes('text/plain')) return;
+        event.preventDefault(); event.dataTransfer.dropEffect = 'move'; target.classList.add('tp-queue-return-over');
+      });
+      target.addEventListener('dragleave', event => { if (!target.contains(event.relatedTarget)) target.classList.remove('tp-queue-return-over'); });
+      target.addEventListener('drop', async event => {
+        event.preventDefault(); target.classList.remove('tp-queue-return-over');
+        let payload; try { payload = JSON.parse(event.dataTransfer.getData('text/plain')); } catch { return; }
+        if (payload?.source !== 'block') return;
+        if (payload.kind !== 'production') { setStatus('Do kolejki można cofnąć tylko kafelek produkcyjny.'); return; }
+        if (payload.machine && (/^S[1-3]$/.test(payload.machine) ? 'snucie' : 'dziewiarska') !== target.dataset.queueReturnDrop) {
+          setStatus('Cofnij kafelek do kolejki odpowiadającej jego maszynie.'); return;
+        }
+        if (!/^\d+$/.test(String(payload.version || ''))) return;
+        const values = {
+          csrf: document.querySelector('input[name="csrf"]')?.value || '',
+          version: payload.version,
+          return_week: document.querySelector('[data-queue-return-week]')?.dataset.queueReturnWeek || '',
+        };
+        setStatus('Cofam kafelek do kolejki…');
+        try { await postPlanChange(`/testowe/plan-produkcji/bloki/${encodeURIComponent(payload.id)}/do-kolejki`, values); }
+        catch (error) { setStatus(error.message || 'Nie udało się cofnąć kafelka do kolejki.'); }
+      });
+    }
+    for (const target of document.querySelectorAll('[data-queue-trash="dziewiarska"]')) {
+      if (target.dataset.trashDropBound === '1') continue;
+      target.dataset.trashDropBound = '1';
+      target.addEventListener('dragover', event => {
+        if (!event.dataTransfer || ![...event.dataTransfer.types].includes('text/plain')) return;
+        event.preventDefault(); event.dataTransfer.dropEffect = 'move'; target.classList.add('tp-trash-over');
+      });
+      target.addEventListener('dragleave', event => { if (!target.contains(event.relatedTarget)) target.classList.remove('tp-trash-over'); });
+      target.addEventListener('drop', async event => {
+        event.preventDefault(); target.classList.remove('tp-trash-over');
+        let payload; try { payload = JSON.parse(event.dataTransfer.getData('text/plain')); } catch { return; }
+        if (payload?.source !== 'queue' || payload.type !== 'dziewiarska' || !/^\d+$/.test(String(payload.id || ''))) return;
+        const values = { csrf: document.querySelector('input[name="csrf"]')?.value || '', confirm_delete: '1', return_week: document.querySelector('[data-queue-return-week]')?.dataset.queueReturnWeek || '' };
+        setStatus('Usuwam kafelek z kolejki dziewiarskiej…');
+        try { await postPlanChange(`/testowe/plan-produkcji/kolejka/${encodeURIComponent(payload.id)}/usun`, values); }
+        catch (error) { setStatus(error.message || 'Nie udało się usunąć kafelka.'); }
       });
     }
     for (const target of document.querySelectorAll('[data-queue-reorder-target]')) {
@@ -236,6 +308,17 @@
     }
   };
   document.addEventListener('click', event => {
+    const deleteQueueButton = event.target.closest('[data-plan-queue-delete]');
+    if (deleteQueueButton) {
+      const dialog = document.getElementById('tp-queue-delete-dialog');
+      const form = dialog?.querySelector('[data-plan-queue-delete-form]');
+      const summary = dialog?.querySelector('[data-plan-queue-delete-summary]');
+      if (!dialog || !form) return;
+      form.action = `/testowe/plan-produkcji/kolejka/${encodeURIComponent(deleteQueueButton.dataset.queueId)}/usun`;
+      if (summary) summary.textContent = `Czy usunąć „${deleteQueueButton.dataset.queueTitle || 'kafelek'}” z kolejki?`;
+      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+      return;
+    }
     const weekCurrent = event.target.closest('[data-plan-week-current]');
     const weekDirection = event.target.closest('[data-plan-week-direction]');
     if (weekCurrent || weekDirection) {
