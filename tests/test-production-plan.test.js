@@ -222,23 +222,40 @@ test('dni wolne wyłączają daty z osi, wydłużają nowy plan i ostrzegają o 
     }));
     const holidayPage = context('GET', ROOT, {}, `?widok=harmonogram&od=${example.forecast_start}`);
     Plan.handle(holidayPage);
-    assert.match(holidayPage.output.body, /Dni wolne, święta i urlopy · 2/);
+    assert.match(holidayPage.output.body, /Dni wolne i soboty robocze · dni wolne: 2 · soboty: 0/);
     assert.match(holidayPage.output.body, /Plan obejmuje wyłączone dni/);
     const vacationHeader = new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${vacationDay}T12:00:00Z`));
     assert.doesNotMatch(holidayPage.output.body, new RegExp(`<th scope="col">${vacationHeader.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/sobota-robocza`, {
+      day: '2027-01-01', label: 'Nieprawidłowy dzień', return_week: '2026-12-28',
+    })), { status: 400 });
+    const enabled = Plan.handle(context('POST', `${ROOT}/sobota-robocza`, {
+      day: '2027-01-02', label: 'Odrabianie postoju', return_week: '2026-12-28',
+    }));
+    assert.match(enabled.message, /Włączono sobotę/);
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/sobota-robocza`, {
+      day: '2027-01-02', label: 'Drugi wpis', return_week: '2026-12-28',
+    })), { status: 409 });
 
     Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'Artykuł na osiem dni', duration_days: '8', queue_type: 'dziewiarska' }));
     const queued = db.prepare('SELECT * FROM test_plan_queue WHERE title=?').get('Artykuł na osiem dni');
     Plan.handle(context('POST', `${ROOT}/kolejka/${queued.id}/przypisz`, { machine: 'M1', forecast_start: '2026-12-28' }));
     const scheduled = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get('Artykuł na osiem dni');
     const activeDaysOff = db.prepare('SELECT start_date,end_date FROM test_plan_days_off WHERE archived_at IS NULL').all();
-    assert.equal(scheduled.forecast_end, Plan.addWorkingDays('2026-12-28', 8, activeDaysOff));
-    assert.equal(Plan.workingDaysInclusive(scheduled.forecast_start, scheduled.forecast_end, activeDaysOff), 8);
+    const activeSaturdays = db.prepare('SELECT day FROM test_plan_workday_overrides WHERE archived_at IS NULL').all();
+    assert.equal(scheduled.forecast_end, Plan.addWorkingDays('2026-12-28', 8, activeDaysOff, activeSaturdays));
+    assert.ok(scheduled.forecast_end < Plan.addWorkingDays('2026-12-28', 8, activeDaysOff), 'enabled Saturday must shorten the schedule by one working day');
+    assert.equal(Plan.workingDaysInclusive(scheduled.forecast_start, scheduled.forecast_end, activeDaysOff, activeSaturdays), 8);
 
     const plannedWeek = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28');
     Plan.handle(plannedWeek);
     assert.doesNotMatch(plannedWeek.output.body, /<th scope="col">czw\., 31\.12/);
     assert.doesNotMatch(plannedWeek.output.body, /<th scope="col">pt\., 01\.01/);
+    assert.match(plannedWeek.output.body, /<th scope="col">sob\., 02\.01/);
+    assert.doesNotMatch(plannedWeek.output.body, /niedz\.,/);
+    const activeSaturday = db.prepare("SELECT id FROM test_plan_workday_overrides WHERE day='2027-01-02' AND archived_at IS NULL").get();
+    assert.throws(() => Plan.handle(context('POST', `${ROOT}/sobota-robocza/${activeSaturday.id}/usun`, { return_week: '2026-12-28', confirm_delete: '1' })), { status: 409 });
     const vacation = db.prepare("SELECT id FROM test_plan_days_off WHERE label='Urlop zakładu'").get();
     const removed = Plan.handle(context('POST', `${ROOT}/dni-wolne/${vacation.id}/usun`, { return_week: '2026-12-21', confirm_delete: '1' }));
     assert.match(removed.message, /Usunięto wpis/);

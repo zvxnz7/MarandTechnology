@@ -32,32 +32,37 @@ function plusDays(date, amount) {
   value.setUTCDate(value.getUTCDate() + amount);
   return value.toISOString().slice(0, 10);
 }
-function isWorkingDay(date, daysOff = []) {
+function isWorkingDay(date, daysOff = [], workingSaturdays = []) {
+  if (daysOff.some(item => item.start_date <= date && item.end_date >= date)) return false;
+  if (workingSaturdays.some(item => item.day === date)) return true;
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  return day !== 0 && day !== 6 && !daysOff.some(item => item.start_date <= date && item.end_date >= date);
+  return day !== 0 && day !== 6;
 }
-function nextWorkingDay(date, daysOff = []) {
+function nextWorkingDay(date, daysOff = [], workingSaturdays = []) {
   let value = date;
-  while (!isWorkingDay(value, daysOff)) value = plusDays(value, 1);
+  while (!isWorkingDay(value, daysOff, workingSaturdays)) value = plusDays(value, 1);
   return value;
 }
-function addWorkingDays(start, duration, daysOff = []) {
-  let date = nextWorkingDay(start, daysOff);
+function addWorkingDays(start, duration, daysOff = [], workingSaturdays = []) {
+  let date = nextWorkingDay(start, daysOff, workingSaturdays);
   let remaining = duration;
   while (remaining > 1) {
     date = plusDays(date, 1);
-    if (isWorkingDay(date, daysOff)) remaining -= 1;
+    if (isWorkingDay(date, daysOff, workingSaturdays)) remaining -= 1;
   }
   return date;
 }
-function workingDaysInclusive(start, end, daysOff = []) {
+function workingDaysInclusive(start, end, daysOff = [], workingSaturdays = []) {
   if (!validDate(start) || !validDate(end) || end < start) return 0;
   let count = 0;
-  for (let date = start; date <= end; date = plusDays(date, 1)) if (isWorkingDay(date, daysOff)) count += 1;
+  for (let date = start; date <= end; date = plusDays(date, 1)) if (isWorkingDay(date, daysOff, workingSaturdays)) count += 1;
   return count;
 }
 function listDaysOff(db) {
   return db.prepare('SELECT * FROM test_plan_days_off WHERE archived_at IS NULL ORDER BY start_date,id').all();
+}
+function listWorkingSaturdays(db) {
+  return db.prepare('SELECT * FROM test_plan_workday_overrides WHERE archived_at IS NULL ORDER BY day,id').all();
 }
 function monday(date) {
   const value = new Date(`${date}T00:00:00Z`);
@@ -78,8 +83,8 @@ function integer(value, maximum = 100000000) {
 function quantity(value, unit) {
   return `${new Intl.NumberFormat('pl-PL', { maximumFractionDigits: unit === 'szt' ? 0 : 1 }).format(value)} ${UNITS.get(unit) || unit}`;
 }
-function dateSpan(start, end, daysOff = []) {
-  const days = workingDaysInclusive(start, end, daysOff);
+function dateSpan(start, end, daysOff = [], workingSaturdays = []) {
+  const days = workingDaysInclusive(start, end, daysOff, workingSaturdays);
   return `${V.datepl(start)} – ${V.datepl(end)} · ${days} ${days === 1 ? 'dzień roboczy' : 'dni roboczych'}`;
 }
 function dateTime(value) {
@@ -171,6 +176,15 @@ function initialize(db, options = {}) {
       CHECK(start_date <= end_date)
     );
     CREATE INDEX IF NOT EXISTS test_plan_days_off_calendar ON test_plan_days_off(archived_at,start_date,end_date);
+    CREATE TABLE IF NOT EXISTS test_plan_workday_overrides (
+      id INTEGER PRIMARY KEY,
+      day TEXT NOT NULL,
+      label TEXT NOT NULL DEFAULT 'Sobota robocza',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      archived_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS test_plan_workday_overrides_active ON test_plan_workday_overrides(day) WHERE archived_at IS NULL;
     CREATE TABLE IF NOT EXISTS test_plan_block_history (
       id INTEGER PRIMARY KEY,
       block_id INTEGER NOT NULL REFERENCES test_plan_blocks(id) ON DELETE CASCADE,
@@ -287,7 +301,7 @@ function queuePanel(db, ctx, firstDay, group) {
     const items = pending.filter(item => item.queue_type === type);
     return `<section class="tp-queue-lane" data-queue-lane="${type}"><h3>${title}<span>${items.length}</span></h3><div class="tp-queue-items">${items.length ? items.map(card).join('') : '<p class="muted tp-queue-empty">Kolejka jest pusta.</p>'}</div></section>`;
   };
-  const form = `<section class="panel padded tp-queue-panel"><div class="tp-section-head"><div><span class="eyebrow">SZYBKI WPIS</span><h2>Dodaj do kolejki</h2></div><p class="muted">Wpisz artykuł i czas. Potem przeciągnij kartę na maszynę i dzień.</p></div><form method="post" action="${ROOT}/kolejka" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Artykuł<input name="title" list="tp-article-options" required maxlength="160" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist><label>Czas produkcji [dni robocze]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="1"></label><fieldset><legend>Kolejka</legend><label><input type="radio" name="queue_type" value="snucie" checked> Snucie</label><label><input type="radio" name="queue_type" value="dziewiarska"> Dziewiarska</label></fieldset><button class="primary">Dodaj do kolejki</button></form><p class="muted">Czas jest liczony od poniedziałku do piątku. Soboty, niedziele i ustawione dni wolne nie wliczają się do czasu produkcji.</p><p class="tp-live-status" data-plan-drag-status aria-live="polite"></p><div class="tp-queue-board">${list('snucie', 'Snucie · S1–S3')}${list('dziewiarska', 'Dziewiarska · M1–M8, B1–B3')}</div></section>`;
+  const form = `<section class="panel padded tp-queue-panel"><div class="tp-section-head"><div><span class="eyebrow">SZYBKI WPIS</span><h2>Dodaj do kolejki</h2></div><p class="muted">Wpisz artykuł i czas. Potem przeciągnij kartę na maszynę i dzień.</p></div><form method="post" action="${ROOT}/kolejka" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Artykuł<input name="title" list="tp-article-options" required maxlength="160" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist><label>Czas produkcji [dni robocze]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="1"></label><fieldset><legend>Kolejka</legend><label><input type="radio" name="queue_type" value="snucie" checked> Snucie</label><label><input type="radio" name="queue_type" value="dziewiarska"> Dziewiarska</label></fieldset><button class="primary">Dodaj do kolejki</button></form><p class="muted">Czas jest liczony od poniedziałku do piątku. Włączone soboty również się wliczają. Niedziele i ustawione dni wolne są pomijane.</p><p class="tp-live-status" data-plan-drag-status aria-live="polite"></p><div class="tp-queue-board">${list('snucie', 'Snucie · S1–S3')}${list('dziewiarska', 'Dziewiarska · M1–M8, B1–B3')}</div></section>`;
   return form;
 }
 function queueAssignForm(item, ctx, firstDay, group) {
@@ -295,9 +309,11 @@ function queueAssignForm(item, ctx, firstDay, group) {
   const machines = queueMachines(item.queue_type);
   return `<section class="panel padded tp-editor tp-queue-assign"><div class="tp-section-head"><div><span class="eyebrow">PRZYPISZ DO MASZYNY</span><h2>${esc(item.title)} · ${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group })}">Zamknij</a></div><form method="post" action="${ROOT}/kolejka/${item.id}/przypisz" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Maszyna<select name="machine" required>${machines.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></label><label>Początek<input type="date" name="forecast_start" required value="${esc(firstDay)}"></label><button class="primary">Zaplanuj na osi</button></form></section>`;
 }
-function daysOffPanel(ctx, firstDay, daysOff) {
+function daysOffPanel(ctx, firstDay, daysOff, workingSaturdays) {
   const rows = daysOff.slice(0, 40).map(item => `<li><div><strong>${esc(item.label)}</strong><small>${esc(DAY_OFF_TYPES.get(item.kind) || 'Inne')} · ${esc(V.datepl(item.start_date))}${item.end_date !== item.start_date ? ` – ${esc(V.datepl(item.end_date))}` : ''}</small></div><form method="post" action="${ROOT}/dni-wolne/${item.id}/usun" onsubmit="return confirm('Usunąć ten wpis z dni wolnych?')">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('return_week', firstDay)}${V.hidden('confirm_delete', '1')}<button class="button danger">Usuń</button></form></li>`).join('');
-  return `<details class="panel padded tp-days-off"><summary>Dni wolne, święta i urlopy · ${daysOff.length}</summary><p class="muted">Wpis dotyczy całego planu. Wybierz pojedynczy dzień albo zakres. Daty nie będą dostępne na osi i nie wliczą się do czasu produkcji. Istniejące terminy pozostają bez zmian, a harmonogram pokaże ostrzeżenie.</p><form method="post" action="${ROOT}/dni-wolne" class="tp-days-off-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('return_week', firstDay)}<label>Rodzaj<select name="kind" required>${optionList([...DAY_OFF_TYPES].map(([value, label]) => ({ value, label })), 'holiday', item => item.label)}</select></label><label>Opis<input name="label" maxlength="160" required placeholder="np. Boże Narodzenie lub urlop zakładu"></label><label>Od<input type="date" name="start_date" required value="${esc(firstDay)}"></label><label>Do<input type="date" name="end_date" required value="${esc(firstDay)}"></label><button class="primary">Dodaj dni wolne</button></form>${rows ? `<ul class="tp-days-off-list">${rows}</ul>` : '<p class="muted">Nie dodano dni wolnych.</p>'}${daysOff.length > 40 ? `<small class="muted">Pokazano 40 z ${daysOff.length} wpisów.</small>` : ''}</details>`;
+  const saturdayRows = workingSaturdays.slice(0, 40).map(item => `<li><div><strong>${esc(item.label)}</strong><small>Sobota robocza · ${esc(V.datepl(item.day))}</small></div><form method="post" action="${ROOT}/sobota-robocza/${item.id}/usun" onsubmit="return confirm('Wyłączyć tę sobotę z dni roboczych?')">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('return_week', firstDay)}${V.hidden('confirm_delete', '1')}<button class="button danger">Wyłącz</button></form></li>`).join('');
+  const saturday = plusDays(monday(firstDay), 5);
+  return `<details class="panel padded tp-days-off"><summary>Dni wolne i soboty robocze · dni wolne: ${daysOff.length} · soboty: ${workingSaturdays.length}</summary><p class="muted">Wpisy dotyczą całego planu. Dni wolne usuwa się z osi i czasu produkcji. Sobotę można włączyć dla pojedynczej daty. Istniejące terminy pozostają bez zmian, a harmonogram pokaże ostrzeżenie.</p><form method="post" action="${ROOT}/dni-wolne" class="tp-days-off-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('return_week', firstDay)}<label>Rodzaj<select name="kind" required>${optionList([...DAY_OFF_TYPES].map(([value, label]) => ({ value, label })), 'holiday', item => item.label)}</select></label><label>Opis<input name="label" maxlength="160" required placeholder="np. Boże Narodzenie lub urlop zakładu"></label><label>Od<input type="date" name="start_date" required value="${esc(firstDay)}"></label><label>Do<input type="date" name="end_date" required value="${esc(firstDay)}"></label><button class="primary">Dodaj dni wolne</button></form><h3>Sobota robocza</h3><form method="post" action="${ROOT}/sobota-robocza" class="tp-days-off-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('return_week', firstDay)}<label>Data soboty<input type="date" name="day" required value="${esc(saturday)}"></label><label>Opis, opcjonalnie<input name="label" maxlength="160" placeholder="np. odrabianie przestoju"></label><button class="primary">Włącz sobotę</button></form>${rows ? `<h3>Dni wyłączone</h3><ul class="tp-days-off-list">${rows}</ul>` : '<p class="muted">Nie dodano dni wolnych.</p>'}${saturdayRows ? `<h3>Włączone soboty</h3><ul class="tp-days-off-list">${saturdayRows}</ul>` : '<p class="muted">Nie włączono sobót.</p>'}${daysOff.length > 40 || workingSaturdays.length > 40 ? '<small class="muted">Pokazano do 40 wpisów w każdej liście.</small>' : ''}</details>`;
 }
 function calendarPage(ctx) {
   const { db, url } = ctx;
@@ -305,6 +321,7 @@ function calendarPage(ctx) {
   const currentWeek = monday(today);
   const blocks = periodBlocks(db);
   const daysOff = listDaysOff(db);
+  const workingSaturdays = listWorkingSaturdays(db);
   const lastScheduledEnd = blocks.reduce((latest, block) => {
     const end = activeEnd(block);
     return end >= currentWeek && end > latest ? end : latest;
@@ -314,12 +331,13 @@ function calendarPage(ctx) {
   const supplied = url.searchParams.get('od');
   const requestedWeek = monday(validDate(supplied) ? supplied : today);
   const firstDay = requestedWeek < currentWeek ? currentWeek : requestedWeek > lastScheduledWeek ? lastScheduledWeek : requestedWeek;
-  const dates = Array.from({ length: 5 }, (_, index) => plusDays(firstDay, index)).filter(date => isWorkingDay(date, daysOff));
-  const visibleEnd = plusDays(firstDay, 4);
+  const weekEnd = plusDays(firstDay, 6);
+  const dates = Array.from({ length: 7 }, (_, index) => plusDays(firstDay, index)).filter(date => isWorkingDay(date, daysOff, workingSaturdays));
+  const visibleEnd = dates.at(-1) || plusDays(firstDay, 4);
   const group = MACHINES.some(([key]) => key === url.searchParams.get('maszyna')) ? url.searchParams.get('maszyna') : 'wszystkie';
   const activeMachines = group === 'wszystkie' ? MACHINES : MACHINES.filter(([id]) => id === group);
-  const visible = blocks.filter(block => activeMachines.some(([id]) => id === block.machine) && block.forecast_start <= visibleEnd && activeEnd(block) >= firstDay);
-  const conflicts = collisionPairs(blocks).filter(([a, b]) => a.forecast_start <= visibleEnd && activeEnd(a) >= firstDay && b.forecast_start <= visibleEnd && activeEnd(b) >= firstDay);
+  const visible = blocks.filter(block => activeMachines.some(([id]) => id === block.machine) && block.forecast_start <= weekEnd && activeEnd(block) >= firstDay);
+  const conflicts = collisionPairs(blocks).filter(([a, b]) => a.forecast_start <= weekEnd && activeEnd(a) >= firstDay && b.forecast_start <= weekEnd && activeEnd(b) >= firstDay);
   const startEdit = Number(url.searchParams.get('blok') || 0);
   const editing = startEdit ? db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(startEdit) : null;
   const queuePickId = integer(url.searchParams.get('przypisz'));
@@ -347,10 +365,10 @@ function calendarPage(ctx) {
         if (from > column) grid += `<td colspan="${from - column}" class="tp-empty"${dropTarget(machine, dates.slice(column, from))}>${from - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
         const category = block.actual_end ? 'tp-complete' : `tp-${block.kind}`;
         const pastStart = block.forecast_start < firstDay;
-        const futureEnd = activeEnd(block) > visibleEnd;
+        const futureEnd = activeEnd(block) > weekEnd;
         const conflict = conflicts.some(([a, b]) => a.id === block.id || b.id === block.id);
         const label = `${block.title}${pastStart ? ' ←' : ''}${futureEnd ? ' →' : ''}`;
-        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end, daysOff)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block), daysOff)}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(dateSpan(block.planned_start, block.planned_end, daysOff))}</small><small>Prognoza ${esc(dateSpan(block.forecast_start, activeEnd(block), daysOff))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
+        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end, daysOff, workingSaturdays)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block), daysOff, workingSaturdays)}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(dateSpan(block.planned_start, block.planned_end, daysOff, workingSaturdays))}</small><small>Prognoza ${esc(dateSpan(block.forecast_start, activeEnd(block), daysOff, workingSaturdays))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
         column = to + 1;
       }
       if (column < dates.length) grid += `<td colspan="${dates.length - column}" class="tp-empty"${dropTarget(machine, dates.slice(column))}>${dates.length - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
@@ -362,7 +380,7 @@ function calendarPage(ctx) {
   const editor = editing ? blockEditor(editing, ctx, firstDay) : '';
   const queues = queuePanel(db, ctx, firstDay, group);
   const queueAssignment = queueAssignForm(queuePick, ctx, firstDay, group);
-  const dayOffForm = daysOffPanel(ctx, firstDay, daysOff);
+  const dayOffForm = daysOffPanel(ctx, firstDay, daysOff, workingSaturdays);
   const historyId = editing?.id || 0;
   const history = historyId ? db.prepare('SELECT h.*,u.name actor_name FROM test_plan_block_history h LEFT JOIN users u ON u.id=h.actor_id WHERE h.block_id=? ORDER BY h.id DESC LIMIT 8').all(historyId) : [];
   const historyHtml = history.length ? `<details class="tp-history"><summary>Historia zmian · ${history.length}</summary>${history.map(item => `<p><strong>${esc(item.event_kind)}</strong> · ${esc(dateTime(item.created_at))} · ${esc(item.actor_name || 'Administrator')}</p>${item.before_json !== '{}' ? `<small class="muted">${esc(item.before_json)} → ${esc(item.after_json)}</small>` : ''}`).join('')}</details>` : '';
@@ -373,7 +391,7 @@ function calendarPage(ctx) {
   const legend = `<div class="tp-legend"><span class="tp-production">Produkcja</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span></div>`;
   const noteSummary = db.prepare('SELECT id,content,machine,updated_at FROM test_plan_notes WHERE archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 3').all();
   const notesTeaser = `<section class="panel padded"><div class="tp-section-head"><h2>Do omówienia</h2><a href="${pageUrl('notatki')}">Wszystkie notatki</a></div>${noteSummary.length ? noteSummary.map(note => `<p class="tp-note-preview"><strong>${esc(note.machine ? `${note.machine} · ` : '')}${esc(note.content)}</strong><small class="muted">${esc(dateTime(note.updated_at))}</small></p>`).join('') : '<p class="muted">Brak notatek.</p>'}</section>`;
-  const affected = visible.filter(block => daysOff.some(item => item.start_date <= activeEnd(block) && item.end_date >= block.forecast_start && item.start_date <= visibleEnd && item.end_date >= firstDay));
+  const affected = visible.filter(block => daysOff.some(item => item.start_date <= activeEnd(block) && item.end_date >= block.forecast_start && item.start_date <= weekEnd && item.end_date >= firstDay));
   const dayOffWarning = affected.length ? `<section class="panel padded tp-days-off-warning"><strong>Plan obejmuje wyłączone dni.</strong><p>Istniejące wpisy nie zostały automatycznie przesunięte. Kierownik może poprawić ich terminy.</p>${affected.map(block => `<a href="${pageUrl('harmonogram', { od: firstDay, maszyna: block.machine, blok: block.id })}">${esc(block.machine)} · ${esc(block.title)}</a>`).join('')}</section>` : '';
   const noWorkingDays = !dates.length ? '<p class="panel padded muted">W tym tygodniu wszystkie dni robocze są wyłączone. Dodaj kolejny dzień roboczy albo wybierz przyszły termin z kafelka kolejki.</p>' : '';
   const body = `<section class="panel padded tp-guide"><strong>Decyzja należy do kierownika produkcji.</strong> Prognozę można zmieniać wielokrotnie. Kolizja pokazuje prace w nakładającym się czasie. Program nie przesuwa żadnego następnego bloku automatycznie.</section>${queues}${controls}${dayOffForm}${queueAssignment}${editor}${historyHtml}${legend}${dayOffWarning}${noWorkingDays}<div class="panel tp-grid-scroll">${grid}</div>${conflictRows}${notesTeaser}`;
@@ -383,6 +401,7 @@ function calendarPage(ctx) {
 function blockEditor(block, ctx, weekStart) {
   const isNew = !block;
   const daysOff = listDaysOff(ctx.db);
+  const workingSaturdays = listWorkingSaturdays(ctx.db);
   const today = ctx.todayWarsaw();
   const defaults = block || { machine: 'M6', kind: 'production', title: '', planned_start: weekStart, planned_end: plusDays(weekStart, 2), forecast_start: weekStart, forecast_end: plusDays(weekStart, 2), quantity: null, unit: '', notes: '', change_reason: '', version: 1 };
   const version = Number(defaults.version || 1);
@@ -390,8 +409,8 @@ function blockEditor(block, ctx, weekStart) {
   const units = optionList([...UNITS].map(([value, label]) => ({ value, label })), defaults.unit, item => item.label);
   const assignment = isNew ? '<input type="hidden" name="order_id" value="">' : '';
   const actual = block?.actual_end ? `<p class="tp-success">Faktycznie zakończono ${esc(V.datepl(block.actual_end))}.</p><input type="hidden" name="actual_end" value="${esc(block.actual_end)}">` : !isNew ? `<div class="tp-actual"><label>Faktyczny koniec, jeśli już znany<input type="date" name="actual_end" value="" min="${esc(block.forecast_start)}"></label><small>Wpisz datę po zakończeniu produkcji. Wtedy kolizje po faktycznym końcu znikną z planu.</small></div>` : '';
-  const original = isNew ? '' : `<div class="tp-original"><strong>Pierwotny plan</strong><span>${esc(dateSpan(block.planned_start, block.planned_end, daysOff))}</span><strong>Aktualna prognoza</strong><span>${esc(dateSpan(block.forecast_start, activeEnd(block), daysOff))}</span></div>`;
-  return `<section class="panel padded tp-editor" id="plan-blok"><div class="tp-section-head"><div><span class="eyebrow">${isNew ? 'NOWY TERMIN' : 'RĘCZNA KOREKTA PLANU'}</span><h2>${isNew ? 'Dodaj blok' : esc(block.title)}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: weekStart, maszyna: defaults.machine })}">Zamknij</a></div>${original}<form method="post" action="${action}" class="tp-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('version', version)}${assignment}<div class="tp-form-grid"><label>Maszyna<select name="machine" required>${machineOptions(defaults.machine)}</select></label><label>Rodzaj<select name="kind" required>${optionList([...BLOCK_TYPES].map(([value, label]) => ({ value, label })), defaults.kind, item => item.label)}</select></label><label>Początek prognozy<input type="date" name="forecast_start" required value="${esc(defaults.forecast_start)}"></label><label>Przewidywany koniec<input type="date" name="forecast_end" required value="${esc(defaults.forecast_end)}"><small>Poniedziałek–piątek. Ustawione dni wolne również pomijamy.</small></label><label>Wielkość, jeśli znana<input type="number" min="0.1" step="0.1" name="quantity" value="${esc(defaults.quantity ?? '')}"></label><label>Jednostka<select name="unit"><option value="">Brak</option>${units}</select></label></div><label>Artykuł lub opis<input type="text" name="title" required maxlength="160" value="${esc(defaults.title)}"></label><label>Co się zmieniło lub przyczyna, opcjonalnie<input type="text" name="change_reason" maxlength="500" value=""></label><label>Uwagi<textarea name="notes" rows="3" maxlength="3000">${esc(defaults.notes)}</textarea></label>${actual}<div class="tp-actions"><button class="primary">${isNew ? 'Dodaj do planu' : 'Zapisz prognozę'}</button>${!isNew ? `<button formaction="${ROOT}/bloki/${block.id}/archiwizuj" class="danger" formmethod="post" name="confirm_archive" value="1">Archiwizuj wpis</button>` : ''}<span class="muted">Prognoza dotyczy tej pracy. Dalsze terminy zmienia tylko kierownik.</span></div></form></section>`;
+  const original = isNew ? '' : `<div class="tp-original"><strong>Pierwotny plan</strong><span>${esc(dateSpan(block.planned_start, block.planned_end, daysOff, workingSaturdays))}</span><strong>Aktualna prognoza</strong><span>${esc(dateSpan(block.forecast_start, activeEnd(block), daysOff, workingSaturdays))}</span></div>`;
+  return `<section class="panel padded tp-editor" id="plan-blok"><div class="tp-section-head"><div><span class="eyebrow">${isNew ? 'NOWY TERMIN' : 'RĘCZNA KOREKTA PLANU'}</span><h2>${isNew ? 'Dodaj blok' : esc(block.title)}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: weekStart, maszyna: defaults.machine })}">Zamknij</a></div>${original}<form method="post" action="${action}" class="tp-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('version', version)}${assignment}<div class="tp-form-grid"><label>Maszyna<select name="machine" required>${machineOptions(defaults.machine)}</select></label><label>Rodzaj<select name="kind" required>${optionList([...BLOCK_TYPES].map(([value, label]) => ({ value, label })), defaults.kind, item => item.label)}</select></label><label>Początek prognozy<input type="date" name="forecast_start" required value="${esc(defaults.forecast_start)}"></label><label>Przewidywany koniec<input type="date" name="forecast_end" required value="${esc(defaults.forecast_end)}"><small>Poniedziałek–piątek oraz włączone soboty. Ustawione dni wolne są pomijane.</small></label><label>Wielkość, jeśli znana<input type="number" min="0.1" step="0.1" name="quantity" value="${esc(defaults.quantity ?? '')}"></label><label>Jednostka<select name="unit"><option value="">Brak</option>${units}</select></label></div><label>Artykuł lub opis<input type="text" name="title" required maxlength="160" value="${esc(defaults.title)}"></label><label>Co się zmieniło lub przyczyna, opcjonalnie<input type="text" name="change_reason" maxlength="500" value=""></label><label>Uwagi<textarea name="notes" rows="3" maxlength="3000">${esc(defaults.notes)}</textarea></label>${actual}<div class="tp-actions"><button class="primary">${isNew ? 'Dodaj do planu' : 'Zapisz prognozę'}</button>${!isNew ? `<button formaction="${ROOT}/bloki/${block.id}/archiwizuj" class="danger" formmethod="post" name="confirm_archive" value="1">Archiwizuj wpis</button>` : ''}<span class="muted">Prognoza dotyczy tej pracy. Dalsze terminy zmienia tylko kierownik.</span></div></form></section>`;
 }
 
 function normalizedSymbol(value) { return String(value || '').toLocaleUpperCase('pl-PL').replace(/\s+/g, '').trim(); }
@@ -511,7 +530,7 @@ function notesPage(ctx) {
   shell(ctx, 'notatki', 'Notatki', `${add}${form}${rows || '<div class="panel padded"><p>Brak notatek pilotażowych.</p></div>'}`);
 }
 
-function blockFromForm(form, block = null, daysOff = []) {
+function blockFromForm(form, block = null, daysOff = [], workingSaturdays = []) {
   const machine = String(form.machine || '');
   const kind = String(form.kind || '');
   const title = String(form.title || '').trim();
@@ -521,7 +540,7 @@ function blockFromForm(form, block = null, daysOff = []) {
   const unit = String(form.unit || '');
   if (!MACHINE_NAMES.has(machine) || !BLOCK_TYPES.has(kind)) throw Object.assign(new Error('Wybierz prawidłowe stanowisko i rodzaj bloku.'), { status: 400 });
   if (!title || title.length > 160 || !validDate(forecastStart) || !validDate(forecastEnd) || forecastStart > forecastEnd) throw Object.assign(new Error('Wpisz opis oraz prawidłowe daty początku i końca prognozy.'), { status: 400 });
-  if (!isWorkingDay(forecastStart, daysOff) || !isWorkingDay(forecastEnd, daysOff)) throw Object.assign(new Error('Początek i koniec prognozy muszą przypadać w aktywny dzień roboczy. Sprawdź weekendy i ustawione dni wolne.'), { status: 400 });
+  if (!isWorkingDay(forecastStart, daysOff, workingSaturdays) || !isWorkingDay(forecastEnd, daysOff, workingSaturdays)) throw Object.assign(new Error('Początek i koniec prognozy muszą przypadać w aktywny dzień roboczy. Sprawdź weekendy i ustawione dni wolne.'), { status: 400 });
   if (forecastStart < '2000-01-01' || dayIndex(forecastEnd, forecastStart) > 3660) throw Object.assign(new Error('Zakres prognozy musi być krótszy niż 10 lat.'), { status: 400 });
   if (form.quantity != null && String(form.quantity).trim() !== '' && quantityValue == null) throw Object.assign(new Error('Podaj dodatnią ilość albo zostaw pole puste.'), { status: 400 });
   if (unit && !UNITS.has(unit)) throw Object.assign(new Error('Wybierz prawidłową jednostkę.'), { status: 400 });
@@ -570,6 +589,24 @@ function handle(ctx) {
     audit(req.user, 'Dodano dni wolne do testowego planu produkcji', null, JSON.stringify({ dayOffId: id, kind, label, start, end }));
     return redirect(req, res, pageUrl('harmonogram', { od: returnWeek }), `Dodano dni wolne „${label}”. Terminy istniejących wpisów pozostały bez zmian.`);
   }
+  if (req.method === 'POST' && p === `${ROOT}/sobota-robocza`) {
+    const day = String(form.day || '');
+    const label = String(form.label || '').trim().slice(0, 160) || 'Sobota robocza';
+    const returnWeek = validDate(form.return_week) ? monday(form.return_week) : monday(ctx.todayWarsaw());
+    if (!validDate(day) || new Date(`${day}T00:00:00Z`).getUTCDay() !== 6) fail(400, 'Wybierz datę przypadającą w sobotę.');
+    if (listDaysOff(db).some(item => item.start_date <= day && item.end_date >= day)) fail(409, 'Ta sobota jest już wyłączona jako dzień wolny. Usuń albo zmień wpis w dniach wolnych.');
+    const createdAt = now();
+    let id;
+    try {
+      id = transaction(() => Number(db.prepare('INSERT INTO test_plan_workday_overrides(day,label,created_by,created_at) VALUES(?,?,?,?)')
+        .run(day, label, req.user.id, createdAt).lastInsertRowid));
+    } catch (error) {
+      if (String(error.message).includes('UNIQUE constraint failed')) fail(409, 'Ta sobota jest już włączona jako dzień roboczy.');
+      throw error;
+    }
+    audit(req.user, 'Włączono sobotę jako dzień roboczy w planie produkcji', null, JSON.stringify({ workdayOverrideId: id, day, label }));
+    return redirect(req, res, pageUrl('harmonogram', { od: returnWeek }), `Włączono sobotę ${V.datepl(day)} jako dzień roboczy.`);
+  }
   const dayOffMatch = p.match(/^\/testowe\/plan-produkcji\/dni-wolne\/(\d+)\/usun$/);
   if (req.method === 'POST' && dayOffMatch) {
     const id = Number(dayOffMatch[1]);
@@ -580,6 +617,19 @@ function handle(ctx) {
     transaction(() => db.prepare('UPDATE test_plan_days_off SET archived_at=? WHERE id=? AND archived_at IS NULL').run(now(), id));
     audit(req.user, 'Usunięto dni wolne z testowego planu produkcji', null, JSON.stringify({ dayOffId: id, kind: item.kind, label: item.label, start: item.start_date, end: item.end_date }));
     return redirect(req, res, pageUrl('harmonogram', { od: returnWeek }), `Usunięto wpis „${item.label}”.`);
+  }
+  const saturdayMatch = p.match(/^\/testowe\/plan-produkcji\/sobota-robocza\/(\d+)\/usun$/);
+  if (req.method === 'POST' && saturdayMatch) {
+    const id = Number(saturdayMatch[1]);
+    const item = db.prepare('SELECT * FROM test_plan_workday_overrides WHERE id=? AND archived_at IS NULL').get(id);
+    if (!item) fail(404, 'Nie znaleziono aktywnej soboty roboczej.');
+    if (form.confirm_delete !== '1') fail(400, 'Potwierdź wyłączenie soboty roboczej.');
+    const block = db.prepare('SELECT id,title,machine FROM test_plan_blocks WHERE archived_at IS NULL AND forecast_start<=? AND forecast_end>=? LIMIT 1').get(item.day, item.day);
+    if (block) fail(409, `Na ${V.datepl(item.day)} jest zaplanowany wpis „${block.title}” na ${block.machine}. Najpierw zmień jego termin.`);
+    const returnWeek = validDate(form.return_week) ? monday(form.return_week) : monday(ctx.todayWarsaw());
+    transaction(() => db.prepare('UPDATE test_plan_workday_overrides SET archived_at=? WHERE id=? AND archived_at IS NULL').run(now(), id));
+    audit(req.user, 'Wyłączono sobotę roboczą z testowego planu produkcji', null, JSON.stringify({ workdayOverrideId: id, day: item.day, label: item.label }));
+    return redirect(req, res, pageUrl('harmonogram', { od: returnWeek }), `Wyłączono sobotę ${V.datepl(item.day)}.`);
   }
   if (req.method === 'POST' && p === `${ROOT}/kolejka`) {
     const title = String(form.title || '').trim();
@@ -604,8 +654,9 @@ function handle(ctx) {
     if (!MACHINE_NAMES.has(machine) || queueTypeForMachine(machine) !== item.queue_type) fail(400, 'Wybierz maszynę z właściwej kolejki.');
     if (!validDate(start)) fail(400, 'Wybierz prawidłowy dzień rozpoczęcia.');
     const daysOff = listDaysOff(db);
-    const scheduledStart = nextWorkingDay(start, daysOff);
-    const end = addWorkingDays(scheduledStart, item.duration_days, daysOff);
+    const workingSaturdays = listWorkingSaturdays(db);
+    const scheduledStart = nextWorkingDay(start, daysOff, workingSaturdays);
+    const end = addWorkingDays(scheduledStart, item.duration_days, daysOff, workingSaturdays);
     const timestamp = now();
     const blockId = transaction(() => {
       const created = Number(db.prepare(`INSERT INTO test_plan_blocks
@@ -621,7 +672,7 @@ function handle(ctx) {
     return redirect(req, res, pageUrl('harmonogram', { od: monday(scheduledStart), maszyna: machine }), `Zaplanowano „${item.title}” na ${machine} na ${item.duration_days} dni roboczych.`);
   }
   if (req.method === 'POST' && p === `${ROOT}/bloki`) {
-    const data = blockFromForm(form, null, listDaysOff(db));
+    const data = blockFromForm(form, null, listDaysOff(db), listWorkingSaturdays(db));
     const created = transaction(() => {
       const timestamp = now();
       const id = Number(db.prepare(`INSERT INTO test_plan_blocks
@@ -663,7 +714,7 @@ function handle(ctx) {
       });
       return redirect(req, res, pageUrl('harmonogram', { od: monday(actualEnd), maszyna: before.machine }), 'Zapisano faktyczną datę zakończenia.');
     }
-    const data = blockFromForm(form, before, listDaysOff(db));
+    const data = blockFromForm(form, before, listDaysOff(db), listWorkingSaturdays(db));
     const actualEnd = String(form.actual_end || '');
     if (actualEnd && (!validDate(actualEnd) || actualEnd < data.forecast_start)) fail(400, 'Faktyczny koniec musi mieścić się po początku aktualnej prognozy.');
     const after = { ...before, ...data, actual_end: actualEnd || null };
