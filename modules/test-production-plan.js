@@ -290,11 +290,11 @@ function collisionPairs(blocks) {
 function queueTypeForMachine(machine) {
   return /^S[1-3]$/.test(machine) ? 'snucie' : 'dziewiarska';
 }
-function articleColorHue(block) {
+function articleColor(block) {
   const identity = block.article_id ? `article:${Number(block.article_id)}` : `title:${normalizedSymbol(block.title || '')}`;
   let hash = 2166136261;
   for (const character of identity) hash = Math.imul(hash ^ character.codePointAt(0), 16777619) >>> 0;
-  return hash % 360;
+  return { hue: hash % 360, saturation: 62 + ((hash >>> 8) % 22), lightness: 87 + ((hash >>> 16) % 7) };
 }
 function queueMachines(queueType) {
   return MACHINES.filter(([machine]) => queueTypeForMachine(machine) === queueType);
@@ -383,8 +383,9 @@ function calendarPage(ctx) {
         const stateText = block.actual_end ? ' · zakończono' : conflict ? ' · Kolizja na maszynie' : '';
         const description = `${machine} · ${block.title} · plan ${plan} · prognoza ${forecast}`;
         const draggable = block.actual_end ? 'draggable="false"' : `draggable="true" data-plan-block-card data-block-id="${block.id}" data-block-version="${block.version}"`;
-        const articleHue = block.kind === 'production' ? ` style="--tp-article-hue:${articleColorHue(block)}"` : '';
-        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}"${articleHue} ${draggable} href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" title="${esc(description)}" aria-label="${esc(description)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${quantityText} · ${durationText}${stateText}</small></a></td>`;
+        const color = block.kind === 'production' ? articleColor(block) : null;
+        const articleColorStyle = color ? ` style="--tp-article-hue:${color.hue};--tp-article-saturation:${color.saturation}%;--tp-article-lightness:${color.lightness}%"` : '';
+        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates.slice(from, to + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}"${articleColorStyle} ${draggable} href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" title="${esc(description)}" aria-label="${esc(description)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${quantityText} · ${durationText}${stateText}</small></a></td>`;
         column = to + 1;
       }
       if (column < dates.length) grid += `<td colspan="${dates.length - column}" class="tp-empty"${dropTarget(machine, dates.slice(column))}>${dates.length - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;

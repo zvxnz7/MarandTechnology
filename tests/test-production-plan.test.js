@@ -112,15 +112,15 @@ test('harmonogram zawsze pokazuje wszystkie maszyny, a artykuły mają stałe ko
       assert.match(html, new RegExp(`data-drop-machine="${machine}"`), `drag targets for ${machine} should remain visible`);
     }
     assert.doesNotMatch(html, /data-plan-filter-form|Wybierz maszynę z filtrowania/);
-    const cards = [...html.matchAll(/<a class="tp-block[^\"]*" style="--tp-article-hue:(\d+)"[^>]*>[\s\S]*?<strong>(.*?)<\/strong>/g)];
-    const hueFor = title => Number(cards.find(match => match[2] === title)?.[1]);
+    const cards = [...html.matchAll(/<a class="tp-block[^\"]*" style="([^\"]+)"[^>]*>[\s\S]*?<strong>(.*?)<\/strong>/g)];
+    const colorFor = title => cards.find(match => match[2] === title)?.[1];
     assert.ok(cards.length >= 3, 'each production tile should carry a deterministic article hue');
-    assert.equal(hueFor('Przykład produkcji'), hueFor('Ten sam artykuł'), 'the same article should keep one shared color across machines');
-    assert.notEqual(hueFor('Przykład produkcji'), hueFor('Drugi artykuł'), 'another article should use a different color');
+    assert.equal(colorFor('Przykład produkcji'), colorFor('Ten sam artykuł'), 'the same article should keep one shared color across machines');
+    assert.notEqual(colorFor('Przykład produkcji'), colorFor('Drugi artykuł'), 'another article should use a different color');
 
     const refreshed = context('GET', ROOT, {}, `?widok=harmonogram&od=${first.forecast_start}`);
     Plan.handle(refreshed);
-    const refreshedCards = [...refreshed.output.body.matchAll(/<a class="tp-block[^\"]*" style="--tp-article-hue:(\d+)"[^>]*>[\s\S]*?<strong>(.*?)<\/strong>/g)];
+    const refreshedCards = [...refreshed.output.body.matchAll(/<a class="tp-block[^\"]*" style="([^\"]+)"[^>]*>[\s\S]*?<strong>(.*?)<\/strong>/g)];
     assert.deepEqual(refreshedCards.map(match => [match[2], match[1]]), cards.map(match => [match[2], match[1]]));
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
