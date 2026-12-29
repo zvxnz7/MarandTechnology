@@ -26,7 +26,7 @@ const navigation = [
     { id: 'articles', label: 'Artykuły', href: '/articles' },
     { id: 'projects', label: 'Projekty / próby', href: '/projects' },
   ] },
-  { id: 'test-area', label: 'TEST', href: '/testowe/plan-produkcji', roles: ['admin'] },
+  { id: 'test-area', label: 'PLAN PROD - beta', href: '/testowe/plan-produkcji', roles: ['admin'] },
   { id: 'warehouse', label: 'MAGAZYN SUROWEJ', href: '/production', children: [
     { id: 'production', label: 'Stan bieżący', href: '/production' },
     { id: 'catalog', label: 'Wykaz sztuk', href: '/warehouse' },

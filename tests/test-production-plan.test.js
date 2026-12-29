@@ -60,7 +60,7 @@ function withNormalMode(callback) {
   finally { if (previous === undefined) delete process.env.MARAND_TEST_MODE; else process.env.MARAND_TEST_MODE = previous; }
 }
 
-test('menu TEST i bezpośredni adres planu produkcji są dostępne wyłącznie administratorowi', () => withNormalMode(() => {
+test('menu PLAN PROD - beta i bezpośredni adres planu produkcji są dostępne wyłącznie administratorowi', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
     const required = Access.required(`${ROOT}/bloki/7`);
@@ -72,7 +72,7 @@ test('menu TEST i bezpośredni adres planu produkcji są dostępne wyłącznie a
     assert.match(page.output.body, /TEST · TYLKO ADMINISTRATOR/);
     assert.match(page.output.body, /Harmonogram/);
     const menuItem = Navigation.find(item => item.id === 'test-area');
-    assert.equal(menuItem.label, 'TEST');
+    assert.equal(menuItem.label, 'PLAN PROD - beta');
     assert.equal(menuItem.href, ROOT);
     assert.equal(Navigation.visible(menuItem, { role: 'viewer', moduleAccess: [] }), false);
     assert.equal(Navigation.visible(menuItem, { role: 'admin', moduleAccess: [] }), true);
