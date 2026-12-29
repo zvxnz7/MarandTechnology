@@ -100,6 +100,7 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.match(schedule.output.body, /Dodaj do kolejki/);
     assert.match(schedule.output.body, /Snucie · S1–S3/);
     assert.match(schedule.output.body, /Dziewiarska · M1–M8, B1–B3/);
+    assert.ok(schedule.output.body.indexOf('tp-calendar') < schedule.output.body.indexOf('tp-queue-panel'), 'the add-to-queue panel should appear beneath the schedule table');
     assert.doesNotMatch(schedule.output.body, /sob\.,|niedz\.,/);
     const request = context('POST', `${ROOT}/kolejka`, { title: 'Nowe zlecenie testowe', duration_days: '8', queue_type: 'snucie' });
     const result = Plan.handle(request);
