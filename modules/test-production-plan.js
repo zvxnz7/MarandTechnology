@@ -282,13 +282,21 @@ function queueAssignForm(item, ctx, firstDay, group) {
 function calendarPage(ctx) {
   const { db, url } = ctx;
   const today = ctx.todayWarsaw();
+  const currentWeek = monday(today);
+  const blocks = periodBlocks(db);
+  const lastScheduledEnd = blocks.reduce((latest, block) => {
+    const end = activeEnd(block);
+    return end >= currentWeek && end > latest ? end : latest;
+  }, currentWeek);
+  const hasCurrentOrFutureProduction = blocks.some(block => activeEnd(block) >= currentWeek);
+  const lastScheduledWeek = monday(lastScheduledEnd);
   const supplied = url.searchParams.get('od');
-  const firstDay = monday(validDate(supplied) ? supplied : today);
+  const requestedWeek = monday(validDate(supplied) ? supplied : today);
+  const firstDay = requestedWeek < currentWeek ? currentWeek : requestedWeek > lastScheduledWeek ? lastScheduledWeek : requestedWeek;
   const dates = Array.from({ length: 5 }, (_, index) => plusDays(firstDay, index));
   const visibleEnd = dates[dates.length - 1];
   const group = MACHINES.some(([key]) => key === url.searchParams.get('maszyna')) ? url.searchParams.get('maszyna') : 'wszystkie';
   const activeMachines = group === 'wszystkie' ? MACHINES : MACHINES.filter(([id]) => id === group);
-  const blocks = periodBlocks(db);
   const visible = blocks.filter(block => activeMachines.some(([id]) => id === block.machine) && block.forecast_start <= visibleEnd && activeEnd(block) >= firstDay);
   const conflicts = collisionPairs(blocks).filter(([a, b]) => a.forecast_start <= visibleEnd && activeEnd(a) >= firstDay && b.forecast_start <= visibleEnd && activeEnd(b) >= firstDay);
   const startEdit = Number(url.searchParams.get('blok') || 0);
@@ -334,7 +342,10 @@ function calendarPage(ctx) {
   const historyId = editing?.id || 0;
   const history = historyId ? db.prepare('SELECT h.*,u.name actor_name FROM test_plan_block_history h LEFT JOIN users u ON u.id=h.actor_id WHERE h.block_id=? ORDER BY h.id DESC LIMIT 8').all(historyId) : [];
   const historyHtml = history.length ? `<details class="tp-history"><summary>Historia zmian · ${history.length}</summary>${history.map(item => `<p><strong>${esc(item.event_kind)}</strong> · ${esc(dateTime(item.created_at))} · ${esc(item.actor_name || 'Administrator')}</p>${item.before_json !== '{}' ? `<small class="muted">${esc(item.before_json)} → ${esc(item.after_json)}</small>` : ''}`).join('')}</details>` : '';
-  const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, -7), maszyna: group })}" aria-label="Poprzedni tydzień">← Poprzedni</a><strong>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</strong><a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, 7), maszyna: group })}" aria-label="Następny tydzień">Następny →</a><a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a></div>${machineFilter}</div>`;
+  const futureWeekLink = firstDay < lastScheduledWeek ? `<a class="button" href="${pageUrl('harmonogram', { od: plusDays(firstDay, 7), maszyna: group })}" aria-label="Następny tydzień">Następny →</a>` : '';
+  const currentWeekLink = firstDay > currentWeek ? `<a class="button" href="${pageUrl('harmonogram', { maszyna: group })}">Bieżący tydzień</a>` : '';
+  const horizonNote = hasCurrentOrFutureProduction ? `Widok kończy się na ${esc(V.datepl(lastScheduledEnd))}, przy ostatniej zaplanowanej produkcji.` : 'Brak zaplanowanej produkcji poza bieżącym tygodniem.';
+  const controls = `<div class="tp-toolbar"><div class="tp-week-switch"><strong>${firstDay === currentWeek ? 'Bieżący tydzień' : 'Zaplanowany tydzień'}</strong><span>${esc(V.datepl(firstDay))} – ${esc(V.datepl(visibleEnd))}</span>${currentWeekLink}${futureWeekLink}<small class="muted">${horizonNote}</small></div>${machineFilter}</div>`;
   const legend = `<div class="tp-legend"><span class="tp-production">Produkcja</span><span class="tp-trial">Próba</span><span class="tp-stop">Postój</span><span class="tp-conflict-key">Kolizja · termin kolejnej pracy pozostaje bez zmian</span></div>`;
   const noteSummary = db.prepare('SELECT id,content,machine,updated_at FROM test_plan_notes WHERE archived_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 3').all();
   const notesTeaser = `<section class="panel padded"><div class="tp-section-head"><h2>Do omówienia</h2><a href="${pageUrl('notatki')}">Wszystkie notatki</a></div>${noteSummary.length ? noteSummary.map(note => `<p class="tp-note-preview"><strong>${esc(note.machine ? `${note.machine} · ` : '')}${esc(note.content)}</strong><small class="muted">${esc(dateTime(note.updated_at))}</small></p>`).join('') : '<p class="muted">Brak notatek.</p>'}</section>`;

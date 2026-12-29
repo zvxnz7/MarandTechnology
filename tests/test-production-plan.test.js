@@ -76,6 +76,22 @@ test('menu TEST i bezpośredni adres planu produkcji są dostępne wyłącznie a
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
+test('harmonogram zaczyna się od bieżącego tygodnia i nie pokazuje pustych tygodni po planie', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const previous = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-14');
+    Plan.handle(previous);
+    assert.match(previous.output.body, /Bieżący tydzień/);
+    assert.match(previous.output.body, /21\.12\.2026/);
+    assert.doesNotMatch(previous.output.body, /Poprzedni tydzień/);
+    assert.doesNotMatch(previous.output.body, /Następny tydzień/);
+
+    const emptyFuture = context('GET', ROOT, {}, '?widok=harmonogram&od=2027-01-11');
+    Plan.handle(emptyFuture);
+    assert.match(emptyFuture.output.body, /21\.12\.2026/);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
 test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykłym trybie programu', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
@@ -147,9 +163,11 @@ test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie stron
     const weekOne = context('GET', ROOT, {}, `?widok=harmonogram&od=${start}`); Plan.handle(weekOne);
     const weekTwo = context('GET', ROOT, {}, `?widok=harmonogram&od=${eighthDay}`); Plan.handle(weekTwo);
     assert.match(weekOne.output.body, /Kolizja na maszynie/);
+    assert.match(weekOne.output.body, /Następny tydzień/);
     assert.ok(weekOne.output.body.includes(`Plan ${require('../views').datepl(first.planned_start)} – ${require('../views').datepl(first.planned_end)} · 3 dni roboczych`));
     assert.match(weekOne.output.body, /Następne zlecenie · przykład/);
     assert.match(weekTwo.output.body, /Przykład produkcji/);
+    assert.doesNotMatch(weekTwo.output.body, /Następny tydzień/);
 
     const manualMove = context('POST', `${ROOT}/bloki/${next.id}`, {
       version: String(unchanged.version), machine: unchanged.machine, kind: unchanged.kind, title: unchanged.title,
