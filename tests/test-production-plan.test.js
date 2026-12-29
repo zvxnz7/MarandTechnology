@@ -94,6 +94,7 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     const queuePage = context('GET', ROOT);
     Plan.handle(queuePage);
     assert.match(queuePage.output.body, new RegExp(`data-queue-id="${queued.id}"`));
+    assert.match(queuePage.output.body, /8 dni robocze/);
     assert.match(queuePage.output.body, /data-drop-machine="S1" data-drop-type="snucie"/);
     const assignPage = context('GET', ROOT, {}, `?widok=harmonogram&przypisz=${queued.id}`);
     Plan.handle(assignPage);
@@ -106,9 +107,10 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.equal(saved.machine, 'S1');
     assert.equal(saved.kind, 'production');
     assert.equal(saved.forecast_start, '2026-12-28');
-    assert.equal(saved.forecast_end, '2027-01-04');
+    assert.equal(saved.forecast_end, '2027-01-06');
     assert.equal(saved.planned_start, '2026-12-28');
-    assert.equal(saved.planned_end, '2027-01-04');
+    assert.equal(saved.planned_end, '2027-01-06');
+    assert.equal(Plan.workingDaysInclusive(saved.forecast_start, saved.forecast_end), 8);
     assert.equal(db.prepare('SELECT assigned_block_id FROM test_plan_queue WHERE id=?').get(queued.id).assigned_block_id, saved.id);
     assert.doesNotMatch(assign.location, /blok=/);
     const afterAssign = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28');
@@ -118,13 +120,13 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
-test('wydłużenie M6 z 3 do 8 dni zachowuje plan, pokazuje obie strony tygodnia i nie przenosi kolejnego bloku', () => withTestMode(() => {
+test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie strony tygodnia i nie przenosi kolejnego bloku', () => withTestMode(() => {
   const { db, context } = fixture({ demo: true });
   try {
     const [first, next] = db.prepare("SELECT * FROM test_plan_blocks WHERE machine='M6' ORDER BY id").all();
     assert.ok(first && next);
     const start = first.planned_start;
-    const eighthDay = Plan.plusDays(start, 7);
+    const eighthDay = Plan.addWorkingDays(start, 8);
     const save = context('POST', `${ROOT}/bloki/${first.id}`, {
       version: String(first.version), machine: first.machine, kind: first.kind, title: first.title,
       forecast_start: first.forecast_start, forecast_end: eighthDay, quantity: String(first.quantity), unit: first.unit,
@@ -136,7 +138,7 @@ test('wydłużenie M6 z 3 do 8 dni zachowuje plan, pokazuje obie strony tygodnia
     const unchanged = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(next.id);
     assert.equal(changed.planned_end, first.planned_end);
     assert.equal(changed.forecast_end, eighthDay);
-    assert.equal(Plan.dayIndex(changed.forecast_end, changed.forecast_start) + 1, 8);
+    assert.equal(Plan.workingDaysInclusive(changed.forecast_start, changed.forecast_end), 8);
     assert.equal(unchanged.forecast_start, next.forecast_start);
     assert.equal(unchanged.forecast_end, next.forecast_end);
     assert.equal(Plan.collisionPairs([changed, unchanged]).length, 1);
@@ -144,7 +146,7 @@ test('wydłużenie M6 z 3 do 8 dni zachowuje plan, pokazuje obie strony tygodnia
     const weekOne = context('GET', ROOT, {}, `?widok=harmonogram&od=${start}`); Plan.handle(weekOne);
     const weekTwo = context('GET', ROOT, {}, `?widok=harmonogram&od=${eighthDay}`); Plan.handle(weekTwo);
     assert.match(weekOne.output.body, /Kolizja na maszynie/);
-    assert.ok(weekOne.output.body.includes(`Plan ${require('../views').datepl(first.planned_start)}–${require('../views').datepl(first.planned_end)}`));
+    assert.ok(weekOne.output.body.includes(`Plan ${require('../views').datepl(first.planned_start)} – ${require('../views').datepl(first.planned_end)} · 3 dni roboczych`));
     assert.match(weekOne.output.body, /Następne zlecenie · przykład/);
     assert.match(weekTwo.output.body, /Przykład produkcji/);
 
@@ -158,6 +160,13 @@ test('wydłużenie M6 z 3 do 8 dni zachowuje plan, pokazuje obie strony tygodnia
     assert.equal(db.prepare('SELECT forecast_start FROM test_plan_blocks WHERE id=?').get(next.id).forecast_start, Plan.plusDays(eighthDay, 1));
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
+
+test('czas produkcji liczy poniedziałek–piątek, a weekendowy początek przechodzi na poniedziałek', () => {
+  assert.equal(Plan.addWorkingDays('2026-12-28', 8), '2027-01-06');
+  assert.equal(Plan.workingDaysInclusive('2026-12-28', '2027-01-06'), 8);
+  assert.equal(Plan.nextWorkingDay('2027-01-02'), '2027-01-04');
+  assert.equal(Plan.addWorkingDays('2027-01-02', 1), '2027-01-04');
+});
 
 test('zamówienie pokryte ze stanu nie wymaga planowania produkcji, a WZ liczy dokładnie przypisane sztuki', () => withTestMode(() => {
   const { db, context } = fixture({ demo: true });

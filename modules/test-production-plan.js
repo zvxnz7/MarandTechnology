@@ -31,6 +31,30 @@ function plusDays(date, amount) {
   value.setUTCDate(value.getUTCDate() + amount);
   return value.toISOString().slice(0, 10);
 }
+function isWorkingDay(date) {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day !== 0 && day !== 6;
+}
+function nextWorkingDay(date) {
+  let value = date;
+  while (!isWorkingDay(value)) value = plusDays(value, 1);
+  return value;
+}
+function addWorkingDays(start, duration) {
+  let date = nextWorkingDay(start);
+  let remaining = duration;
+  while (remaining > 1) {
+    date = plusDays(date, 1);
+    if (isWorkingDay(date)) remaining -= 1;
+  }
+  return date;
+}
+function workingDaysInclusive(start, end) {
+  if (!validDate(start) || !validDate(end) || end < start) return 0;
+  let count = 0;
+  for (let date = start; date <= end; date = plusDays(date, 1)) if (isWorkingDay(date)) count += 1;
+  return count;
+}
 function monday(date) {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() - ((value.getUTCDay() + 6) % 7));
@@ -51,7 +75,8 @@ function quantity(value, unit) {
   return `${new Intl.NumberFormat('pl-PL', { maximumFractionDigits: unit === 'szt' ? 0 : 1 }).format(value)} ${UNITS.get(unit) || unit}`;
 }
 function dateSpan(start, end) {
-  return `${V.datepl(start)} – ${V.datepl(end)} · ${dayIndex(end, start) + 1} dni kalendarzowych`;
+  const days = workingDaysInclusive(start, end);
+  return `${V.datepl(start)} – ${V.datepl(end)} · ${days} ${days === 1 ? 'dzień roboczy' : 'dni roboczych'}`;
 }
 function dateTime(value) {
   const parsed = new Date(value);
@@ -193,7 +218,7 @@ function seedDemo(db) {
     (machine,kind,article_id,title,quantity,unit,planned_start,planned_end,forecast_start,forecast_end,notes,created_by,updated_by,created_at,updated_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const start = week;
-  block.run('M6', 'production', article.id, 'Przykład produkcji', 12, 'szt', start, plusDays(start, 2), start, plusDays(start, 2), 'Pierwotnie 3 dni. Wydłuż prognozę do 8 dni i sam zdecyduj, jak przełożyć kolizję.', admin.id, admin.id, timestamp, timestamp);
+  block.run('M6', 'production', article.id, 'Przykład produkcji', 12, 'szt', start, addWorkingDays(start, 3), start, addWorkingDays(start, 3), 'Pierwotnie 3 dni robocze. Wydłuż prognozę do 8 dni roboczych i sam zdecyduj, jak przełożyć kolizję.', admin.id, admin.id, timestamp, timestamp);
   block.run('M6', 'production', article.id, 'Następne zlecenie · przykład', 10, 'szt', plusDays(start, 3), plusDays(start, 4), plusDays(start, 3), plusDays(start, 4), 'Celowo w sąsiednim terminie. Ta praca nie zmieni się automatycznie.', admin.id, admin.id, timestamp, timestamp);
   block.run('M7', 'trial', null, 'Próba technologiczna · przykład', null, null, start, plusDays(start, 1), start, plusDays(start, 1), 'Tylko dane demonstracyjne.', admin.id, admin.id, timestamp, timestamp);
   db.prepare("INSERT INTO test_plan_notes(content,machine,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?)")
@@ -241,18 +266,18 @@ function queuePanel(db, ctx, firstDay, group) {
   const articles = db.prepare('SELECT symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL ORDER BY symbol_key,id').all();
   const pending = db.prepare(`SELECT q.*,u.name author_name FROM test_plan_queue q LEFT JOIN users u ON u.id=q.created_by
     WHERE q.archived_at IS NULL AND q.assigned_block_id IS NULL ORDER BY q.created_at,q.id`).all();
-  const card = item => `<a class="tp-queue-card" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group, przypisz: item.id })}" draggable="true" data-plan-queue-card data-queue-id="${item.id}" data-queue-type="${esc(item.queue_type)}" aria-label="${esc(`${item.title}, ${item.duration_days} ${item.duration_days === 1 ? 'dzień' : 'dni'}. Przeciągnij na maszynę albo otwórz przypisanie.`)}"><strong>${esc(item.title)}</strong><small>${item.duration_days} ${item.duration_days === 1 ? 'dzień' : 'dni'} · przeciągnij na maszynę</small></a>`;
+  const card = item => `<a class="tp-queue-card" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group, przypisz: item.id })}" draggable="true" data-plan-queue-card data-queue-id="${item.id}" data-queue-type="${esc(item.queue_type)}" aria-label="${esc(`${item.title}, ${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'}. Przeciągnij na maszynę albo otwórz przypisanie.`)}"><strong>${esc(item.title)}</strong><small>${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'} · przeciągnij na maszynę</small></a>`;
   const list = (type, title) => {
     const items = pending.filter(item => item.queue_type === type);
     return `<section class="tp-queue-lane" data-queue-lane="${type}"><h3>${title}<span>${items.length}</span></h3><div class="tp-queue-items">${items.length ? items.map(card).join('') : '<p class="muted tp-queue-empty">Kolejka jest pusta.</p>'}</div></section>`;
   };
-  const form = `<section class="panel padded tp-queue-panel"><div class="tp-section-head"><div><span class="eyebrow">SZYBKI WPIS</span><h2>Dodaj do kolejki</h2></div><p class="muted">Wpisz artykuł i czas. Potem przeciągnij kartę na maszynę i dzień.</p></div><form method="post" action="${ROOT}/kolejka" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Artykuł<input name="title" list="tp-article-options" required maxlength="160" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist><label>Czas produkcji [dni]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="1"></label><fieldset><legend>Kolejka</legend><label><input type="radio" name="queue_type" value="snucie" checked> Snucie</label><label><input type="radio" name="queue_type" value="dziewiarska"> Dziewiarska</label></fieldset><button class="primary">Dodaj do kolejki</button></form><p class="tp-live-status" data-plan-drag-status aria-live="polite"></p><div class="tp-queue-board">${list('snucie', 'Snucie · S1–S3')}${list('dziewiarska', 'Dziewiarska · M1–M8, B1–B3')}</div></section>`;
+  const form = `<section class="panel padded tp-queue-panel"><div class="tp-section-head"><div><span class="eyebrow">SZYBKI WPIS</span><h2>Dodaj do kolejki</h2></div><p class="muted">Wpisz artykuł i czas. Potem przeciągnij kartę na maszynę i dzień.</p></div><form method="post" action="${ROOT}/kolejka" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Artykuł<input name="title" list="tp-article-options" required maxlength="160" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist><label>Czas produkcji [dni robocze]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="1"></label><fieldset><legend>Kolejka</legend><label><input type="radio" name="queue_type" value="snucie" checked> Snucie</label><label><input type="radio" name="queue_type" value="dziewiarska"> Dziewiarska</label></fieldset><button class="primary">Dodaj do kolejki</button></form><p class="muted">Czas jest liczony od poniedziałku do piątku. Soboty i niedziele nie wliczają się do czasu produkcji.</p><p class="tp-live-status" data-plan-drag-status aria-live="polite"></p><div class="tp-queue-board">${list('snucie', 'Snucie · S1–S3')}${list('dziewiarska', 'Dziewiarska · M1–M8, B1–B3')}</div></section>`;
   return form;
 }
 function queueAssignForm(item, ctx, firstDay, group) {
   if (!item) return '';
   const machines = queueMachines(item.queue_type);
-  return `<section class="panel padded tp-editor tp-queue-assign"><div class="tp-section-head"><div><span class="eyebrow">PRZYPISZ DO MASZYNY</span><h2>${esc(item.title)} · ${item.duration_days} dni</h2></div><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group })}">Zamknij</a></div><form method="post" action="${ROOT}/kolejka/${item.id}/przypisz" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Maszyna<select name="machine" required>${machines.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></label><label>Początek<input type="date" name="forecast_start" required value="${esc(firstDay)}"></label><button class="primary">Zaplanuj na osi</button></form></section>`;
+  return `<section class="panel padded tp-editor tp-queue-assign"><div class="tp-section-head"><div><span class="eyebrow">PRZYPISZ DO MASZYNY</span><h2>${esc(item.title)} · ${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group })}">Zamknij</a></div><form method="post" action="${ROOT}/kolejka/${item.id}/przypisz" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Maszyna<select name="machine" required>${machines.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></label><label>Początek<input type="date" name="forecast_start" required value="${esc(firstDay)}"></label><button class="primary">Zaplanuj na osi</button></form></section>`;
 }
 function calendarPage(ctx) {
   const { db, url } = ctx;
@@ -294,7 +319,7 @@ function calendarPage(ctx) {
         const futureEnd = activeEnd(block) > visibleEnd;
         const conflict = conflicts.some(([a, b]) => a.id === block.id || b.id === block.id);
         const label = `${block.title}${pastStart ? ' ←' : ''}${futureEnd ? ' →' : ''}`;
-        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates[from], Math.max(1, to - from + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block))}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(V.datepl(block.planned_start))}–${esc(V.datepl(block.planned_end))}</small><small>Prognoza ${esc(V.datepl(block.forecast_start))}–${esc(V.datepl(activeEnd(block)))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
+        grid += `<td colspan="${Math.max(1, to - from + 1)}"${dropTarget(machine, dates[from], Math.max(1, to - from + 1))}><a class="tp-block ${category}${conflict ? ' tp-conflict' : ''}" href="${pageUrl('harmonogram', { od: firstDay, maszyna: machine, blok: block.id })}" aria-label="${esc(`${machine} · ${block.title} · plan ${dateSpan(block.planned_start, block.planned_end)} · prognoza ${dateSpan(block.forecast_start, activeEnd(block))}`)}"><strong>${esc(label)}</strong><small>${esc(BLOCK_TYPES.get(block.kind))}${block.quantity != null && block.unit ? ` · ${quantity(block.quantity, block.unit)}` : ''}</small><small>Plan ${esc(dateSpan(block.planned_start, block.planned_end))}</small><small>Prognoza ${esc(dateSpan(block.forecast_start, activeEnd(block)))}</small>${block.actual_end ? '<small>Faktycznie zakończono</small>' : conflict ? '<small>Kolizja na maszynie</small>' : ''}</a></td>`;
         column = to + 1;
       }
       if (column < 7) grid += `<td colspan="${7 - column}" class="tp-empty"${dropTarget(machine, dates[column], 7 - column)}>${7 - column > 1 ? '' : '<span aria-hidden="true">·</span>'}</td>`;
@@ -514,20 +539,21 @@ function handle(ctx) {
     const start = String(form.forecast_start || '');
     if (!MACHINE_NAMES.has(machine) || queueTypeForMachine(machine) !== item.queue_type) fail(400, 'Wybierz maszynę z właściwej kolejki.');
     if (!validDate(start)) fail(400, 'Wybierz prawidłowy dzień rozpoczęcia.');
-    const end = plusDays(start, item.duration_days - 1);
+    const scheduledStart = nextWorkingDay(start);
+    const end = addWorkingDays(scheduledStart, item.duration_days);
     const timestamp = now();
     const blockId = transaction(() => {
       const created = Number(db.prepare(`INSERT INTO test_plan_blocks
         (machine,kind,article_id,title,quantity,unit,planned_start,planned_end,forecast_start,forecast_end,notes,created_by,updated_by,created_at,updated_at)
-        VALUES(?,'production',?,?,NULL,NULL,?,?,?,?,?,?,?, ?,?)`).run(machine, item.article_id, item.title, start, end, start, end, '', req.user.id, req.user.id, timestamp, timestamp).lastInsertRowid);
+        VALUES(?,'production',?,?,NULL,NULL,?,?,?,?,?,?,?, ?,?)`).run(machine, item.article_id, item.title, scheduledStart, end, scheduledStart, end, '', req.user.id, req.user.id, timestamp, timestamp).lastInsertRowid);
       const changed = db.prepare('UPDATE test_plan_queue SET assigned_block_id=?,assigned_at=?,updated_at=? WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL')
         .run(created, timestamp, timestamp, queueId);
       if (!changed.changes) fail(409, 'Pozycja została już przypisana. Odśwież harmonogram.');
-      appendHistory(db, created, 'Dodano z kolejki', {}, { machine, title: item.title, forecast_start: start, forecast_end: end, queue_type: item.queue_type }, req.user.id, timestamp);
-      audit(req.user, 'Przypisano pozycję kolejki do maszyny', null, JSON.stringify({ queueId, blockId: created, machine, start, end }));
+      appendHistory(db, created, 'Dodano z kolejki', {}, { machine, title: item.title, forecast_start: scheduledStart, forecast_end: end, queue_type: item.queue_type, duration_working_days: item.duration_days }, req.user.id, timestamp);
+      audit(req.user, 'Przypisano pozycję kolejki do maszyny', null, JSON.stringify({ queueId, blockId: created, machine, start: scheduledStart, end, durationWorkingDays: item.duration_days }));
       return created;
     });
-    return redirect(req, res, pageUrl('harmonogram', { od: monday(start), maszyna: machine }), `Zaplanowano „${item.title}” na ${machine}.`);
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(scheduledStart), maszyna: machine }), `Zaplanowano „${item.title}” na ${machine} na ${item.duration_days} dni roboczych.`);
   }
   if (req.method === 'POST' && p === `${ROOT}/bloki`) {
     const data = blockFromForm(form);
@@ -675,4 +701,4 @@ function handle(ctx) {
   fail(404, 'Nie znaleziono strony testowego planu produkcji.');
 }
 
-module.exports = { initialize, handle, freeBales, orderCoverage, collisionPairs, monday, plusDays, dayIndex, validDate };
+module.exports = { initialize, handle, freeBales, orderCoverage, collisionPairs, monday, plusDays, addWorkingDays, workingDaysInclusive, nextWorkingDay, dayIndex, validDate };
