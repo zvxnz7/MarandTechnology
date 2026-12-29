@@ -254,6 +254,14 @@ test('dni wolne wyłączają daty z osi, wydłużają nowy plan i ostrzegają o 
     assert.doesNotMatch(plannedWeek.output.body, /<th scope="col">pt\., 01\.01/);
     assert.match(plannedWeek.output.body, /<th scope="col">sob\., 02\.01/);
     assert.doesNotMatch(plannedWeek.output.body, /niedz\.,/);
+    const plannedCard = [...plannedWeek.output.body.matchAll(/<td colspan="(\d+)"[^>]*><a class="tp-block[^>]*>[\s\S]*?<\/a><\/td>/g)]
+      .find(([cell]) => cell.includes('<strong>Artykuł na osiem dni'));
+    assert.ok(plannedCard, 'planned queue entry should render as a calendar card');
+    const weekEnd = '2027-01-03';
+    const cardWorkingDays = Plan.workingDaysInclusive(scheduled.forecast_start, weekEnd, activeDaysOff, activeSaturdays);
+    const weekDaysWithoutSaturday = Plan.workingDaysInclusive(scheduled.forecast_start, weekEnd, activeDaysOff);
+    assert.equal(cardWorkingDays, weekDaysWithoutSaturday + 1, 'the enabled Saturday should add a column to the card');
+    assert.equal(Number(plannedCard[1]), cardWorkingDays, 'the calendar card should span each working date, including the enabled Saturday');
     const activeSaturday = db.prepare("SELECT id FROM test_plan_workday_overrides WHERE day='2027-01-02' AND archived_at IS NULL").get();
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/sobota-robocza/${activeSaturday.id}/usun`, { return_week: '2026-12-28', confirm_delete: '1' })), { status: 409 });
     const vacation = db.prepare("SELECT id FROM test_plan_days_off WHERE label='Urlop zakładu'").get();
