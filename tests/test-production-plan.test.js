@@ -76,6 +76,34 @@ test('menu TEST i bezpośredni adres planu produkcji są dostępne wyłącznie a
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
+test('administrator zapisuje nowy wpis harmonogramu w zwykłym trybie programu', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const schedule = context('GET', ROOT);
+    Plan.handle(schedule);
+    assert.match(schedule.output.body, /nowe=blok/);
+    const editor = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-28&maszyna=M6&nowe=blok');
+    Plan.handle(editor);
+    assert.match(editor.output.body, /action="\/testowe\/plan-produkcji\/bloki"/);
+    assert.match(editor.output.body, /Dodaj do planu/);
+
+    const request = context('POST', `${ROOT}/bloki`, {
+      machine: 'M6', kind: 'production', title: 'Nowe zlecenie testowe',
+      forecast_start: '2026-12-28', forecast_end: '2027-01-04',
+      quantity: '12', unit: 'szt', notes: 'Wpis dodany z formularza harmonogramu.',
+    });
+    const result = Plan.handle(request);
+    assert.match(result.location, /widok=harmonogram/);
+    const saved = db.prepare('SELECT * FROM test_plan_blocks WHERE title=?').get('Nowe zlecenie testowe');
+    assert.ok(saved);
+    assert.equal(saved.machine, 'M6');
+    assert.equal(saved.forecast_start, '2026-12-28');
+    assert.equal(saved.forecast_end, '2027-01-04');
+    assert.equal(saved.planned_start, '2026-12-28');
+    assert.equal(saved.planned_end, '2027-01-04');
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
 test('wydłużenie M6 z 3 do 8 dni zachowuje plan, pokazuje obie strony tygodnia i nie przenosi kolejnego bloku', () => withTestMode(() => {
   const { db, context } = fixture({ demo: true });
   try {
