@@ -157,6 +157,7 @@ function initialize(db, options = {}) {
       article_id INTEGER REFERENCES articles(id),
       title TEXT NOT NULL,
       duration_days INTEGER NOT NULL CHECK(duration_days BETWEEN 1 AND 3650),
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_by INTEGER REFERENCES users(id),
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -214,6 +215,10 @@ function initialize(db, options = {}) {
       applied_at TEXT NOT NULL
     );
   `);
+  if (!db.prepare('PRAGMA table_info(test_plan_queue)').all().some(column => column.name === 'sort_order')) {
+    db.exec('ALTER TABLE test_plan_queue ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS test_plan_queue_sort ON test_plan_queue(queue_type,archived_at,assigned_block_id,sort_order,id)');
   if (options.demo) {
     db.exec('BEGIN IMMEDIATE');
     try { seedDemo(db); db.exec('COMMIT'); }
@@ -302,14 +307,13 @@ function queueMachines(queueType) {
 function queuePanel(db, ctx, firstDay, group) {
   const articles = db.prepare('SELECT symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL ORDER BY symbol_key,id').all();
   const pending = db.prepare(`SELECT q.*,u.name author_name FROM test_plan_queue q LEFT JOIN users u ON u.id=q.created_by
-    WHERE q.archived_at IS NULL AND q.assigned_block_id IS NULL ORDER BY q.created_at,q.id`).all();
-  const card = item => `<a class="tp-queue-card" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group, przypisz: item.id })}" draggable="true" data-plan-queue-card data-queue-id="${item.id}" data-queue-type="${esc(item.queue_type)}" aria-label="${esc(`${item.title}, ${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'}. Przeciągnij na maszynę albo otwórz przypisanie.`)}"><strong>${esc(item.title)}</strong><small>${item.duration_days} ${item.duration_days === 1 ? 'dzień roboczy' : 'dni robocze'} · przeciągnij na maszynę</small></a>`;
+    WHERE q.archived_at IS NULL AND q.assigned_block_id IS NULL ORDER BY q.queue_type,q.sort_order,q.created_at,q.id`).all();
+  const card = item => `<a class="tp-queue-card" href="${pageUrl('harmonogram', { od: firstDay, maszyna: group, przypisz: item.id })}" draggable="true" data-plan-queue-card data-queue-reorder-target data-queue-id="${item.id}" data-queue-type="${esc(item.queue_type)}" aria-label="${esc(`${item.title}, ${item.duration_days} dni roboczych. Przeciągnij na maszynę, dzień albo zmień kolejność w kolejce.`)}"><strong>${esc(item.title)}</strong><small>${item.duration_days} dni rob.</small></a>`;
   const list = (type, title) => {
     const items = pending.filter(item => item.queue_type === type);
     return `<section class="tp-queue-lane" data-queue-lane="${type}"><h3>${title}<span>${items.length}</span></h3><div class="tp-queue-items">${items.length ? items.map(card).join('') : '<p class="muted tp-queue-empty">Kolejka jest pusta.</p>'}</div></section>`;
   };
-  const form = `<section class="panel padded tp-queue-panel"><div class="tp-section-head"><div><span class="eyebrow">SZYBKI WPIS</span><h2>Dodaj do kolejki</h2></div><p class="muted">Wpisz artykuł i czas. Potem przeciągnij kartę na maszynę i dzień.</p></div><form method="post" action="${ROOT}/kolejka" class="tp-quick-entry">${V.hidden('csrf', ctx.req.session.csrf)}<label>Artykuł<input name="title" list="tp-article-options" required maxlength="160" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist><label>Czas produkcji [dni robocze]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="1"></label><fieldset><legend>Kolejka</legend><label><input type="radio" name="queue_type" value="snucie" checked> Snucie</label><label><input type="radio" name="queue_type" value="dziewiarska"> Dziewiarska</label></fieldset><button class="primary">Dodaj do kolejki</button></form><p class="muted">Czas jest liczony od poniedziałku do piątku. Włączone soboty również się wliczają. Niedziele i ustawione dni wolne są pomijane.</p><p class="tp-live-status" data-plan-drag-status aria-live="polite"></p><div class="tp-queue-board">${list('snucie', 'Snucie · S1–S3')}${list('dziewiarska', 'Dziewiarska · M1–M8, B1–B3')}</div></section>`;
-  return form;
+  return `<aside class="panel padded tp-queue-panel" data-queue-return-week="${esc(firstDay)}"><div class="tp-section-head"><div><span class="eyebrow">PLANOWANIE</span><h2>Kolejka</h2></div><button type="button" class="primary tp-queue-add" data-open-dialog="tp-queue-dialog" aria-label="Dodaj artykuł do kolejki" title="Dodaj do kolejki">+</button></div><p class="tp-live-status" data-plan-drag-status aria-live="polite"></p><div class="tp-queue-board">${list('snucie', 'Snucie')}${list('dziewiarska', 'Dziewiarska')}</div><small class="muted">Przeciągnij kartę na maszynę albo zmień kolejność w kolejce.</small><dialog class="form-dialog tp-queue-dialog" id="tp-queue-dialog"><div class="dialog-head"><strong>Dodaj artykuł do kolejki</strong><button type="button" class="dialog-close" data-close-dialog aria-label="Zamknij">×</button></div><form method="post" action="${ROOT}/kolejka" class="dialog-body tp-form" data-plan-queue-form>${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('return_week', firstDay)}<label>Artykuł<input name="title" list="tp-queue-article-options" required maxlength="160" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-queue-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist><label>Czas produkcji [dni robocze]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="1"></label><fieldset><legend>Kolejka</legend><label><input type="radio" name="queue_type" value="snucie" checked> Snucie</label><label><input type="radio" name="queue_type" value="dziewiarska"> Dziewiarska</label></fieldset><div class="actions"><button type="button" data-close-dialog>Anuluj</button><button class="primary">Dodaj do kolejki</button></div><small class="muted">Dni robocze pomijają niedziele, wyłączone dni i soboty, jeśli nie zostały włączone.</small></form></dialog></aside>`;
 }
 function queueAssignForm(item, ctx, firstDay, group) {
   if (!item) return '';
@@ -347,6 +351,7 @@ function calendarPage(ctx) {
   const conflicts = collisionPairs(blocks).filter(([a, b]) => a.forecast_start <= weekEnd && activeEnd(a) >= firstDay && b.forecast_start <= weekEnd && activeEnd(b) >= firstDay);
   const startEdit = Number(url.searchParams.get('blok') || 0);
   const editing = startEdit ? db.prepare('SELECT * FROM test_plan_blocks WHERE id=? AND archived_at IS NULL').get(startEdit) : null;
+  const requestedMachine = MACHINES.some(([key]) => key === url.searchParams.get('maszyna')) ? url.searchParams.get('maszyna') : 'M6';
   const queuePickId = integer(url.searchParams.get('przypisz'));
   const queuePick = queuePickId ? db.prepare('SELECT * FROM test_plan_queue WHERE id=? AND assigned_block_id IS NULL AND archived_at IS NULL').get(queuePickId) : null;
   const dropTarget = (machine, targetDates) => targetDates.length ? ` data-plan-drop data-drop-machine="${esc(machine)}" data-drop-type="${queueTypeForMachine(machine)}" data-drop-dates="${esc(JSON.stringify(targetDates))}"` : '';
@@ -361,7 +366,8 @@ function calendarPage(ctx) {
     }
     if (!lanes.length) lanes.push([]);
     lanes.forEach((lane, index) => {
-      grid += `<tr><th scope="row">${esc(machineLabel(machine, machineName))}${index ? `<small>Linia ${index + 1}</small>` : ''}</th>`;
+      const addMachineButton = index ? '' : `<button type="button" class="primary tp-machine-add" data-open-dialog="tp-plan-block-dialog" data-plan-add-machine="${esc(machine)}" data-plan-add-start="${esc(firstDay)}" aria-label="Dodaj artykuł na maszynę ${esc(machine)}" title="Dodaj artykuł na ${esc(machine)}">+</button>`;
+      grid += `<tr><th scope="row"><div class="tp-machine-heading"><span>${esc(machineLabel(machine, machineName))}${index ? `<small>Linia ${index + 1}</small>` : ''}</span>${addMachineButton}</div></th>`;
       let column = 0;
       for (const block of lane) {
         const blockDates = dates.filter(date => block.forecast_start <= date && activeEnd(block) >= date);
@@ -394,7 +400,7 @@ function calendarPage(ctx) {
   }
   grid += '</tbody></table>';
   const conflictRows = conflicts.length ? `<section class="panel padded tp-conflict-panel"><h2>Terminy wymagają decyzji kierownika</h2><p class="muted">Zmiana prognozy nie przesuwa kolejnych prac.</p>${conflicts.map(([a, b]) => `<div class="tp-conflict-row"><span><strong>${esc(a.machine)} · ${esc(a.title)} / ${esc(b.title)}</strong><small class="muted">Nakładanie ${esc(V.datepl(a.forecast_start > b.forecast_start ? a.forecast_start : b.forecast_start))}–${esc(V.datepl(activeEnd(a) < activeEnd(b) ? activeEnd(a) : activeEnd(b)))}</small></span><a class="button" href="${pageUrl('harmonogram', { od: firstDay, maszyna: b.machine, blok: b.id })}">Otwórz drugi termin</a></div>`).join('')}</section>` : '';
-  const editor = editing ? blockEditor(editing, ctx, firstDay) : '';
+  const editor = blockEditor(editing, ctx, firstDay, requestedMachine);
   const queues = queuePanel(db, ctx, firstDay, group);
   const queueAssignment = queueAssignForm(queuePick, ctx, firstDay, group);
   const dayOffForm = daysOffPanel(ctx, firstDay, daysOff, workingSaturdays);
@@ -411,23 +417,25 @@ function calendarPage(ctx) {
   const affected = visible.filter(block => daysOff.some(item => item.start_date <= activeEnd(block) && item.end_date >= block.forecast_start && item.start_date <= weekEnd && item.end_date >= firstDay));
   const dayOffWarning = affected.length ? `<section class="panel padded tp-days-off-warning"><strong>Plan obejmuje wyłączone dni.</strong><p>Istniejące wpisy nie zostały automatycznie przesunięte. Kierownik może poprawić ich terminy.</p>${affected.map(block => `<a href="${pageUrl('harmonogram', { od: firstDay, maszyna: block.machine, blok: block.id })}">${esc(block.machine)} · ${esc(block.title)}</a>`).join('')}</section>` : '';
   const noWorkingDays = !dates.length ? '<p class="panel padded muted">W tym tygodniu wszystkie dni robocze są wyłączone. Dodaj kolejny dzień roboczy albo wybierz przyszły termin z kafelka kolejki.</p>' : '';
-  const body = `<section class="panel padded tp-guide"><strong>Decyzja należy do kierownika produkcji.</strong> Prognozę można zmieniać wielokrotnie. Kolizja pokazuje prace w nakładającym się czasie. Program nie przesuwa żadnego następnego bloku automatycznie.</section>${controls}${dayOffForm}${queueAssignment}${editor}${historyHtml}${legend}${dayOffWarning}${noWorkingDays}<div class="panel tp-grid-scroll">${grid}</div>${queues}${conflictRows}${notesTeaser}`;
+  const body = `<section class="panel padded tp-guide"><strong>Decyzja należy do kierownika produkcji.</strong> Przeciągnięcie wpisu wstawi go w wybrane miejsce i przesunie kolejne prace, aby zachować ich kolejność.</section><div data-plan-live-region>${controls}${dayOffForm}${queueAssignment}${editor}${historyHtml}${legend}${dayOffWarning}${noWorkingDays}<div class="tp-schedule-layout"><div class="panel tp-grid-scroll">${grid}</div>${queues}</div>${conflictRows}${notesTeaser}</div>`;
   shell(ctx, 'harmonogram', 'Harmonogram', body);
 }
 
-function blockEditor(block, ctx, weekStart) {
+function blockEditor(block, ctx, weekStart, initialMachine = 'M6') {
   const isNew = !block;
   const daysOff = listDaysOff(ctx.db);
   const workingSaturdays = listWorkingSaturdays(ctx.db);
-  const today = ctx.todayWarsaw();
-  const defaults = block || { machine: 'M6', kind: 'production', title: '', planned_start: weekStart, planned_end: plusDays(weekStart, 2), forecast_start: weekStart, forecast_end: plusDays(weekStart, 2), quantity: null, unit: '', notes: '', change_reason: '', version: 1 };
+  const defaults = block || { machine: initialMachine, kind: 'production', title: '', planned_start: weekStart, planned_end: weekStart, forecast_start: weekStart, forecast_end: weekStart, quantity: null, unit: '', notes: '', change_reason: '', version: 1 };
   const version = Number(defaults.version || 1);
   const action = isNew ? `${ROOT}/bloki` : `${ROOT}/bloki/${block.id}`;
   const units = optionList([...UNITS].map(([value, label]) => ({ value, label })), defaults.unit, item => item.label);
+  const duration = Math.max(1, workingDaysInclusive(defaults.forecast_start, activeEnd(defaults), daysOff, workingSaturdays));
+  const articles = ctx.db.prepare('SELECT symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL ORDER BY symbol_key,id').all();
+  const typeField = defaults.kind === 'production' ? V.hidden('kind', 'production') : `<label>Rodzaj wpisu<select name="kind" required>${optionList([...BLOCK_TYPES].map(([value, label]) => ({ value, label })), defaults.kind, item => item.label)}</select></label>`;
   const assignment = isNew ? '<input type="hidden" name="order_id" value="">' : '';
   const actual = block?.actual_end ? `<p class="tp-success">Faktycznie zakończono ${esc(V.datepl(block.actual_end))}.</p><input type="hidden" name="actual_end" value="${esc(block.actual_end)}">` : !isNew ? `<div class="tp-actual"><label>Faktyczny koniec, jeśli już znany<input type="date" name="actual_end" value="" min="${esc(block.forecast_start)}"></label><small>Wpisz datę po zakończeniu produkcji. Wtedy kolizje po faktycznym końcu znikną z planu.</small></div>` : '';
   const original = isNew ? '' : `<div class="tp-original"><strong>Pierwotny plan</strong><span>${esc(dateSpan(block.planned_start, block.planned_end, daysOff, workingSaturdays))}</span><strong>Aktualna prognoza</strong><span>${esc(dateSpan(block.forecast_start, activeEnd(block), daysOff, workingSaturdays))}</span></div>`;
-  return `<section class="panel padded tp-editor" id="plan-blok"><div class="tp-section-head"><div><span class="eyebrow">${isNew ? 'NOWY TERMIN' : 'RĘCZNA KOREKTA PLANU'}</span><h2>${isNew ? 'Dodaj blok' : esc(block.title)}</h2></div><a class="button" href="${pageUrl('harmonogram', { od: weekStart, maszyna: defaults.machine })}">Zamknij</a></div>${original}<form method="post" action="${action}" class="tp-form">${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('version', version)}${assignment}<div class="tp-form-grid"><label>Maszyna<select name="machine" required>${machineOptions(defaults.machine)}</select></label><label>Rodzaj<select name="kind" required>${optionList([...BLOCK_TYPES].map(([value, label]) => ({ value, label })), defaults.kind, item => item.label)}</select></label><label>Początek prognozy<input type="date" name="forecast_start" required value="${esc(defaults.forecast_start)}"></label><label>Przewidywany koniec<input type="date" name="forecast_end" required value="${esc(defaults.forecast_end)}"><small>Poniedziałek–piątek oraz włączone soboty. Ustawione dni wolne są pomijane.</small></label><label>Wielkość, jeśli znana<input type="number" min="0.1" step="0.1" name="quantity" value="${esc(defaults.quantity ?? '')}"></label><label>Jednostka<select name="unit"><option value="">Brak</option>${units}</select></label></div><label>Artykuł lub opis<input type="text" name="title" required maxlength="160" value="${esc(defaults.title)}"></label><label>Co się zmieniło lub przyczyna, opcjonalnie<input type="text" name="change_reason" maxlength="500" value=""></label><label>Uwagi<textarea name="notes" rows="3" maxlength="3000">${esc(defaults.notes)}</textarea></label>${actual}<div class="tp-actions"><button class="primary">${isNew ? 'Dodaj do planu' : 'Zapisz prognozę'}</button>${!isNew ? `<button formaction="${ROOT}/bloki/${block.id}/archiwizuj" class="danger" formmethod="post" name="confirm_archive" value="1">Archiwizuj wpis</button>` : ''}<span class="muted">Prognoza dotyczy tej pracy. Dalsze terminy zmienia tylko kierownik.</span></div></form></section>`;
+  return `<dialog class="form-dialog tp-block-dialog" id="tp-plan-block-dialog" data-plan-block-dialog${block ? ' data-show-modal' : ''}><div class="dialog-head"><div><span class="eyebrow">PLAN PRODUKCJI</span><strong>${isNew ? 'Dodaj artykuł na maszynę' : 'Edytuj zaplanowany artykuł'}</strong></div><button type="button" class="dialog-close" data-close-dialog aria-label="Zamknij">×</button></div><form method="post" action="${action}" class="dialog-body tp-form" data-plan-block-form>${V.hidden('csrf', ctx.req.session.csrf)}${V.hidden('version', version)}${assignment}<label>Artykuł<input type="text" name="title" list="tp-plan-article-options" required maxlength="160" value="${esc(defaults.title)}" placeholder="Wpisz lub wybierz artykuł"></label><datalist id="tp-plan-article-options">${articles.map(article => `<option value="${esc(article.symbol)}"></option>`).join('')}</datalist>${original}<div class="tp-form-grid tp-block-fields"><label>Maszyna<select name="machine" required>${machineOptions(defaults.machine)}</select></label><label>Początek pracy<input type="date" name="forecast_start" required value="${esc(defaults.forecast_start)}"></label><label>Czas produkcji [dni robocze]<input type="number" name="duration_days" min="1" max="3650" step="1" required value="${duration}"></label>${typeField}</div><details class="tp-block-more"><summary>Dodatkowe szczegóły</summary><div class="tp-form-grid"><label>Wielkość, jeśli znana<input type="number" min="0.1" step="0.1" name="quantity" value="${esc(defaults.quantity ?? '')}"></label><label>Jednostka<select name="unit"><option value="">Brak</option>${units}</select></label><label>Przyczyna zmiany<input type="text" name="change_reason" maxlength="500" value=""></label></div><label>Uwagi<textarea name="notes" rows="3" maxlength="3000">${esc(defaults.notes)}</textarea></label>${actual}</details><p class="muted small">Koniec terminu zostanie wyliczony z liczby dni roboczych. Niedziele, wyłączone dni i niewłączone soboty są pomijane.</p><div class="actions"><button type="button" data-close-dialog>Anuluj</button><button class="primary">${isNew ? 'Dodaj do planu' : 'Zapisz zmiany'}</button>${!isNew ? `<button formaction="${ROOT}/bloki/${block.id}/archiwizuj" class="danger" formmethod="post" name="confirm_archive" value="1">Archiwizuj</button>` : ''}</div></form></dialog>`;
 }
 
 function normalizedSymbol(value) { return String(value || '').toLocaleUpperCase('pl-PL').replace(/\s+/g, '').trim(); }
@@ -547,22 +555,27 @@ function notesPage(ctx) {
   shell(ctx, 'notatki', 'Notatki', `${add}${form}${rows || '<div class="panel padded"><p>Brak notatek pilotażowych.</p></div>'}`);
 }
 
-function blockFromForm(form, block = null, daysOff = [], workingSaturdays = []) {
+function blockFromForm(form, block = null, daysOff = [], workingSaturdays = [], db = null) {
   const machine = String(form.machine || '');
   const kind = String(form.kind || '');
   const title = String(form.title || '').trim();
   const forecastStart = String(form.forecast_start || '');
-  const forecastEnd = String(form.forecast_end || '');
+  const durationDaysText = String(form.duration_days ?? '').trim();
+  const durationDays = durationDaysText ? integer(durationDaysText, 3650) : null;
+  const forecastEnd = durationDays && validDate(forecastStart) ? addWorkingDays(forecastStart, durationDays, daysOff, workingSaturdays) : String(form.forecast_end || '');
   const quantityValue = form.quantity == null || String(form.quantity).trim() === '' ? null : number(form.quantity);
   const unit = String(form.unit || '');
   if (!MACHINE_NAMES.has(machine) || !BLOCK_TYPES.has(kind)) throw Object.assign(new Error('Wybierz prawidłowe stanowisko i rodzaj bloku.'), { status: 400 });
-  if (!title || title.length > 160 || !validDate(forecastStart) || !validDate(forecastEnd) || forecastStart > forecastEnd) throw Object.assign(new Error('Wpisz opis oraz prawidłowe daty początku i końca prognozy.'), { status: 400 });
+  if (!title || title.length > 160 || durationDaysText && !durationDays || !validDate(forecastStart) || !validDate(forecastEnd) || forecastStart > forecastEnd) throw Object.assign(new Error('Wpisz artykuł, początek oraz dodatni czas produkcji w dniach roboczych.'), { status: 400 });
   if (!isWorkingDay(forecastStart, daysOff, workingSaturdays) || !isWorkingDay(forecastEnd, daysOff, workingSaturdays)) throw Object.assign(new Error('Początek i koniec prognozy muszą przypadać w aktywny dzień roboczy. Sprawdź weekendy i ustawione dni wolne.'), { status: 400 });
   if (forecastStart < '2000-01-01' || dayIndex(forecastEnd, forecastStart) > 3660) throw Object.assign(new Error('Zakres prognozy musi być krótszy niż 10 lat.'), { status: 400 });
   if (form.quantity != null && String(form.quantity).trim() !== '' && quantityValue == null) throw Object.assign(new Error('Podaj dodatnią ilość albo zostaw pole puste.'), { status: 400 });
   if (unit && !UNITS.has(unit)) throw Object.assign(new Error('Wybierz prawidłową jednostkę.'), { status: 400 });
   if (Boolean(quantityValue) !== Boolean(unit)) throw Object.assign(new Error('Przy ilości wybierz jednostkę.'), { status: 400 });
-  return { machine, kind, title, forecast_start: forecastStart, forecast_end: forecastEnd, quantity: quantityValue, unit: unit || null, article_id: block?.article_id ?? null, notes: String(form.notes || '').trim().slice(0, 3000), change_reason: String(form.change_reason || '').trim().slice(0, 500) };
+  const matchingArticle = db ? db.prepare('SELECT id,symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL').all()
+    .find(article => normalizedSymbol(article.symbol) === normalizedSymbol(title)) : null;
+  const articleId = matchingArticle?.id || (block && normalizedSymbol(block.title) === normalizedSymbol(title) ? block.article_id : null);
+  return { machine, kind, title, forecast_start: forecastStart, forecast_end: forecastEnd, duration_days: workingDaysInclusive(forecastStart, forecastEnd, daysOff, workingSaturdays), quantity: quantityValue, unit: unit || null, article_id: articleId, notes: String(form.notes || '').trim().slice(0, 3000), change_reason: String(form.change_reason || '').trim().slice(0, 500) };
 }
 
 function validateOrder(ctx, form) {
@@ -580,6 +593,33 @@ function validateOrder(ctx, form) {
   const notes = String(form.notes || '').trim();
   if (client.length > 200 || notes.length > 3000) throw Object.assign(new Error('Klient lub uwagi są za długie.'), { status: 400 });
   return { symbol, quantity: amount, unit, client, requested_at: requested, priority, notes, article_id: articleId };
+}
+
+function pushFollowingBlocks(db, anchor, daysOff, workingSaturdays, actorId, timestamp, audit) {
+  const candidates = db.prepare(`SELECT * FROM test_plan_blocks
+    WHERE machine=? AND id<>? AND archived_at IS NULL AND coalesce(actual_end,forecast_end)>=?
+    ORDER BY forecast_start,id`).all(anchor.machine, anchor.id, anchor.forecast_start);
+  let cursor = anchor.forecast_end;
+  const shifted = [];
+  for (const candidate of candidates) {
+    const candidateEnd = activeEnd(candidate);
+    if (candidate.forecast_start <= cursor) {
+      if (candidate.actual_end) throw Object.assign(new Error(`Nie można przesunąć zakończonego wpisu „${candidate.title}”. Wybierz inny dzień.`), { status: 409 });
+      const duration = workingDaysInclusive(candidate.forecast_start, candidate.forecast_end, daysOff, workingSaturdays);
+      if (duration < 1) throw Object.assign(new Error(`Nie można ustalić czasu pracy wpisu „${candidate.title}”.`), { status: 409 });
+      const nextStart = nextWorkingDay(plusDays(cursor, 1), daysOff, workingSaturdays);
+      const nextEnd = addWorkingDays(nextStart, duration, daysOff, workingSaturdays);
+      const after = { ...candidate, forecast_start: nextStart, forecast_end: nextEnd };
+      const changed = db.prepare(`UPDATE test_plan_blocks SET forecast_start=?,forecast_end=?,version=version+1,updated_by=?,updated_at=?
+        WHERE id=? AND version=? AND archived_at IS NULL`).run(nextStart, nextEnd, actorId, timestamp, candidate.id, candidate.version);
+      if (!changed.changes) throw Object.assign(new Error(`Wpis „${candidate.title}” został zmieniony równolegle. Odśwież harmonogram.`), { status: 409 });
+      appendHistory(db, candidate.id, 'Przesunięto, aby zrobić miejsce', candidate, { ...after, cause_block_id: anchor.id }, actorId, timestamp);
+      audit({ blockId: candidate.id, causeBlockId: anchor.id, machine: anchor.machine, before: { start: candidate.forecast_start, end: candidate.forecast_end }, after: { start: nextStart, end: nextEnd } });
+      shifted.push({ id: candidate.id, title: candidate.title, start: nextStart, end: nextEnd });
+      cursor = nextEnd;
+    } else if (candidateEnd > cursor) cursor = candidateEnd;
+  }
+  return shifted;
 }
 
 function handle(ctx) {
@@ -655,11 +695,25 @@ function handle(ctx) {
     if (!title || title.length > 160 || !QUEUE_TYPES.has(queueType) || !durationDays) fail(400, 'Wpisz artykuł, czas produkcji w dniach i właściwą kolejkę.');
     const matchingArticle = db.prepare('SELECT id,symbol FROM articles WHERE archived_at IS NULL AND purged_at IS NULL').all()
       .find(article => normalizedSymbol(article.symbol) === normalizedSymbol(title));
+    const sortOrder = Number(db.prepare('SELECT coalesce(max(sort_order),-1)+1 next FROM test_plan_queue WHERE queue_type=? AND archived_at IS NULL AND assigned_block_id IS NULL').get(queueType).next);
     const timestamp = now();
-    const queueId = transaction(() => Number(db.prepare(`INSERT INTO test_plan_queue(queue_type,article_id,title,duration_days,created_by,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?)`).run(queueType, matchingArticle?.id || null, title, durationDays, req.user.id, timestamp, timestamp).lastInsertRowid));
+    const queueId = transaction(() => Number(db.prepare(`INSERT INTO test_plan_queue(queue_type,article_id,title,duration_days,sort_order,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?)`).run(queueType, matchingArticle?.id || null, title, durationDays, sortOrder, req.user.id, timestamp, timestamp).lastInsertRowid));
     audit(req.user, 'Dodano pozycję do kolejki planu produkcji', null, JSON.stringify({ queueId, queueType, title, durationDays }));
-    return redirect(req, res, pageUrl('harmonogram'), `Dodano „${title}” do kolejki ${QUEUE_TYPES.get(queueType).toLocaleLowerCase('pl-PL')}.`);
+    const returnWeek = validDate(form.return_week) ? monday(form.return_week) : monday(ctx.todayWarsaw());
+    return redirect(req, res, pageUrl('harmonogram', { od: returnWeek }), `Dodano „${title}” do kolejki ${QUEUE_TYPES.get(queueType).toLocaleLowerCase('pl-PL')}.`);
+  }
+  if (req.method === 'POST' && p === `${ROOT}/kolejka/reorder`) {
+    const queueType = String(form.queue_type || '');
+    let ids = [];
+    try { ids = JSON.parse(String(form.ids || '[]')); } catch { fail(400, 'Nie udało się odczytać nowej kolejności kolejki.'); }
+    if (!QUEUE_TYPES.has(queueType) || !Array.isArray(ids) || ids.some(id => !Number.isSafeInteger(Number(id)) || Number(id) < 1) || new Set(ids.map(Number)).size !== ids.length) fail(400, 'Wybierz prawidłowe pozycje do uporządkowania.');
+    const currentIds = db.prepare(`SELECT id FROM test_plan_queue WHERE queue_type=? AND archived_at IS NULL AND assigned_block_id IS NULL ORDER BY sort_order,created_at,id`).all(queueType).map(item => Number(item.id));
+    if (ids.length !== currentIds.length || ids.some(id => !currentIds.includes(Number(id)))) fail(409, 'Kolejka została zmieniona w innej karcie. Odśwież harmonogram.');
+    transaction(() => ids.forEach((id, index) => db.prepare('UPDATE test_plan_queue SET sort_order=?,updated_at=? WHERE id=? AND queue_type=? AND assigned_block_id IS NULL AND archived_at IS NULL').run(index, now(), Number(id), queueType)));
+    audit(req.user, 'Zmieniono kolejność artykułów w kolejce planu produkcji', null, JSON.stringify({ queueType, ids: ids.map(Number) }));
+    const returnWeek = validDate(form.return_week) ? monday(form.return_week) : monday(ctx.todayWarsaw());
+    return redirect(req, res, pageUrl('harmonogram', { od: returnWeek }), 'Zmieniono kolejność w kolejce.');
   }
   const queueAssignMatch = p.match(/^\/testowe\/plan-produkcji\/kolejka\/(\d+)\/przypisz$/);
   if (req.method === 'POST' && queueAssignMatch) {
@@ -684,12 +738,16 @@ function handle(ctx) {
       if (!changed.changes) fail(409, 'Pozycja została już przypisana. Odśwież harmonogram.');
       appendHistory(db, created, 'Dodano z kolejki', {}, { machine, title: item.title, forecast_start: scheduledStart, forecast_end: end, queue_type: item.queue_type, duration_working_days: item.duration_days }, req.user.id, timestamp);
       audit(req.user, 'Przypisano pozycję kolejki do maszyny', null, JSON.stringify({ queueId, blockId: created, machine, start: scheduledStart, end, durationWorkingDays: item.duration_days }));
-      return created;
+      const createdBlock = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(created);
+      const shifted = pushFollowingBlocks(db, createdBlock, daysOff, workingSaturdays, req.user.id, timestamp, details => audit(req.user, 'Przesunięto późniejszy wpis po zaplanowaniu artykułu z kolejki', null, JSON.stringify(details)));
+      return { id: created, shifted };
     });
-    return redirect(req, res, pageUrl('harmonogram', { od: monday(scheduledStart), maszyna: machine }), `Zaplanowano „${item.title}” na ${machine} na ${item.duration_days} dni roboczych.`);
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(scheduledStart), maszyna: machine }), `Zaplanowano „${item.title}” na ${machine} na ${item.duration_days} dni roboczych.${blockId.shifted.length ? ` Przesunięto ${blockId.shifted.length} kolejnych wpisów.` : ''}`);
   }
   if (req.method === 'POST' && p === `${ROOT}/bloki`) {
-    const data = blockFromForm(form, null, listDaysOff(db), listWorkingSaturdays(db));
+    const data = blockFromForm(form, null, listDaysOff(db), listWorkingSaturdays(db), db);
+    const daysOff = listDaysOff(db);
+    const workingSaturdays = listWorkingSaturdays(db);
     const created = transaction(() => {
       const timestamp = now();
       const id = Number(db.prepare(`INSERT INTO test_plan_blocks
@@ -698,9 +756,11 @@ function handle(ctx) {
         data.forecast_start, data.forecast_end, data.forecast_start, data.forecast_end, data.notes, req.user.id, req.user.id, timestamp, timestamp).lastInsertRowid);
       appendHistory(db, id, 'Dodano do planu', {}, data, req.user.id, timestamp);
       audit(req.user, 'Dodano blok testowego planu produkcji', null, JSON.stringify({ blockId: id, machine: data.machine, title: data.title, planned: [data.forecast_start, data.forecast_end] }));
-      return id;
+      const anchor = db.prepare('SELECT * FROM test_plan_blocks WHERE id=?').get(id);
+      const shifted = pushFollowingBlocks(db, anchor, daysOff, workingSaturdays, req.user.id, timestamp, details => audit(req.user, 'Przesunięto późniejszy wpis po dodaniu artykułu', null, JSON.stringify(details)));
+      return { id, shifted };
     });
-    return redirect(req, res, pageUrl('harmonogram', { od: monday(data.forecast_start), maszyna: data.machine, blok: created }), 'Dodano wpis do planu testowego.');
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(data.forecast_start) }), `Dodano „${data.title}” do planu.${created.shifted.length ? ` Przesunięto ${created.shifted.length} kolejnych wpisów.` : ''}`);
   }
   const blockMoveMatch = p.match(/^\/testowe\/plan-produkcji\/bloki\/(\d+)\/przesun$/);
   if (req.method === 'POST' && blockMoveMatch) {
@@ -719,6 +779,7 @@ function handle(ctx) {
     if (duration < 1) fail(409, 'Nie można ustalić czasu pracy tego wpisu. Otwórz edycję i popraw prognozę.');
     const end = addWorkingDays(start, duration, daysOff, workingSaturdays);
     const after = { ...before, machine, forecast_start: start, forecast_end: end };
+    let shifted = [];
     transaction(() => {
       const timestamp = now();
       const changed = db.prepare('UPDATE test_plan_blocks SET machine=?,forecast_start=?,forecast_end=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND version=? AND archived_at IS NULL')
@@ -726,8 +787,9 @@ function handle(ctx) {
       if (!changed.changes) fail(409, 'Wpis został zmieniony w innej karcie. Odśwież harmonogram.');
       appendHistory(db, id, 'Przesunięto kafelek', before, { machine, forecast_start: start, forecast_end: end, duration_working_days: duration }, req.user.id, timestamp);
       audit(req.user, 'Przesunięto kafelek testowego planu produkcji', null, JSON.stringify({ blockId: id, before: { machine: before.machine, start: before.forecast_start, end: activeEnd(before) }, after: { machine, start, end }, durationWorkingDays: duration }));
+      shifted = pushFollowingBlocks(db, { ...before, machine, forecast_start: start, forecast_end: end }, daysOff, workingSaturdays, req.user.id, timestamp, details => audit(req.user, 'Przesunięto kolejny wpis po zmianie kolejności produkcji', null, JSON.stringify(details)));
     });
-    return redirect(req, res, pageUrl('harmonogram', { od: monday(start), maszyna: machine }), `Przeniesiono „${before.title}” na ${machine}, od ${V.datepl(start)} do ${V.datepl(end)}. Sprawdź ewentualne kolizje.`);
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(start) }), `Przeniesiono „${before.title}” na ${machine}, od ${V.datepl(start)} do ${V.datepl(end)}.${shifted.length ? ` Przesunięto ${shifted.length} kolejnych kafelków, zachowując ich czas pracy.` : ''}`);
   }
   const blockMatch = p.match(/^\/testowe\/plan-produkcji\/bloki\/(\d+)(?:\/(archiwizuj|zakoncz))?$/);
   if (blockMatch && req.method === 'POST') {
@@ -758,10 +820,11 @@ function handle(ctx) {
       });
       return redirect(req, res, pageUrl('harmonogram', { od: monday(actualEnd), maszyna: before.machine }), 'Zapisano faktyczną datę zakończenia.');
     }
-    const data = blockFromForm(form, before, listDaysOff(db), listWorkingSaturdays(db));
+    const data = blockFromForm(form, before, listDaysOff(db), listWorkingSaturdays(db), db);
     const actualEnd = String(form.actual_end || '');
     if (actualEnd && (!validDate(actualEnd) || actualEnd < data.forecast_start)) fail(400, 'Faktyczny koniec musi mieścić się po początku aktualnej prognozy.');
     const after = { ...before, ...data, actual_end: actualEnd || null };
+    let shifted = [];
     transaction(() => {
       const timestamp = now();
       const changed = db.prepare(`UPDATE test_plan_blocks SET machine=?,kind=?,article_id=?,title=?,quantity=?,unit=?,forecast_start=?,forecast_end=?,actual_end=?,change_reason=?,notes=?,version=version+1,updated_by=?,updated_at=?
@@ -771,8 +834,11 @@ function handle(ctx) {
       appendHistory(db, id, data.change_reason ? `Zmieniono prognozę · ${data.change_reason}` : 'Zmieniono prognozę', before,
         { machine: data.machine, kind: data.kind, title: data.title, forecast_start: data.forecast_start, forecast_end: data.forecast_end, actual_end: actualEnd || null }, req.user.id, timestamp);
       audit(req.user, 'Ręcznie zmieniono prognozę bloku pilotażowego', null, JSON.stringify({ blockId: id, before: [before.forecast_start, before.forecast_end], after: [data.forecast_start, data.forecast_end], actualEnd: actualEnd || null }));
+      if (!actualEnd && (data.machine !== before.machine || data.forecast_start !== before.forecast_start)) {
+        shifted = pushFollowingBlocks(db, after, listDaysOff(db), listWorkingSaturdays(db), req.user.id, timestamp, details => audit(req.user, 'Przesunięto kolejny wpis po ręcznej zmianie kolejności', null, JSON.stringify(details)));
+      }
     });
-    return redirect(req, res, pageUrl('harmonogram', { od: monday(data.forecast_start), maszyna: data.machine, blok: id }), 'Zapisano prognozę. Kolejne bloki pozostały na swoich terminach. Sprawdź wskazane kolizje.');
+    return redirect(req, res, pageUrl('harmonogram', { od: monday(data.forecast_start), maszyna: data.machine }), `Zapisano zmiany.${shifted.length ? ` Przesunięto ${shifted.length} kolejnych kafelków, zachowując ich czas pracy.` : ''}`);
   }
   if (req.method === 'POST' && p === `${ROOT}/zamowienia`) {
     const data = validateOrder(ctx, form);
