@@ -26,7 +26,7 @@ const navigation = [
     { id: 'articles', label: 'Artykuły', href: '/articles' },
     { id: 'projects', label: 'Projekty / próby', href: '/projects' },
   ] },
-  { id: 'test-area', label: 'PLAN PROD - beta', href: '/testowe/plan-produkcji' },
+  { id: 'test-area', label: 'Plan produkcji - beta', href: '/testowe/plan-produkcji' },
   { id: 'warehouse', label: 'MAGAZYN SUROWEJ', href: '/production', children: [
     { id: 'production', label: 'Stan bieżący', href: '/production' },
     { id: 'catalog', label: 'Wykaz sztuk', href: '/warehouse' },
@@ -92,6 +92,7 @@ navigation.modulePresentation={
   finishing:{description:'Zlecenia, przyjęcia i receptury wykańczania.',icon:'<path d="M3 8c3-4 5 4 9 0s6 4 9 0M3 13c3-4 5 4 9 0s6 4 9 0M3 18c3-4 5 4 9 0s6 4 9 0"/>'},
   sales:{description:'Wysyłka próbek i oferty cenowe.',icon:'<path d="M3 5h12l6 6-10 10-8-8z"/><circle cx="8" cy="9" r="1.5"/>'},
   'marand-ai':{description:'Asystent i baza wiedzy MarandTech.',icon:'<rect x="5" y="6" width="14" height="14" rx="3"/><path d="M12 3v3M2 12h3m14 0h3M8 15h8"/><circle cx="9" cy="11" r="1"/><circle cx="15" cy="11" r="1"/>'},
+  'test-area':{description:'Kolejki, maszyny i harmonogram produkcji.',icon:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11m3-7h4m-4 3h7"/>'},
   settings:{description:'Biblioteki, archiwum i ustawienia programu.',icon:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>'},
   'local-connection':{description:'Połączenie z lokalnym panelem produkcji.',icon:'<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="13" width="7" height="7" rx="1"/><path d="M10 7h5a3 3 0 013 3v3M14 17H9a3 3 0 01-3-3v-3"/>'},
 };

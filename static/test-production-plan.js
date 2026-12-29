@@ -2,12 +2,21 @@
 (() => {
   if (typeof document === 'undefined') return;
   let lockedScrollY = null;
+  let requestedDialogScrollY = null;
+  const captureDialogScroll = event => {
+    if (!event.target?.closest?.('[data-open-dialog^="tp-"], [data-plan-queue-add], [data-plan-add-machine], [data-plan-queue-delete]')) return;
+    requestedDialogScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  };
+  document.addEventListener('pointerdown', captureDialogScroll, true);
+  document.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') captureDialogScroll(event); }, true);
   const syncPlanDialogScrollLock = () => {
     const body = document.body;
     if (!body) return;
     const open = [...document.querySelectorAll('dialog[id^="tp-"]')].some(dialog => dialog.open);
     if (open && lockedScrollY === null) {
-      lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      lockedScrollY = requestedDialogScrollY ?? window.scrollY ?? document.documentElement.scrollTop ?? 0;
+      requestedDialogScrollY = null;
+      if ((window.scrollY || 0) !== lockedScrollY) window.scrollTo(0, lockedScrollY);
       body.classList.add('tp-dialog-open');
       body.style.position = 'fixed';
       body.style.top = `-${lockedScrollY}px`;
@@ -26,6 +35,12 @@
       window.scrollTo(0, restoreY);
     }
   };
+  const openPlanDialog = (dialog, focusTarget = null) => {
+    if (!dialog) return;
+    requestedDialogScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+    focusTarget?.focus?.({ preventScroll: true });
+  };
   if (typeof MutationObserver !== 'undefined') new MutationObserver(syncPlanDialogScrollLock).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
   syncPlanDialogScrollLock();
   const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl-PL').trim();
@@ -39,35 +54,95 @@
     const kind = form?.elements?.kind?.value || 'production';
     if (!title) return;
     const useYarn = kind === 'production' && isSnucieMachine(machine);
-    title.setAttribute('list', useYarn ? 'tp-plan-yarn-options' : 'tp-plan-article-options');
-    title.placeholder = useYarn ? 'Wybierz przędzę z katalogu' : 'Wpisz lub wybierz artykuł';
+    title.dataset.planPickerSource = useYarn ? 'yarn' : 'article';
+    title.placeholder = 'Wpisz co najmniej 2 znaki';
     form.querySelector('[data-plan-article-label]')?.replaceChildren(useYarn ? 'Przędza' : 'Artykuł');
   };
   const syncQueuePicker = form => {
-    const selected = form?.querySelector('[name="queue_type"]:checked')?.value || 'snucie';
+    const selected = form?.elements?.queue_type?.value || 'snucie';
     const title = form?.elements?.title;
     const useYarn = selected === 'snucie';
-    title?.setAttribute('list', useYarn ? 'tp-queue-yarn-options' : 'tp-queue-article-options');
-    if (title) title.placeholder = useYarn ? 'Wybierz przędzę z katalogu' : 'Wpisz lub wybierz artykuł';
+    if (title) { title.dataset.planPickerSource = useYarn ? 'yarn' : 'article'; title.placeholder = 'Wpisz co najmniej 2 znaki'; }
     form?.querySelector('[data-plan-queue-title-label]')?.replaceChildren(useYarn ? 'Przędza' : 'Artykuł');
     const help = form?.querySelector('[data-plan-queue-help]');
-    if (help) help.textContent = useYarn ? 'Wybierz wyłącznie przędzę wzorcową z katalogu zamówień przędzy.' : 'Wybierz artykuł dzianiny z listy albo wpisz jego symbol.';
+    if (help) help.textContent = useYarn ? 'Wpisz co najmniej 2 znaki, aby wyszukać przędzę wzorcową.' : 'Wpisz co najmniej 2 znaki, aby wyszukać artykuł.';
   };
   const scrollGridToWeek = (container, weekStart, behavior = 'auto') => {
-    const grid = container?.querySelector('[data-plan-grid]');
+    const grid = container?.matches?.('[data-plan-grid]') ? container : container?.querySelector('[data-plan-grid]');
     if (!grid) return null;
     const headers = [...grid.querySelectorAll('thead th[data-plan-date]')];
     if (!headers.length) return null;
     const weekDates = headers.filter(header => header.dataset.planWeek === weekStart);
     const header = weekDates[0] || headers.find(item => item.dataset.planDate >= weekStart) || headers.at(-1);
     if (!header) return null;
-    const gridRect = grid.getBoundingClientRect();
+    const scroller = grid.closest('.tp-grid-scroll') || grid;
+    const gridRect = scroller.getBoundingClientRect();
     const firstColumn = grid.querySelector('thead th:first-child');
     const stickyWidth = firstColumn?.getBoundingClientRect().width || 0;
-    const left = Math.max(0, header.getBoundingClientRect().left - gridRect.left + grid.scrollLeft - stickyWidth);
-    grid.scrollTo({ left, behavior });
+    const left = Math.max(0, header.getBoundingClientRect().left - gridRect.left + scroller.scrollLeft - stickyWidth);
+    scroller.scrollTo({ left, behavior });
     return { selectedWeek: header.dataset.planWeek, headers };
   };
+  const pickerTimers = new WeakMap();
+  const pickerControllers = new WeakMap();
+  const searchPlanPicker = async input => {
+    const results = input?.parentElement?.querySelector('.tp-picker-results');
+    if (!input || !results) return;
+    const query = input.value.trim();
+    const normalizedLength = normalize(query).replace(/\s+/g, '').length;
+    if (query && normalizedLength < 2) { results.replaceChildren(); results.hidden = true; input.setAttribute('aria-expanded', 'false'); return; }
+    const oldController = pickerControllers.get(input); oldController?.abort();
+    const controller = new AbortController(); pickerControllers.set(input, controller);
+    const params = new URLSearchParams({ typ: input.dataset.planPickerSource || 'article', q: query });
+    try {
+      const response = await fetch(`/testowe/plan-produkcji/wyszukaj?${params}`, { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' }, signal: controller.signal });
+      if (!response.ok) throw new Error('Nie udało się wyszukać pozycji.');
+      const payload = await response.json();
+      const matches = Array.isArray(payload.results) ? payload.results : [];
+      results.replaceChildren();
+      for (const match of matches) {
+        const option = document.createElement('button'); option.type = 'button'; option.className = 'tp-picker-option'; option.setAttribute('role', 'option'); option.dataset.planPickerOption = ''; option.textContent = String(match.label || '');
+        results.append(option);
+      }
+      if (!matches.length) { const empty = document.createElement('span'); empty.className = 'tp-picker-empty'; empty.textContent = query ? 'Brak pasujących pozycji.' : 'Brak ostatnio używanych pozycji.'; results.append(empty); }
+      results.hidden = false; input.setAttribute('aria-expanded', 'true');
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      results.replaceChildren(); const message = document.createElement('span'); message.className = 'tp-picker-empty'; message.textContent = error.message || 'Nie udało się wyszukać pozycji.'; results.append(message);
+      results.hidden = false; input.setAttribute('aria-expanded', 'true');
+    }
+  };
+  const bindPlanPicker = input => {
+    if (!input || input.dataset.pickerBound === '1') return;
+    input.dataset.pickerBound = '1';
+    input.addEventListener('focus', () => searchPlanPicker(input));
+    input.addEventListener('input', () => {
+      const previous = pickerTimers.get(input); if (previous) clearTimeout(previous);
+      pickerControllers.get(input)?.abort();
+      const results = input.parentElement?.querySelector('.tp-picker-results');
+      if (results) { results.replaceChildren(); results.hidden = true; }
+      input.setAttribute('aria-expanded', 'false');
+      const timer = setTimeout(() => searchPlanPicker(input), 160); pickerTimers.set(input, timer);
+    });
+    input.addEventListener('keydown', event => {
+      const results = input.parentElement?.querySelector('.tp-picker-results');
+      const options = results ? [...results.querySelectorAll('[data-plan-picker-option]')] : [];
+      if (event.key === 'ArrowDown' && options.length) { event.preventDefault(); options[0].focus(); }
+      else if (event.key === 'Escape' && results) { results.hidden = true; input.setAttribute('aria-expanded', 'false'); }
+    });
+  };
+  document.addEventListener('click', event => {
+    const option = event.target.closest('[data-plan-picker-option]');
+    if (!option) return;
+    const results = option.closest('.tp-picker-results');
+    const input = results?.parentElement?.querySelector('[data-plan-picker-input]');
+    if (!input) return;
+    input.value = option.textContent || '';
+    results.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.focus({ preventScroll: true });
+  });
+  document.querySelectorAll('[data-plan-picker-input]').forEach(bindPlanPicker);
   const setPlanWeek = (state, requested, behavior = 'smooth', updateUrl = true) => {
     if (!state) return;
     const min = state.dataset.planWeekMin;
@@ -120,6 +195,13 @@
     input.addEventListener('input', update);
   }
   const setStatus = message => { const status = document.querySelector('[data-plan-drag-status]'); if (status) status.textContent = message; };
+  const showDropPreview = (machine, day) => {
+    const preview = document.querySelector('[data-plan-drop-preview]');
+    if (!preview || !day) return;
+    preview.textContent = `Termin po przesunięciu: ${polishDate(day)} · ${machine}`;
+    preview.hidden = false;
+  };
+  const hideDropPreview = () => { const preview = document.querySelector('[data-plan-drop-preview]'); if (preview) preview.hidden = true; };
   const bindPlanForms = () => document.querySelectorAll('[data-plan-block-form], [data-plan-queue-form], [data-plan-delete-form], [data-plan-return-form]').forEach(form => {
     if (form.dataset.ajaxBound === '1') return;
     form.dataset.ajaxBound = '1';
@@ -146,6 +228,8 @@
     if (!response.ok || !region) throw new Error(page.querySelector('main .notice')?.textContent.trim() || 'Nie udało się zapisać zmian. Odśwież harmonogram i spróbuj ponownie.');
     const current = document.querySelector('[data-plan-live-region]');
     if (!current) throw new Error('Nie można odświeżyć harmonogramu w tym oknie.');
+    const previousGrid = current.querySelector('.tp-grid-scroll');
+    const gridScrollLeft = previousGrid?.scrollLeft || 0;
     const motionRects = new Map();
     current.querySelectorAll('[data-plan-block-card], [data-plan-queue-card]').forEach(card => {
       const key = card.dataset.blockId ? `block:${card.dataset.blockId}` : `queue:${card.dataset.queueId}`;
@@ -158,9 +242,9 @@
     }
     bindPlanInteractions();
     bindPlanForms();
-    const weekState = current.querySelector('[data-plan-week-state]');
-    const initialWeek = current.querySelector('[data-plan-grid]')?.dataset.planInitialWeek || weekState?.dataset.planWeekStart;
-    if (weekState && initialWeek) setPlanWeek(weekState, initialWeek, 'auto', false);
+    current.querySelectorAll('[data-plan-picker-input]').forEach(bindPlanPicker);
+    const nextGrid = current.querySelector('.tp-grid-scroll');
+    if (nextGrid) nextGrid.scrollLeft = gridScrollLeft;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (!reducedMotion) current.querySelectorAll('[data-plan-block-card], [data-plan-queue-card]').forEach(card => {
       const key = card.dataset.blockId ? `block:${card.dataset.blockId}` : `queue:${card.dataset.queueId}`;
@@ -201,7 +285,7 @@
           setStatus(`Przeciągnij „${card.querySelector('strong')?.textContent || 'wpis'}” na wybraną maszynę i dzień. Kolejne kafelki zostaną przesunięte automatycznie.`);
         }
       });
-      card.addEventListener('dragend', () => document.querySelectorAll('.tp-drop-over,.tp-queue-drop-over,.tp-trash-over').forEach(target => target.classList.remove('tp-drop-over', 'tp-queue-drop-over', 'tp-trash-over')));
+      card.addEventListener('dragend', () => { document.querySelectorAll('.tp-drop-over,.tp-queue-drop-over,.tp-trash-over').forEach(target => target.classList.remove('tp-drop-over', 'tp-queue-drop-over', 'tp-trash-over')); hideDropPreview(); });
     }
     for (const target of document.querySelectorAll('[data-plan-drop]')) {
       if (target.dataset.dropBound === '1') continue;
@@ -209,10 +293,16 @@
       target.addEventListener('dragover', event => {
         if (!event.dataTransfer || ![...event.dataTransfer.types].includes('text/plain')) return;
         event.preventDefault(); event.dataTransfer.dropEffect = 'move'; target.classList.add('tp-drop-over');
+        let targetDates; try { targetDates = JSON.parse(target.dataset.dropDates || '[]'); } catch { targetDates = []; }
+        if (targetDates.length) {
+          const rect = target.getBoundingClientRect();
+          const dayOffset = Math.min(targetDates.length - 1, Math.max(0, Math.floor(((event.clientX - rect.left) / Math.max(rect.width, 1)) * targetDates.length)));
+          showDropPreview(target.dataset.dropMachine, targetDates[dayOffset]);
+        }
       });
-      target.addEventListener('dragleave', event => { if (!target.contains(event.relatedTarget)) target.classList.remove('tp-drop-over'); });
+      target.addEventListener('dragleave', event => { if (!target.contains(event.relatedTarget)) { target.classList.remove('tp-drop-over'); hideDropPreview(); } });
       target.addEventListener('drop', async event => {
-        event.preventDefault(); target.classList.remove('tp-drop-over');
+        event.preventDefault(); target.classList.remove('tp-drop-over'); hideDropPreview();
         let payload; try { payload = JSON.parse(event.dataTransfer.getData('text/plain')); } catch { return; }
         if (!payload?.id || !['queue', 'block'].includes(payload.source)) return;
         if (payload.source === 'queue' && !['snucie', 'dziewiarska'].includes(payload.type)) return;
@@ -225,7 +315,7 @@
         const values = { csrf: document.querySelector('input[name="csrf"]')?.value || '', machine: target.dataset.dropMachine, forecast_start: targetDates[dayOffset] };
         const url = payload.source === 'queue' ? `/testowe/plan-produkcji/kolejka/${encodeURIComponent(payload.id)}/przypisz` : `/testowe/plan-produkcji/bloki/${encodeURIComponent(payload.id)}/przesun`;
         if (payload.source === 'block') values.version = payload.version;
-        setStatus('Przesuwam kafelek i aktualizuję kolejność…');
+        setStatus(`Przenoszę kafelek na ${target.dataset.dropMachine} od ${polishDate(values.forecast_start)} i aktualizuję kolejność…`);
         try { await postPlanChange(url, values, payload.source === 'block' ? payload.id : ''); }
         catch (error) { setStatus(error.message || 'Nie udało się przesunąć kafelka.'); }
       });
@@ -257,7 +347,7 @@
         catch (error) { setStatus(error.message || 'Nie udało się cofnąć kafelka do kolejki.'); }
       });
     }
-    for (const target of document.querySelectorAll('[data-queue-trash="dziewiarska"]')) {
+    for (const target of document.querySelectorAll('[data-queue-trash]')) {
       if (target.dataset.trashDropBound === '1') continue;
       target.dataset.trashDropBound = '1';
       target.addEventListener('dragover', event => {
@@ -268,9 +358,9 @@
       target.addEventListener('drop', async event => {
         event.preventDefault(); target.classList.remove('tp-trash-over');
         let payload; try { payload = JSON.parse(event.dataTransfer.getData('text/plain')); } catch { return; }
-        if (payload?.source !== 'queue' || payload.type !== 'dziewiarska' || !/^\d+$/.test(String(payload.id || ''))) return;
+        if (payload?.source !== 'queue' || !['dziewiarska', 'snucie'].includes(payload.type) || !/^\d+$/.test(String(payload.id || ''))) return;
         const values = { csrf: document.querySelector('input[name="csrf"]')?.value || '', confirm_delete: '1', return_week: document.querySelector('[data-queue-return-week]')?.dataset.queueReturnWeek || '' };
-        setStatus('Usuwam kafelek z kolejki dziewiarskiej…');
+        setStatus(`Usuwam kafelek z kolejki ${payload.type === 'snucie' ? 'Snucie' : 'Dziewiarska'}…`);
         try { await postPlanChange(`/testowe/plan-produkcji/kolejka/${encodeURIComponent(payload.id)}/usun`, values); }
         catch (error) { setStatus(error.message || 'Nie udało się usunąć kafelka.'); }
       });
@@ -308,6 +398,16 @@
     }
   };
   document.addEventListener('click', event => {
+    const queueAdd = event.target.closest('[data-plan-queue-add]');
+    if (queueAdd) {
+      const dialog = document.getElementById('tp-queue-dialog');
+      const form = dialog?.querySelector('[data-plan-queue-form]');
+      if (!dialog || !form) return;
+      form.elements.queue_type.value = queueAdd.dataset.planQueueAdd || 'dziewiarska';
+      syncQueuePicker(form);
+      openPlanDialog(dialog, form.elements.title);
+      return;
+    }
     const deleteQueueButton = event.target.closest('[data-plan-queue-delete]');
     if (deleteQueueButton) {
       const dialog = document.getElementById('tp-queue-delete-dialog');
@@ -316,7 +416,7 @@
       if (!dialog || !form) return;
       form.action = `/testowe/plan-produkcji/kolejka/${encodeURIComponent(deleteQueueButton.dataset.queueId)}/usun`;
       if (summary) summary.textContent = `Czy usunąć „${deleteQueueButton.dataset.queueTitle || 'kafelek'}” z kolejki?`;
-      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+      openPlanDialog(dialog);
       return;
     }
     const weekCurrent = event.target.closest('[data-plan-week-current]');
@@ -337,16 +437,17 @@
     form.elements.machine.value = button.dataset.planAddMachine || '';
     form.elements.forecast_start.value = button.dataset.planAddStart || form.elements.forecast_start.value;
     syncBlockPicker(form);
-    form.elements.title.focus({ preventScroll: true });
+    openPlanDialog(dialog, form.elements.title);
   });
   document.addEventListener('change', event => {
     const field = event.target;
     const blockForm = field.closest('[data-plan-block-form]');
     if (blockForm && (field.name === 'machine' || field.name === 'kind')) syncBlockPicker(blockForm);
-    const queueForm = field.closest('[data-plan-queue-form]');
-    if (queueForm && field.name === 'queue_type') syncQueuePicker(queueForm);
   });
-  document.querySelectorAll('[data-plan-week-state]').forEach(state => setPlanWeek(state, state.dataset.planWeekStart, 'auto', false));
+  document.querySelectorAll('[data-plan-grid][data-plan-scroll-to-week]').forEach(grid => {
+    const region = grid.closest('[data-plan-live-region]');
+    if (region) requestAnimationFrame(() => scrollGridToWeek(region, grid.dataset.planScrollToWeek, 'auto'));
+  });
   bindPlanInteractions();
   bindPlanForms();
 })();

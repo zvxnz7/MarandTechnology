@@ -58,7 +58,7 @@ function handle(ctx){
     const entries=users.map(u=>{
       const access=P.state(db,u.id).denied;
       const checks=P.MODULES.map(([key,label])=>'<label class="account-check"><input type="checkbox" name="allow_'+key+'" value="1"'+(access.includes(key)&&u.role!=='admin'?'':' checked')+(u.role==='admin'?' disabled':'')+'> '+e(label)+'</label>').join('');
-      const testPlanAccess='<label class="account-check"><input type="checkbox" name="allow_plan_production_test" value="1"'+(P.canUseTestProductionPlan(db,u.id)?' checked':'')+'> PLAN PROD - beta</label>';
+      const testPlanAccess='<label class="account-check"><input type="checkbox" name="allow_plan_production_test" value="1"'+(P.canUseTestProductionPlan(db,u.id)?' checked':'')+'> Plan produkcji - beta</label>';
       return '<details class="panel padded account-entry"><summary><strong>'+e(u.name)+'</strong> · '+e(u.login)+(u.role==='admin'?' · Administrator':'')+'</summary>'+
         (u.role==='admin'?'<p>Administrator ma pełny dostęp.</p>':'<form method="post" action="/admin/users/'+u.id+'/access">'+csrf+'<h3>Dostęp do modułów</h3><div class="account-checks">'+checks+testPlanAccess+'</div><button class="primary">Zapisz dostęp</button></form>')+
         '<form method="post" action="/admin/users/'+u.id+'/yarn-nok">'+csrf+'<label class="account-check"><input type="checkbox" name="approve_yarn_nok" value="1"'+(P.canApproveYarnNok(db,u.id)?' checked':'')+'> Zatwierdzanie NOK przędzy</label><button class="primary">Zapisz uprawnienie NOK</button></form>'+

@@ -64,7 +64,7 @@ function withNormalMode(callback) {
   finally { if (previous === undefined) delete process.env.MARAND_TEST_MODE; else process.env.MARAND_TEST_MODE = previous; }
 }
 
-test('menu PLAN PROD - beta i bezpośredni adres wymagają osobnego nadania dostępu', () => withNormalMode(() => {
+test('menu Plan produkcji - beta i bezpośredni adres wymagają osobnego nadania dostępu', () => withNormalMode(() => {
   const { db, context } = fixture();
   try {
     const required = Access.required(`${ROOT}/bloki/7`);
@@ -73,15 +73,19 @@ test('menu PLAN PROD - beta i bezpośredni adres wymagają osobnego nadania dost
     assert.equal(Access.permits({ role: 'admin', moduleAccess: [] }, required), true);
     assert.throws(() => Plan.handle(context('GET', ROOT, {}, '', 'viewer')), { status: 403 });
     const page = context('GET', ROOT); Plan.handle(page);
-    assert.match(page.output.body, /PLAN PROD - beta/);
+    assert.match(page.output.body, /PLAN PRODUKCJI - BETA/);
     assert.doesNotMatch(page.output.body, /TYLKO ADMINISTRATOR/);
     assert.match(page.output.body, /Harmonogram/);
     const menuItem = Navigation.find(item => item.id === 'test-area');
-    assert.equal(menuItem.label, 'PLAN PROD - beta');
+    assert.equal(menuItem.label, 'Plan produkcji - beta');
     assert.equal(menuItem.href, ROOT);
     const admin = Access.decorate(db, db.prepare('SELECT id,login,name,role,active FROM users WHERE id=1').get());
     const layout = Views.layout({ user: admin, csrf: 'pilot-csrf', body: '' });
-    assert.match(layout, new RegExp(`<a class="nav-link nav-section-label" href="${ROOT}">PLAN PROD - beta</a>`));
+    assert.match(layout, new RegExp(`<a class="nav-link nav-section-label" href="${ROOT}">Plan produkcji - beta</a>`));
+    const home = Views.startPage({ user: admin, csrf: 'pilot-csrf', flashes: [] });
+    assert.match(home, /Plan produkcji - beta/);
+    assert.match(home, /class="start-icon"><svg[\s\S]*?<rect x="3" y="4" width="18" height="16"/);
+    assert.match(home, /Kolejki, maszyny i harmonogram produkcji\./);
     assert.match(layout, /class="nav-group-main-link"[^>]*>MAGAZYN PRZĘDZY/);
     assert.equal(Navigation.visible(menuItem, { role: 'viewer', moduleAccess: [] }), false);
     assert.equal(Navigation.visible(menuItem, { role: 'admin', moduleAccess: [] }), true);
@@ -102,7 +106,7 @@ test('menu PLAN PROD - beta i bezpośredni adres wymagają osobnego nadania dost
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
-test('administrator może nadać PLAN PROD - beta użytkownikowi w formularzu dostępu', () => withNormalMode(() => {
+test('administrator może nadać Plan produkcji - beta użytkownikowi w formularzu dostępu', () => withNormalMode(() => {
   const { db } = fixture();
   const requests = [];
   const run = (method, form = {}, p = '/admin/users') => {
@@ -123,7 +127,7 @@ test('administrator może nadać PLAN PROD - beta użytkownikowi w formularzu do
     const page = run('GET');
     assert.equal(page.handled, true);
     assert.match(page.response.body, /name="allow_plan_production_test"/);
-    assert.match(page.response.body, /PLAN PROD - beta/);
+    assert.match(page.response.body, /Plan produkcji - beta/);
     const fields = Object.fromEntries(Access.MODULES.map(([key]) => [`allow_${key}`, '1']));
     run('POST', { ...fields, allow_plan_production_test: '1' }, '/admin/users/2/access');
     assert.equal(Access.canUseTestProductionPlan(db, 2), true);
@@ -183,15 +187,59 @@ test('harmonogram zaczyna się od bieżącego tygodnia i nie pokazuje pustych ty
   try {
     const previous = context('GET', ROOT, {}, '?widok=harmonogram&od=2026-12-14');
     Plan.handle(previous);
-    assert.match(previous.output.body, /Bieżący tydzień/);
-    assert.match(previous.output.body, /21\.12\.2026/);
-    assert.match(previous.output.body, /data-plan-week-direction="-1"[^>]*hidden/);
-    assert.match(previous.output.body, /data-plan-week-direction="1"[^>]*hidden/);
+    assert.match(previous.output.body, /data-plan-date="2026-12-21"/);
+    assert.match(previous.output.body, /data-plan-scroll-to-week="2026-12-21"/);
+    assert.doesNotMatch(previous.output.body, /Widok od bieżącego tygodnia|Następny →|Poprzedni/);
 
     const emptyFuture = context('GET', ROOT, {}, '?widok=harmonogram&od=2027-01-11');
     Plan.handle(emptyFuture);
-    assert.match(emptyFuture.output.body, /21\.12\.2026/);
-    assert.match(emptyFuture.output.body, /data-plan-grid data-plan-initial-week="2026-12-21"/);
+    assert.match(emptyFuture.output.body, /data-plan-date="2026-12-21"/);
+    assert.match(emptyFuture.output.body, /data-plan-grid data-plan-scroll-to-week="2026-12-21"/);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('formularz dodawania ma tylko uwagi, a edycja zachowuje szczegóły', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    const add = context('GET', ROOT);
+    Plan.handle(add);
+    assert.match(add.output.body, /data-plan-picker-input/);
+    assert.match(add.output.body, /name="notes"/);
+    assert.doesNotMatch(add.output.body, /<summary>Dodatkowe szczegóły<\/summary>|name="quantity"/);
+
+    const created = db.prepare(`INSERT INTO articles(symbol,symbol_key,description,created_at,updated_at,created_by,updated_by)
+      VALUES('PILOT · EDYCJA','PILOT·EDYCJA','Test edytora','2026-12-23','2026-12-23',1,1)`).run();
+    const id = Number(db.prepare(`INSERT INTO test_plan_blocks(machine,kind,article_id,title,planned_start,planned_end,forecast_start,forecast_end,created_by,updated_by,created_at,updated_at)
+      VALUES('M1','production',?,'PILOT · EDYCJA','2026-12-28','2026-12-28','2026-12-28','2026-12-28',1,1,'2026-12-23','2026-12-23')`).run(Number(created.lastInsertRowid)).lastInsertRowid);
+    const edit = context('GET', ROOT, {}, `?widok=harmonogram&blok=${id}`);
+    Plan.handle(edit);
+    assert.match(edit.output.body, /<summary>Dodatkowe szczegóły<\/summary>/);
+    assert.match(edit.output.body, /name="quantity"/);
+  } finally { Views.setNavigationDb(null); db.close(); }
+}));
+
+test('wyszukiwarka planu jest serwerowa, podpowiada od dwóch znaków i ogranicza wyniki', () => withNormalMode(() => {
+  const { db, context } = fixture();
+  try {
+    for (let index = 0; index < 37; index++) {
+      const symbol = `PILOT ARTYKUŁ ${String(index).padStart(2, '0')}`;
+      db.prepare('INSERT INTO articles(symbol,symbol_key,description,created_at,updated_at,created_by,updated_by) VALUES(?,?,?,?,?,1,1)')
+        .run(symbol, symbol.replace(/\s+/g, ''), '', '2026-12-23', '2026-12-23');
+    }
+    const recentId = db.prepare("SELECT id FROM articles WHERE symbol='PILOT ARTYKUŁ 25'").get().id;
+    db.prepare('INSERT INTO article_recent_open(article_id,opened_at) VALUES(?,?)').run(recentId, 99);
+    const results = context('GET', `${ROOT}/wyszukaj`, {}, '?typ=article&q=pilot');
+    Plan.handle(results);
+    const found = JSON.parse(results.output.body).results;
+    assert.equal(found.length, 30);
+    assert.equal(found[0].label, 'PILOT ARTYKUŁ 25');
+    const tooShort = context('GET', `${ROOT}/wyszukaj`, {}, '?typ=article&q=P');
+    Plan.handle(tooShort);
+    assert.deepEqual(JSON.parse(tooShort.output.body).results, []);
+    for (let index = 0; index < 34; index++) YarnOrders.addYarn(db, `PES ${index + 100}f1`);
+    const yarnResults = context('GET', `${ROOT}/wyszukaj`, {}, '?typ=yarn&q=PES');
+    Plan.handle(yarnResults);
+    assert.equal(JSON.parse(yarnResults.output.body).results.length, 30);
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
@@ -241,16 +289,22 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     assert.match(schedule.output.body, /Dodaj do kolejki/);
     assert.match(schedule.output.body, /data-queue-lane="snucie"/);
     assert.match(schedule.output.body, /data-queue-lane="dziewiarska"/);
+    assert.ok(schedule.output.body.indexOf('data-queue-lane="dziewiarska"') < schedule.output.body.indexOf('data-queue-lane="snucie"'), 'knitting queue should appear before warp queue');
     assert.match(schedule.output.body, /data-queue-return-drop="snucie"/);
     assert.match(schedule.output.body, /data-queue-return-drop="dziewiarska"/);
-    assert.match(schedule.output.body, /data-queue-trash="dziewiarska"/);
+    assert.match(schedule.output.body, /class="panel padded tp-queue-trash-panel"/);
+    assert.match(schedule.output.body, /data-queue-trash role="button"/);
+    assert.ok(schedule.output.body.indexOf('tp-queue-trash-panel') > schedule.output.body.indexOf('data-queue-lane="snucie"'), 'queue trash should be a separate panel after both queues');
+    assert.match(schedule.output.body, /data-plan-queue-add="dziewiarska"/);
+    assert.match(schedule.output.body, /data-plan-queue-add="snucie"/);
     assert.ok(schedule.output.body.indexOf('tp-calendar') < schedule.output.body.indexOf('tp-queue-panel'), 'the compact queue should appear beside the schedule table');
     assert.match(schedule.output.body, /<span>S1<\/span>/);
     assert.match(schedule.output.body, /<span>M5 HKS3 210″<\/span>/);
-    assert.match(schedule.output.body, /tp-queue-yarn-options/);
-    assert.match(schedule.output.body, /data-plan-queue-type/);
-    assert.match(schedule.output.body, /data-plan-week-direction="1"/);
-    assert.match(schedule.output.body, /data-plan-week-direction="-1"/);
+    assert.match(schedule.output.body, /data-plan-picker-input/);
+    assert.match(schedule.output.body, /data-plan-queue-type-value/);
+    assert.match(schedule.output.body, /data-plan-scroll-to-week/);
+    assert.doesNotMatch(schedule.output.body, /tp-queue-yarn-options|tp-plan-article-options|data-plan-week-direction/);
+    assert.doesNotMatch(schedule.output.body, /Decyzja należy do kierownika produkcji|Snucie<\/span><span class="tp-production|Zakończone/);
     assert.doesNotMatch(schedule.output.body, /sob\.,|niedz\.,/);
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka`, { title: 'M3550', duration_days: '8', queue_type: 'snucie' })), error => error.status === 400 && /katalogu zamówień przędzy/.test(error.message));
     const request = context('POST', `${ROOT}/kolejka`, { title: pesYarn, duration_days: '8', queue_type: 'snucie' });
@@ -298,7 +352,6 @@ test('administrator dodaje artykuł do kolejki i planuje go na maszynę w zwykł
     Plan.handle(afterAssign);
     assert.match(afterAssign.output.body, new RegExp(pesYarn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.match(afterAssign.output.body, /tp-production tp-snucie/);
-    assert.match(afterAssign.output.body, /tp-production tp-dziewiarska/);
     assert.doesNotMatch(afterAssign.output.body, new RegExp(`data-queue-id="${queued.id}"`));
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
@@ -312,14 +365,14 @@ test('kafelek z kolejki dziewiarskiej można usunąć do kosza lub przyciskiem',
     const page = context('GET', ROOT);
     Plan.handle(page);
     assert.match(page.output.body, new RegExp(`data-plan-queue-delete[^>]*data-queue-id="${item.id}"`));
-    assert.match(page.output.body, new RegExp(`data-queue-trash="dziewiarska"`));
+    assert.match(page.output.body, /class="panel padded tp-queue-trash-panel"/);
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/kolejka/${item.id}/usun`, { confirm_delete: '0' })), { status: 400 });
     const result = Plan.handle(context('POST', `${ROOT}/kolejka/${item.id}/usun`, { confirm_delete: '1', return_week: '2026-12-28' }));
     assert.match(result.message, /Usunięto „PA 44\/10” z kolejki/);
     assert.ok(db.prepare('SELECT archived_at FROM test_plan_queue WHERE id=?').get(item.id).archived_at);
     assert.equal(db.prepare('SELECT count(*) n FROM test_plan_queue WHERE id=? AND archived_at IS NULL').get(item.id).n, 0);
     const script = fs.readFileSync(path.join(__dirname, '..', 'static', 'test-production-plan.js'), 'utf8');
-    assert.match(script, /data-queue-trash="dziewiarska"/);
+    assert.match(script, /querySelectorAll\('\[data-queue-trash\]'\)/);
     assert.match(script, /plan-produkcji\/kolejka\/\$\{encodeURIComponent\(payload.id\)\}\/usun/);
     assert.match(script, /syncPlanDialogScrollLock/);
   } finally { Views.setNavigationDb(null); db.close(); }
@@ -352,7 +405,7 @@ test('zaplanowane kafelki można przeciągać na inną maszynę i datę, zachowu
     const page = context('GET', ROOT, {}, `?widok=harmonogram&od=${start}&maszyna=S1`);
     Plan.handle(page);
     assert.match(page.output.body, new RegExp(`draggable="true" data-plan-block-card data-block-id="${block.id}" data-block-version="${saved.version}"`));
-    assert.match(page.output.body, /Przeciągnij aktywny kafelek, aby zmienić maszynę lub termin/);
+    assert.match(page.output.body, /draggable="true" data-plan-block-card/);
     assert.throws(() => Plan.handle(context('POST', `${ROOT}/bloki/${block.id}/przesun`, {
       version: String(block.version), machine: 'S2', forecast_start: start,
     })), { status: 409 });
@@ -377,7 +430,7 @@ test('zaplanowane kafelki można przeciągać na inną maszynę i datę, zachowu
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
-test('harmonogram pokazuje oś aż do najdalszej produkcji i pozwala wrócić między tygodniami', () => withNormalMode(() => {
+test('harmonogram pokazuje przewijaną oś do najdalszej produkcji i usuwa dodatkowe podpisy', () => withNormalMode(() => {
   const { db, context } = fixture({ demo: true });
   try {
     db.prepare("UPDATE test_plan_blocks SET forecast_end='2027-01-15' WHERE title='Przykład produkcji'").run();
@@ -387,13 +440,13 @@ test('harmonogram pokazuje oś aż do najdalszej produkcji i pozwala wrócić mi
     assert.doesNotMatch(html, /data-plan-date="2026-12-18"/);
     assert.match(html, /data-plan-date="2026-12-28"/);
     assert.match(html, /data-plan-date="2027-01-15"/);
-    assert.match(html, /data-plan-week-max="2027-01-11"/);
-    assert.match(html, /Wykres przewija się poziomo aż do ostatniej zaplanowanej produkcji/);
+    assert.match(html, /style="width:max-content;min-width:calc\(132px \+ \d+ \* 112px\)"/);
+    assert.doesNotMatch(html, /data-plan-week-max|Widok od bieżącego tygodnia|Wykres przewija się poziomo/);
     const script = fs.readFileSync(path.join(__dirname, '..', 'static', 'test-production-plan.js'), 'utf8');
     assert.match(script, /scrollGridToWeek/);
-    assert.match(script, /grid\.scrollTo\(\{ left, behavior \}\)/);
-    assert.match(script, /isoAddDays\(currentWeek, Number\(weekDirection\.dataset\.planWeekDirection\) \* 7\)/);
-    assert.match(script, /setPlanWeek\(state, target, 'smooth'\)/);
+    assert.match(script, /scroller\.scrollTo\(\{ left, behavior \}\)/);
+    assert.match(script, /data-plan-scroll-to-week/);
+    assert.match(script, /scrollLeft = gridScrollLeft/);
   } finally { Views.setNavigationDb(null); db.close(); }
 }));
 
@@ -553,13 +606,14 @@ test('wydłużenie M6 z 3 do 8 dni roboczych zachowuje plan, pokazuje obie stron
     const weekOne = context('GET', ROOT, {}, `?widok=harmonogram&od=${start}`); Plan.handle(weekOne);
     const weekTwo = context('GET', ROOT, {}, `?widok=harmonogram&od=${eighthDay}`); Plan.handle(weekTwo);
     assert.match(weekOne.output.body, /class="tp-block tp-production tp-dziewiarska/);
-    assert.match(weekOne.output.body, /Kolizja na maszynie/);
-    assert.match(weekOne.output.body, /Następny tydzień/);
+    assert.match(weekOne.output.body, /class="tp-block[^\"]*tp-conflict/);
+    assert.match(weekOne.output.body, /class="panel padded tp-conflict-panel"/);
+    assert.doesNotMatch(weekOne.output.body, /Kolizja na maszynie|Następny tydzień/);
     assert.ok(weekOne.output.body.includes(`plan ${require('../views').datepl(first.planned_start)} – ${require('../views').datepl(first.planned_end)} · 3 dni roboczych`), 'the compact card tooltip should retain planned dates');
     assert.match(weekOne.output.body, /12 szt\. · 8 dni rob\./);
     assert.match(weekOne.output.body, /Następne zlecenie · przykład/);
     assert.match(weekTwo.output.body, /Przykład produkcji/);
-    assert.match(weekTwo.output.body, /data-plan-week-direction="1"[^>]*hidden/);
+    assert.match(weekTwo.output.body, /data-plan-scroll-to-week="2027-01-04"/);
 
     const manualMove = context('POST', `${ROOT}/bloki/${next.id}`, {
       version: String(unchanged.version), machine: unchanged.machine, kind: unchanged.kind, title: unchanged.title,
